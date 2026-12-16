@@ -1,0 +1,647 @@
+[
+ {
+  "city": "fr16",
+  "method": "cpsat",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 66,
+  "best": 74,
+  "delivered": 74,
+  "verdict": "DONE",
+  "events": [
+   [
+    1.7,
+    83
+   ],
+   [
+    34.6,
+    75
+   ],
+   [
+    167.1,
+    74
+   ]
+  ],
+  "note": "run as improve, but the rebuilt start failed the legality gate (catalog unknown), so seed_input was not used: a from-scratch run"
+ },
+ {
+  "city": "fr16",
+  "method": "lns",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 76,
+  "best_known": 66,
+  "best": 74,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 74,
+    "delivered": 74,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      76
+     ],
+     [
+      32.1,
+      75
+     ],
+     [
+      48.1,
+      74
+     ]
+    ],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 76,
+    "delivered": 76,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      76
+     ]
+    ],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "fr16",
+  "method": "anneal",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 76,
+  "best_known": 66,
+  "best": 76,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 76,
+    "delivered": 76,
+    "note": null,
+    "events": [],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 76,
+    "delivered": 76,
+    "note": null,
+    "events": [],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "fr17",
+  "method": "cpsat",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 102,
+  "best": 106,
+  "delivered": 106,
+  "verdict": "DONE",
+  "events": [
+   [
+    34.7,
+    112
+   ],
+   [
+    56.7,
+    108
+   ],
+   [
+    167.2,
+    106
+   ]
+  ],
+  "note": "run as improve, but the rebuilt start failed the legality gate (catalog unknown), so seed_input was not used: a from-scratch run"
+ },
+ {
+  "city": "fr17",
+  "method": "lns",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 108,
+  "best_known": 102,
+  "best": 106,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 106,
+    "delivered": 106,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      109
+     ],
+     [
+      4.6,
+      108
+     ],
+     [
+      25.8,
+      107
+     ],
+     [
+      43.6,
+      106
+     ]
+    ],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 107,
+    "delivered": 107,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      109
+     ],
+     [
+      4.1,
+      108
+     ],
+     [
+      4.8,
+      107
+     ]
+    ],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "fr17",
+  "method": "anneal",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 108,
+  "best_known": 102,
+  "best": 108,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 108,
+    "delivered": 108,
+    "note": null,
+    "events": [],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 108,
+    "delivered": 108,
+    "note": null,
+    "events": [],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "darkzig",
+  "method": "cpsat",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 87,
+  "best": 95,
+  "delivered": 95,
+  "verdict": "DONE",
+  "events": [
+   [
+    3.2,
+    110
+   ],
+   [
+    35.2,
+    96
+   ],
+   [
+    167.9,
+    95
+   ]
+  ],
+  "note": "run as improve, but the rebuilt start failed the legality gate (catalog unknown), so seed_input was not used: a from-scratch run"
+ },
+ {
+  "city": "fr16",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 76,
+  "best_known": 66,
+  "best": 72,
+  "delivered": 72,
+  "verdict": "DONE",
+  "events": [
+   [
+    0.0,
+    76
+   ],
+   [
+    147.2,
+    73
+   ],
+   [
+    213.1,
+    72
+   ]
+  ],
+  "note": null
+ },
+ {
+  "city": "fr17",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 108,
+  "best_known": 102,
+  "best": 106,
+  "delivered": 106,
+  "verdict": "DONE",
+  "events": [
+   [
+    0.0,
+    108
+   ],
+   [
+    167.2,
+    107
+   ],
+   [
+    208.0,
+    106
+   ]
+  ],
+  "note": null
+ },
+ {
+  "city": "darkzig",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 90,
+  "best_known": 87,
+  "best": 90,
+  "delivered": 90,
+  "verdict": "DONE",
+  "events": [
+   [
+    0.0,
+    90
+   ]
+  ],
+  "note": null
+ },
+ {
+  "city": "fr24",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 220,
+  "best_known": 219,
+  "best": 220,
+  "delivered": 220,
+  "verdict": "FAMILY_TOO_WEAK",
+  "events": [
+   [
+    0.0,
+    220
+   ]
+  ],
+  "note": null
+ },
+ {
+  "city": "darkzig",
+  "method": "lns",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 90,
+  "best_known": 87,
+  "best": 90,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 90,
+    "delivered": 90,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      90
+     ]
+    ],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 90,
+    "delivered": 90,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      90
+     ]
+    ],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "darkzig",
+  "method": "anneal",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 90,
+  "best_known": 87,
+  "best": null,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": null,
+    "delivered": 88,
+    "note": null,
+    "events": [],
+    "violations": [
+     {
+      "rule": "two_lane_not_2x2",
+      "cells": [
+       [
+        37,
+        52
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "seed": 2,
+    "best": null,
+    "delivered": 88,
+    "note": null,
+    "events": [],
+    "violations": [
+     {
+      "rule": "two_lane_not_2x2",
+      "cells": [
+       [
+        51,
+        43
+       ]
+      ]
+     },
+     {
+      "rule": "two_lane_path",
+      "entities": [
+       12802
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "city": "fr24",
+  "method": "lns",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 220,
+  "best_known": 219,
+  "best": 220,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 220,
+    "delivered": 220,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      220
+     ]
+    ],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 220,
+    "delivered": 220,
+    "note": null,
+    "events": [
+     [
+      0.0,
+      220
+     ]
+    ],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "fr24",
+  "method": "anneal",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 220,
+  "best_known": 219,
+  "best": 220,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": 220,
+    "delivered": 220,
+    "note": null,
+    "events": [],
+    "violations": []
+   },
+   {
+    "seed": 2,
+    "best": 220,
+    "delivered": 220,
+    "note": null,
+    "events": [],
+    "violations": []
+   }
+  ]
+ },
+ {
+  "city": "fr24",
+  "method": "cpsat",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 219,
+  "best": null,
+  "delivered": null,
+  "verdict": "FAMILY_TOO_WEAK",
+  "events": [],
+  "note": null
+ },
+ {
+  "city": "fr16",
+  "method": "lns",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 66,
+  "best": null,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": null,
+    "delivered": null,
+    "note": "packer placed 62/89 buildings",
+    "events": null,
+    "violations": null
+   },
+   {
+    "seed": 2,
+    "best": null,
+    "delivered": null,
+    "note": "packer placed 62/89 buildings",
+    "events": null,
+    "violations": null
+   }
+  ]
+ },
+ {
+  "city": "fr17",
+  "method": "lns",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 102,
+  "best": null,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": null,
+    "delivered": null,
+    "note": "packer placed 83/132 buildings",
+    "events": null,
+    "violations": null
+   },
+   {
+    "seed": 2,
+    "best": null,
+    "delivered": null,
+    "note": "packer placed 83/132 buildings",
+    "events": null,
+    "violations": null
+   }
+  ]
+ },
+ {
+  "city": "darkzig",
+  "method": "lns",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 87,
+  "best": null,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": null,
+    "delivered": null,
+    "note": "start not routable",
+    "events": null,
+    "violations": null
+   },
+   {
+    "seed": 2,
+    "best": null,
+    "delivered": null,
+    "note": "start not routable",
+    "events": null,
+    "violations": null
+   }
+  ]
+ },
+ {
+  "city": "fr24",
+  "method": "lns",
+  "scenario": "scratch",
+  "box": 300.0,
+  "start_roads": null,
+  "best_known": 219,
+  "best": null,
+  "delivered": null,
+  "verdict": null,
+  "events": null,
+  "note": null,
+  "per_seed": [
+   {
+    "seed": 1,
+    "best": null,
+    "delivered": null,
+    "note": "packer placed 97/223 buildings",
+    "events": null,
+    "violations": null
+   },
+   {
+    "seed": 2,
+    "best": null,
+    "delivered": null,
+    "note": "packer placed 97/223 buildings",
+    "events": null,
+    "violations": null
+   }
+  ]
+ }
+]

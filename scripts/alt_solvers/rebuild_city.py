@@ -89,7 +89,11 @@ def rebuild(city: str, start: str | None = None) -> tuple[dict, dict]:
                           "coords": {"x": r[0], "y": r[1]},
                           "size": {"width": 1, "length": 1}, "needsStreet": lv}
         nid += 1
-    data = {"CityMapData": ents, "UnlockedAreas": areas, "CityEntities": {}}
+    # Non-empty definitions make the catalog "known" (no chains to check), so
+    # the legality gate can return "valid" and seed_input can use the start.
+    defs = {e["cityentity_id"]: {"name": e["cityentity_id"], **e["size"]}
+            for e in ents.values()}
+    data = {"CityMapData": ents, "UnlockedAreas": areas, "CityEntities": defs}
     info = {"city": city, "start_record": pick["_file"], "start_roads": pick["achieved"],
             "best_record": min(d["achieved"] for d in recs),
             "best_file": min(recs, key=lambda d: d["achieved"])["_file"],
