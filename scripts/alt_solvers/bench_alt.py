@@ -91,7 +91,29 @@ def run_heur(city, start, method, box, scenario):
     return {"best": min(oks) if oks else None, "per_seed": outs}
 
 
-def run_cpsat(city, start, box, scenario):
+def save_layout(lay, path):
+    pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+    pathlib.Path(path).write_text(json.dumps({
+        "roads": sorted([x, y, lv] for (x, y), lv in lay.roads.items()),
+        "buildings": {str(b.entity_id): [b.footprint.x, b.footprint.y]
+                      for b in lay.buildings}}))
+
+
+def apply_layout(lay, path):
+    """The rebuilt city `lay` with the buildings and roads of a saved layout."""
+    from dataclasses import replace
+    from foeopt.model import Footprint, Layout
+    d = json.loads(pathlib.Path(path).read_text())
+    bs, th = [], None
+    for b in lay.buildings:
+        x, y = d["buildings"][str(b.entity_id)]
+        b = replace(b, footprint=Footprint(x, y, b.footprint.width, b.footprint.length))
+        bs.append(b)
+        th = b if b.is_townhall else th
+    return Layout(lay.region, bs, th, {(x, y): lv for x, y, lv in d["roads"]})
+
+
+def run_cpsat(city, start, box, scenario, save=None):
     from bench import search_kwargs
     from foeopt.roads_first import RoadsFirstSearch
     from rebuild_city import load
@@ -112,6 +134,8 @@ def run_cpsat(city, start, box, scenario):
     if best["lay"] is not None:
         v = _verify(lay, best["lay"])
         out.update(verify=v, delivered=best["n"], best=best["n"] if v["ok"] else None)
+        if save:
+            save_layout(best["lay"], save)
     else:
         out["best"] = None
     return out
@@ -124,13 +148,14 @@ def main():
     ap.add_argument("--scenario", choices=["improve", "scratch"], required=True)
     ap.add_argument("--box", type=float, default=300)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--save", help="cpsat: write the best layout here")
     a = ap.parse_args()
     from rebuild_city import rebuild
     start = START.get(a.city)
     _, info = rebuild(a.city, start)
     t0 = time.monotonic()
     if a.method == "cpsat":
-        r = run_cpsat(a.city, start, a.box, a.scenario)
+        r = run_cpsat(a.city, start, a.box, a.scenario, save=a.save)
     else:
         r = run_heur(a.city, start, a.method, a.box, a.scenario)
     rec = {"city": a.city, "method": a.method, "scenario": a.scenario, "box": a.box,
