@@ -1,0 +1,388 @@
+[
+ {
+  "city": "fr16",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 76,
+  "best_known": 66,
+  "wall_s": 282.2,
+  "events": [
+   [
+    0.0,
+    76
+   ],
+   [
+    27.2,
+    75
+   ],
+   [
+    147.2,
+    73
+   ],
+   [
+    214.2,
+    72
+   ]
+  ],
+  "verdict": "DONE",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 72,
+  "best": 72
+ },
+ {
+  "city": "fr16",
+  "method": "cpsat300+district120",
+  "box": 120.0,
+  "start": 72,
+  "best": 72,
+  "wall_s": 120.1,
+  "per_seed": [
+   {
+    "seed": 1,
+    "start": 72,
+    "best": 72,
+    "delivered": 72,
+    "events": [],
+    "iters": 34591,
+    "stats": {
+     "moves": 34591,
+     "no_window": 6059,
+     "no_fit": 19763,
+     "no_route": 6317,
+     "ok": 2452
+    }
+   },
+   {
+    "seed": 2,
+    "start": 72,
+    "best": 72,
+    "delivered": 72,
+    "events": [],
+    "iters": 34560,
+    "stats": {
+     "moves": 34560,
+     "no_window": 5851,
+     "no_fit": 19689,
+     "no_route": 6472,
+     "ok": 2548
+    }
+   }
+  ]
+ },
+ {
+  "city": "fr16",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 420.0,
+  "start_roads": 76,
+  "best_known": 66,
+  "wall_s": 402.2,
+  "events": [
+   [
+    0.0,
+    76
+   ],
+   [
+    153.0,
+    71
+   ],
+   [
+    287.1,
+    70
+   ]
+  ],
+  "verdict": "DONE",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 70,
+  "best": 70
+ },
+ {
+  "city": "fr17",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 108,
+  "best_known": 102,
+  "wall_s": 280.9,
+  "events": [
+   [
+    0.0,
+    108
+   ],
+   [
+    209.0,
+    107
+   ]
+  ],
+  "verdict": "DONE",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 107,
+  "best": 107
+ },
+ {
+  "city": "fr17",
+  "method": "cpsat300+district120",
+  "box": 120.0,
+  "start": 107,
+  "best": 106,
+  "wall_s": 120.1,
+  "per_seed": [
+   {
+    "seed": 1,
+    "start": 107,
+    "best": 106,
+    "delivered": 106,
+    "events": [
+     [
+      0.3,
+      106
+     ]
+    ],
+    "iters": 26728,
+    "stats": {
+     "moves": 26728,
+     "no_window": 3267,
+     "no_fit": 15271,
+     "no_route": 4920,
+     "ok": 3270
+    }
+   },
+   {
+    "seed": 2,
+    "start": 107,
+    "best": 106,
+    "delivered": 106,
+    "events": [
+     [
+      0.3,
+      106
+     ]
+    ],
+    "iters": 26468,
+    "stats": {
+     "moves": 26468,
+     "no_window": 3151,
+     "no_fit": 15159,
+     "no_route": 4846,
+     "ok": 3312
+    }
+   }
+  ]
+ },
+ {
+  "city": "fr17",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 420.0,
+  "start_roads": 108,
+  "best_known": 102,
+  "wall_s": 402.2,
+  "events": [
+   [
+    0.0,
+    108
+   ],
+   [
+    267.7,
+    106
+   ],
+   [
+    288.1,
+    105
+   ]
+  ],
+  "verdict": "DONE",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 105,
+  "best": 105
+ },
+ {
+  "city": "darkzig",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 90,
+  "best_known": 87,
+  "wall_s": 282.8,
+  "events": [
+   [
+    0.0,
+    90
+   ]
+  ],
+  "verdict": "DONE",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 90,
+  "best": 90
+ },
+ {
+  "city": "darkzig",
+  "method": "cpsat300+district120",
+  "box": 120.0,
+  "start": 90,
+  "best": 90,
+  "wall_s": 120.1,
+  "per_seed": [
+   {
+    "seed": 1,
+    "start": 90,
+    "best": 90,
+    "delivered": 90,
+    "events": [],
+    "iters": 37028,
+    "stats": {
+     "moves": 37028,
+     "no_window": 5633,
+     "no_fit": 11877,
+     "no_route": 8370,
+     "ok": 11148
+    }
+   },
+   {
+    "seed": 2,
+    "start": 90,
+    "best": 90,
+    "delivered": 90,
+    "events": [],
+    "iters": 37968,
+    "stats": {
+     "moves": 37968,
+     "no_window": 6201,
+     "no_fit": 12289,
+     "no_route": 8746,
+     "ok": 10732
+    }
+   }
+  ]
+ },
+ {
+  "city": "darkzig",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 420.0,
+  "start_roads": 90,
+  "best_known": 87,
+  "wall_s": 403.1,
+  "events": [
+   [
+    0.0,
+    90
+   ]
+  ],
+  "verdict": "DONE",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 90,
+  "best": 90
+ },
+ {
+  "city": "fr24",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 300.0,
+  "start_roads": 220,
+  "best_known": 219,
+  "wall_s": 284.5,
+  "events": [
+   [
+    0.0,
+    220
+   ]
+  ],
+  "verdict": "FAMILY_TOO_WEAK",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 220,
+  "best": 220
+ },
+ {
+  "city": "fr24",
+  "method": "cpsat300+district120",
+  "box": 120.0,
+  "start": 220,
+  "best": 220,
+  "wall_s": 120.1,
+  "per_seed": [
+   {
+    "seed": 1,
+    "start": 220,
+    "best": 220,
+    "delivered": 220,
+    "events": [],
+    "iters": 17377,
+    "stats": {
+     "moves": 17377,
+     "no_window": 3591,
+     "no_fit": 6361,
+     "no_route": 2135,
+     "ok": 5290
+    }
+   },
+   {
+    "seed": 2,
+    "start": 220,
+    "best": 220,
+    "delivered": 220,
+    "events": [],
+    "iters": 17335,
+    "stats": {
+     "moves": 17335,
+     "no_window": 3684,
+     "no_fit": 6530,
+     "no_route": 2386,
+     "ok": 4735
+    }
+   }
+  ]
+ },
+ {
+  "city": "fr24",
+  "method": "cpsat",
+  "scenario": "improve",
+  "box": 420.0,
+  "start_roads": 220,
+  "best_known": 219,
+  "wall_s": 402.1,
+  "events": [
+   [
+    0.0,
+    220
+   ]
+  ],
+  "verdict": "FAMILY_TOO_WEAK",
+  "verify": {
+   "violations": [],
+   "valid_roads": true,
+   "ok": true
+  },
+  "delivered": 220,
+  "best": 220
+ }
+]
