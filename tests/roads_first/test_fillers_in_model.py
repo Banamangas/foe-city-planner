@@ -155,3 +155,39 @@ def test_worker_passes_fillers_only_when_enabled(monkeypatch):
         rf._run_probe_seq((pat, 3, lay, 30.0, 1, False, None, False, None, 0.0, 0.0,
                            None, "position", False, flag))
         assert got == [fillers if flag else None]
+
+
+def test_rebase_first_polishes_the_upload_before_the_walk(monkeypatch):
+    order = []
+    monkeypatch.setattr(rf, "_probe_level",
+                        lambda *a, **k: (order.append("walk"), ("INFEASIBLE", None))[1])
+    ends = []
+
+    def fake_rebase(s, lay, ach, end, cb, should_stop, k=None):
+        order.append("rebase")
+        ends.append(end)
+        if ach == 3:
+            cb(lay, k, 2)
+            return {"before": 3, "after": 2, "attempts": []}
+        return {"before": ach, "after": ach, "attempts": []}
+
+    monkeypatch.setattr(ip, "polish_rebased", fake_rebase)
+    seen = []
+    t0 = rf.time.monotonic()
+    res = rf.RoadsFirstSearch(_seeded_city(), time_box=40, workers=1, k_start=3,
+                              objective_polish=0.3, rebase_s=5, seed_input=True,
+                              rebase_first=20, scheduler="batch",
+                              ).run(on_improvement=lambda l, k, a: seen.append(a))
+    assert order[0] == "rebase" and "walk" in order
+    assert ends[0] - t0 <= 10.5                 # capped at a quarter of the box
+    assert seen == [3, 2] and res["best_achieved"] == 2
+    assert res["rebased_first"]["after"] == 2
+
+
+def test_rebase_first_needs_a_seeded_city(monkeypatch):
+    monkeypatch.setattr(rf, "_probe_level", lambda *a, **k: ("INFEASIBLE", None))
+    called = []
+    monkeypatch.setattr(ip, "polish_rebased", lambda *a, **k: called.append(1))
+    res = rf.RoadsFirstSearch(_seeded_city(), time_box=5, workers=1, k_start=3,
+                              rebase_first=20).run()
+    assert called == [] and res.get("rebased_first") is None
