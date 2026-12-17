@@ -10,9 +10,11 @@ SAT iff everything fits) decides every one of them, nearly always in under 2 s:
 - Probe time on the 162-probe sample: 1,660 s down to 160 s.
 - End to end on 4 cores (300 s, app settings 1x2): never worse in 6 pairs, better in 4.
 
-The study used a harness-only drop-in (`scripts/unknown_probes/maxplace.py`). It is now an
-engine option, `probe_objective="area"` (default `"none"`), measured again with PR 21's
-small-machine settings in section 7.
+The study used a harness-only drop-in (`scripts/unknown_probes/maxplace.py`). It was then
+built as an engine option, `probe_objective="area"`, and measured again (sections 7-8). The
+owner chose not to ship it: the option was removed again (it lives in commit dc722d1 of
+branch claude/project-thread-75ev7a, PR 22's history) and only this write-up and the study
+scripts were kept.
 
 ## Earlier work, and why it did not settle this
 
@@ -140,8 +142,9 @@ FR17 121 feasible where the current probe proved no level in the walk's 80 s).
 
 Better 1, worse 1, tie 4: the gate says REJECT at that sizing. The +-2 darkzig swing is
 within its known noise. On the stronger machine the run is not short of probe time, so
-deciding UNKNOWNs faster no longer changes the final count. **Decision pending: keep the
-option off by default** (or on only for small machines, which only the VM measured).
+deciding UNKNOWNs faster no longer changes the final count. **Decision (owner, 2026-12-17):
+not shipped; kept in the docs only.** Revisit if probe time becomes the limit again, e.g.
+on a real 4-core laptop run or a denser city.
 
 ## To adopt (not done)
 

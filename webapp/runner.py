@@ -88,7 +88,6 @@ class JobManager:
                mutation_starts: int = 1,
                mutation_reserve_min_box: float = 0.0,
                rebase_first: float = 0.0,
-               probe_objective: str = "none",
                edit_info: dict | None = None) -> str:
         """Start a RoadsFirstSearch in a background thread and return its id.
 
@@ -208,7 +207,6 @@ class JobManager:
                     mutation_starts=mutation_starts,
                     mutation_reserve_min_box=mutation_reserve_min_box,
                     rebase_first=rebase_first,
-                    probe_objective=probe_objective,
                 )
                 res = search.run(on_improvement=on_improvement,
                                  on_status=on_status,
