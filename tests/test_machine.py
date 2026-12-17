@@ -21,3 +21,28 @@ def test_low_memory_warns():
 
 def test_never_above_twelve_threads():
     assert pick_parallelism(64)["threads"] == 12
+
+
+def test_all_cores_on_four_threads_is_four_by_one():
+    p = pick_parallelism(4, all_cores=True)
+    assert (p["workers"], p["probe_workers"], p["threads"]) == (4, 1, 4)
+
+
+def test_all_cores_on_two_threads():
+    p = pick_parallelism(2, all_cores=True)
+    assert (p["workers"], p["probe_workers"]) == (2, 1)
+
+
+def test_all_cores_on_a_desktop_keeps_two_per_worker_and_the_cap():
+    p = pick_parallelism(16, all_cores=True)
+    assert (p["workers"], p["probe_workers"], p["threads"]) == (6, 2, 12)
+
+
+def test_all_cores_threads_reports_what_the_switch_would_give():
+    assert pick_parallelism(4)["all_cores_threads"] == 4
+    assert pick_parallelism(4)["threads"] == 2
+
+
+def test_rebase_first_only_below_full_threads():
+    assert pick_parallelism(4)["rebase_first"] == 20.0
+    assert pick_parallelism(16)["rebase_first"] == 0.0

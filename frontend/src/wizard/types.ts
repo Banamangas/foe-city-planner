@@ -22,6 +22,7 @@ export type MachineInfo = {
   logical_cpus: number | null;
   reduced: boolean;
   warn: boolean;
+  all_cores_threads?: number;
 };
 
 export type LayoutEntry = {

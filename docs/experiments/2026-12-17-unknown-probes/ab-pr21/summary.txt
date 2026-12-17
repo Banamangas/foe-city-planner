@@ -1,0 +1,12 @@
+darkzig-area-r1 best 95 events [[5.1, 109], [38.7, 99], [104.6, 97], [167.9, 95]] probes {'SAT': 6, 'UNSAT': 4} secs {'SAT': 71, 'UNSAT': 4}
+darkzig-area-r2 best 96 events [[4.4, 109], [38.5, 100], [78.0, 99], [167.7, 98], [213.8, 96]] probes {'SAT': 6, 'UNSAT': 5} secs {'SAT': 72, 'UNSAT': 5}
+darkzig-main-r1 best 97 events [[4.3, 110], [37.2, 98], [168.2, 97]] probes {'SAT': 4} secs {'SAT': 59}
+darkzig-main-r2 best 97 events [[3.7, 110], [36.7, 100], [104.6, 98], [168.0, 97]] probes {'SAT': 4} secs {'SAT': 58}
+fr16-area-r1 best 68 events [[0.0, 76], [17.6, 70], [167.1, 68]] probes {'SAT': 9, 'UNSAT': 55} secs {'SAT': 44, 'UNSAT': 14}
+fr16-area-r2 best 69 events [[0.0, 76], [17.6, 70], [125.0, 69]] probes {'SAT': 8, 'UNSAT': 67} secs {'SAT': 40, 'UNSAT': 19}
+fr16-main-r1 best 69 events [[0.0, 76], [17.7, 70], [167.1, 69]] probes {'SAT': 2} secs {'SAT': 27}
+fr16-main-r2 best 69 events [[0.0, 76], [17.8, 70], [167.2, 69]] probes {'SAT': 2} secs {'SAT': 27}
+fr17-area-r1 best 106 events [[0.0, 108], [209.2, 107], [250.1, 106]] probes {'UNSAT': 73, 'SAT': 2, 'SAT_FILLER_FAIL': 1} secs {'UNSAT': 29, 'SAT': 26, 'SAT_FILLER_FAIL': 0}
+fr17-area-r2 best 106 events [[0.0, 108], [18.3, 107], [167.3, 106]] probes {'UNSAT': 72, 'SAT': 2, 'SAT_FILLER_FAIL': 1} secs {'UNSAT': 30, 'SAT': 26, 'SAT_FILLER_FAIL': 0}
+fr17-main-r1 best 106 events [[0.0, 108], [142.4, 107], [167.6, 106]] probes {'UNSAT': 2} secs {'UNSAT': 1}
+fr17-main-r2 best 107 events [[0.0, 108], [208.8, 107]] probes {'UNSAT': 2} secs {'UNSAT': 1}

@@ -48,6 +48,7 @@ export function OptimizeStep() {
   const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
   const [custom, setCustom] = useState(false);
   const [machine, setMachine] = useState<MachineInfo | null>(null);
+  const [allCores, setAllCores] = useState(false);
   const [best, setBest] = useState<Record<string, unknown> | null>(null);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -165,6 +166,7 @@ export function OptimizeStep() {
       minutes,
       edits,
       keepUnconnected: keepUnconnected ?? [],
+      allCores,
     });
     let r = await apiOptimizeResult(body);
     let decision = startDecision(r, false);
@@ -272,6 +274,12 @@ export function OptimizeStep() {
                 {t("run.machine", { cpus: machine.logical_cpus ?? machine.threads, threads: machine.threads })}
               </p>
               {machine.reduced && <p className="cascade-note">{t("run.reduced")}</p>}
+              {(machine.all_cores_threads ?? 0) > machine.threads && (
+                <label className="run-all-cores">
+                  <input type="checkbox" checked={allCores} onChange={(e) => setAllCores(e.target.checked)} />
+                  {" "}{t("run.allCores", { threads: machine.all_cores_threads ?? machine.threads })}
+                </label>
+              )}
               {machine.warn && <p className="cascade-note">{t("run.warn")}</p>}
             </div>
           )}

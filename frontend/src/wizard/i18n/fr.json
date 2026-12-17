@@ -80,6 +80,7 @@
   "run.custom": "Personnalisé",
   "run.customMinutes": "Minutes",
   "run.start": "Démarrer",
+  "run.allCores": "Utiliser tout l'ordinateur ({threads} threads) : trouve souvent quelques routes de moins, mais l'ordinateur est lent pendant la recherche",
   "run.reduced": "Sur cet ordinateur, les résultats peuvent être un peu moins bons ; une recherche plus longue aide.",
   "run.warn": "Cet ordinateur est plutôt modeste : la recherche sera plus lente.",
   "run.roadsBefore": "Routes actuelles",
