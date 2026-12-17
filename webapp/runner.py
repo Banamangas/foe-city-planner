@@ -10,6 +10,7 @@ from foeopt.model import Layout
 from foeopt.stats import city_stats
 from foeopt.roads_first import RoadsFirstSearch
 from webapp.collector import LayoutCollector, layout_to_dict
+from webapp.trace import RunTrace
 
 
 def _parse_range(spec: str):
@@ -106,6 +107,8 @@ class JobManager:
         state = {"state": "running", "start": time.monotonic(), "end": None,
                  "result": None, "error": None,
                  "phase": None, "layouts_found": 0}
+        trace = RunTrace(state["start"])
+        state["trace"] = trace
         with self._lock:
             active = [jid for jid, j in self._jobs.items()
                       if j["state"]["state"] == "running"]
@@ -143,13 +146,15 @@ class JobManager:
                    **layout_to_dict(best_layout)}
             if edit_info:
                 imp.update(edit_info)
+            trace.improvement(imp["stats"]["roads"])
             improvements.put(imp)
 
         def on_status(k, level_status, probes_done, probes_total):
-            pass
+            trace.level(k, level_status)
 
         def on_phase(name):
             state["phase"] = name
+            trace.phase(name)
 
         def should_stop():
             return stop_event.is_set()
@@ -243,7 +248,8 @@ class JobManager:
             return {"state": st["state"], "elapsed": round(end - st["start"], 1),
                     "error": st["error"], "result": st["result"],
                     "stopped": job["stop_event"].is_set(),
-                    "phase": st["phase"], "layouts_found": st["layouts_found"]}
+                    "phase": st["phase"], "layouts_found": st["layouts_found"],
+                    "trace": st["trace"].as_dict() if st.get("trace") else None}
 
     def pop_improvement(self, job_id: str, timeout: float = 0.1) -> dict | None:
         return self._pop(job_id, "improvements", timeout)
@@ -269,7 +275,7 @@ class JobManager:
         if snap is None:
             return {"state": "error", "elapsed": 0, "error": "unknown job"}
         return {k: snap[k] for k in ("state", "elapsed", "error", "phase",
-                                    "layouts_found")}
+                                    "layouts_found", "trace")}
 
     def result(self, job_id: str) -> dict | None:
         snap = self.snapshot(job_id)

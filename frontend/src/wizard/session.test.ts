@@ -27,6 +27,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   layouts: [layout(1, 90), layout(2, 95)],
   selectedId: 2,
   runKey: runKey("c1", edits, [7]),
+  report: null,
   ...over,
 });
 

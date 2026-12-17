@@ -35,6 +35,30 @@ export type LayoutEntry = {
   buildings: Record<string, [number, number, number, number]>;
   to_store?: StoredBuilding[];
   added?: AddedBuilding[];
+  /** Buildings placed somewhere else than in the player's city (new ones included). */
+  moved?: number;
+};
+
+/** What a run tried (webapp/trace.py), sent with every heartbeat and with the end of the run. */
+export type RunTrace = {
+  /** [seconds since start, server phase] */
+  phases: [number, string][];
+  /** [seconds since start, best roads, server phase]: one entry per improvement. */
+  history: [number, number, string | null][];
+  /** Road count -> FEASIBLE | INFEASIBLE | INCONCLUSIVE | UNDERSAMPLED. */
+  levels: Record<string, string>;
+  last_level: number | null;
+};
+
+/** The end-of-run account kept for the Choose step (and the saved session). */
+export type RunReport = {
+  trace: RunTrace;
+  elapsed: number;
+  stopped: boolean;
+  /** Road-network candidates the walk actually tested (sum of level_coverage.probed). */
+  probed: number | null;
+  /** Roads of the city the run started from. */
+  startRoads: number | null;
 };
 
 export type RunState = {
@@ -49,4 +73,5 @@ export type RunState = {
   maxPhaseIdx: number;
   layoutsFound: number;
   error: string | null;
+  trace?: RunTrace | null;
 };

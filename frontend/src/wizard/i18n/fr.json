@@ -129,5 +129,18 @@
   "close.title": "Une recherche est en cours",
   "close.message": "Si vous fermez maintenant, la recherche s'arrête. Les agencements déjà trouvés sont conservés. Fermer quand même ?",
   "close.quit": "Fermer quand même",
-  "close.cancel": "Continuer la recherche"
+  "close.cancel": "Continuer la recherche",
+  "trace.title": "Ce que la recherche a essayé",
+  "trace.chart": "Meilleur nombre de routes au fil du temps",
+  "trace.levels": "Nombres de routes essayés : {tried} ({fit} possibles, {refused} trop peu de routes, {undecided} indécis)",
+  "trace.testing": "En test : {k} routes",
+  "trace.since": "Dernière amélioration : il y a {time}",
+  "trace.walk": "{phase} ({time}) : {tried} nombres de routes essayés, {probed} réseaux de routes. {fit} possibles, {refused} avec trop peu de routes, {undecided} restés indécis.",
+  "trace.gain": "{phase} ({time}) : {from} → {to} routes.",
+  "trace.first": "{phase} ({time}) : premier plan, {to} routes.",
+  "trace.noGain": "{phase} ({time}) : pas moins de routes.",
+  "trace.endNone": "Aucun plan trouvé.",
+  "trace.endNoBetter": "Rien n'a battu votre ville ({n} routes).",
+  "trace.endTime": "Arrêt à la fin du temps prévu ({time}).",
+  "trace.endStopped": "Vous l'avez arrêtée après {time}."
 }

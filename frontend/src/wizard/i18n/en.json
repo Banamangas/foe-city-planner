@@ -129,5 +129,18 @@
   "close.title": "A search is running",
   "close.message": "Closing now stops the search. The layouts found so far are kept. Close anyway?",
   "close.quit": "Close anyway",
-  "close.cancel": "Keep searching"
+  "close.cancel": "Keep searching",
+  "trace.title": "What the search tried",
+  "trace.chart": "Best road count over time",
+  "trace.levels": "Road counts tried: {tried} ({fit} fit, {refused} too few roads, {undecided} undecided)",
+  "trace.testing": "Now testing: {k} roads",
+  "trace.since": "Last improvement: {time} ago",
+  "trace.walk": "{phase} ({time}): tried {tried} road counts, {probed} road networks. {fit} fit, {refused} had too few roads, {undecided} were left undecided.",
+  "trace.gain": "{phase} ({time}): {from} → {to} roads.",
+  "trace.first": "{phase} ({time}): first layout, {to} roads.",
+  "trace.noGain": "{phase} ({time}): no fewer roads.",
+  "trace.endNone": "No layout was found.",
+  "trace.endNoBetter": "Nothing beat your city ({n} roads).",
+  "trace.endTime": "Ended when the time was up ({time}).",
+  "trace.endStopped": "You stopped it after {time}."
 }

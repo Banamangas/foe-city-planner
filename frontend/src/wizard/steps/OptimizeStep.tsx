@@ -7,6 +7,8 @@ import {
 } from "../run";
 import { setRunningFlag } from "../desktop";
 import { StepNav } from "../StepNav";
+import { LiveTrace, RunSummary } from "../components/RunTraceView";
+import { probedCount } from "../trace";
 import type { LayoutEntry, MachineInfo } from "../types";
 import { useResultsAreCurrent, useT, useWizardStore } from "../wizardStore";
 
@@ -41,6 +43,8 @@ export function OptimizeStep() {
   const addLayouts = useWizardStore((s) => s.addLayouts);
   const select = useWizardStore((s) => s.select);
   const clearLayouts = useWizardStore((s) => s.clearLayouts);
+  const report = useWizardStore((s) => s.report);
+  const setReport = useWizardStore((s) => s.setReport);
   const keepUnconnected = useWizardStore((s) => s.keepUnconnected);
   const city = useCityStore((s) => s.city);
   const edits = useCityStore((s) => s.edits);
@@ -145,11 +149,19 @@ export function OptimizeStep() {
           phase: d.phase ?? null,
           maxPhaseIdx: phaseIndex(d.phase ?? null, prev),
           layoutsFound: d.layouts_found ?? 0,
+          ...(d.trace ? { trace: d.trace } : {}),
         });
       },
       onDone: (d) => {
         if (!aliveRef.current) return;
         const state = d.state === "error" ? "error" : "done";
+        const trace = d.trace ?? useWizardStore.getState().run?.trace ?? null;
+        if (trace) {
+          setReport({
+            trace, elapsed: d.elapsed ?? timeBoxS, stopped: !!d.stopped,
+            probed: probedCount(d.result), startRoads: useCityStore.getState().city?.stats?.roads ?? null,
+          });
+        }
         setRun({ state, stopped: !!d.stopped, elapsed: d.elapsed ?? timeBoxS, error: d.error ?? null });
         finish(state, d.result?.layouts ?? [], d.error ?? undefined);
       },
@@ -193,11 +205,12 @@ export function OptimizeStep() {
       return;
     }
     clearLayouts();
+    setReport(null);
     setRun({
       jobId: r.job_id,
       key: runKey(city.city_id, edits, keepUnconnected ?? []),
       state: "running", stopped: false, elapsed: 0, timeBoxS: minutes * 60,
-      phase: null, maxPhaseIdx: 0, layoutsFound: 0, error: null,
+      phase: null, maxPhaseIdx: 0, layoutsFound: 0, error: null, trace: null,
     });
     attach(r.job_id, minutes * 60);
   };
@@ -322,6 +335,8 @@ export function OptimizeStep() {
             <div><dt>{t("run.layouts")}</dt><dd data-testid="layouts-found">{run.layoutsFound}</dd></div>
             <div><dt>{t("run.timeLeft")}</dt><dd data-testid="time-left">{timeLeft(run.elapsed, run.timeBoxS)}</dd></div>
           </dl>
+          <LiveTrace trace={run.trace} elapsed={run.elapsed} timeBoxS={run.timeBoxS}
+            startRoads={city?.stats?.roads ?? null} />
           <button
             type="button"
             className="btn"
@@ -332,6 +347,7 @@ export function OptimizeStep() {
           </button>
         </div>
       )}
+      {!running && report && notice?.kind === "none_found" && <RunSummary report={report} open />}
       {noticeText && (
         <div className="problem">
           <p className={notice?.kind === "none_found" ? undefined : "field-error"}>{noticeText}</p>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { CityMap } from "../../components/CityMap";
 import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
+import { RunSummary } from "../components/RunTraceView";
 import { statRows } from "../stats";
 import { useT, useWizardStore } from "../wizardStore";
 
@@ -12,6 +13,7 @@ export function ChooseStep() {
   const layouts = useWizardStore((s) => s.layouts);
   const selectedId = useWizardStore((s) => s.selectedId);
   const select = useWizardStore((s) => s.select);
+  const report = useWizardStore((s) => s.report);
   const city = useCityStore((s) => s.city);
   const applyImprovement = useCityStore((s) => s.applyImprovement);
   const setViewMode = useCityStore((s) => s.setViewMode);
@@ -46,6 +48,7 @@ export function ChooseStep() {
     <section className="step-body">
       <h2>{t("step.choose")}</h2>
       <p>{t("choose.intro")}</p>
+      {report && <RunSummary report={report} />}
       <div className="layout-cards" role="listbox" aria-label={t("step.choose")}>
         {layouts.map((l) => (
           <button
