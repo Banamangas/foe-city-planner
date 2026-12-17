@@ -55,16 +55,36 @@ def _names(new_name: str | None, prev: dict | None, given: dict | None) -> dict:
     return {k: v for k, v in (("en", en), ("fr", fr)) if v}
 
 
+def picture_key(asset_id: str) -> str | None:
+    """ForgeHX path of a building's city picture: '_SS_' after the first
+    segment of the asset id ('W_MultiAge_X' -> '/city/buildings/W_SS_MultiAge_X.png')."""
+    if not asset_id or "_" not in asset_id:
+        return None
+    i = asset_id.index("_")
+    return f"/city/buildings/{asset_id[:i]}_SS_{asset_id[i + 1:]}.png"
+
+
+def picture_path(asset_id: str, forgehx: dict) -> str | None:
+    """CDN path (below the assets root) of the picture, with its cache hash;
+    None when the ForgeHX map has no such picture."""
+    key = picture_key(asset_id)
+    h = forgehx.get(key) if key else None
+    return f"{key[:-4]}-{h}.png" if h else None
+
+
 def _has_size(cid: str, entry: dict) -> bool:
     size = Catalog({cid: entry}).size(cid)
     return bool(size) and size[0] > 0 and size[1] > 0
 
 
 def build(lookup: list[dict], previous: dict, names: dict | None = None,
-          skipped: list[str] | None = None) -> dict:
+          skipped: list[str] | None = None, forgehx: dict | None = None) -> dict:
     """New data wins; ids only in `previous` are kept; an empty new `type`
     keeps the previous one. A brand-new id without a positive size is left
-    out (its id is appended to `skipped`); a previous id is never dropped."""
+    out (its id is appended to `skipped`); a previous id is never dropped.
+    `forgehx` ({path: hash}, the API's /data/forgehx) adds each building's
+    picture path as `image`; without it, or without a match, the previous
+    picture is kept."""
     names = names or {}
     catalog = dict(previous)
     for raw in lookup:
@@ -79,6 +99,10 @@ def build(lookup: list[dict], previous: dict, names: dict | None = None,
             continue
         if prev and not entry.get("type") and prev.get("type"):
             entry["type"] = prev["type"]
+        image = picture_path(raw.get("asset_id") or cid, forgehx) if forgehx else None
+        image = image or (prev or {}).get("image")
+        if image:
+            entry["image"] = image
         nm = _names(entry.get("name"), prev, names.get(cid))
         if nm:
             entry["names"] = nm

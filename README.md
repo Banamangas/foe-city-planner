@@ -10,8 +10,11 @@ for you: it finds layouts with fewer roads, where every building that needs a
 road is still connected to the Town Hall.
 
 It runs on your own computer. Your city never leaves it, and there are no
-accounts, telemetry or uploads. The only thing the app downloads is the public
-list of game buildings.
+accounts, telemetry or uploads. The app downloads only two things: the public
+list of game buildings, and building pictures from the game's public servers.
+A picture is fetched the first time it is shown and then kept on your computer;
+only the picture itself is asked for, never your city or your name. You can
+turn pictures off in the app's Settings, and then nothing is downloaded for them.
 
 ## What it does
 
@@ -26,7 +29,10 @@ list of game buildings.
 5. **Shows every layout it found**, best first, next to your current city, with
    before → after numbers: roads, road efficiency, coverage, free area, and
    buildings with and without roads.
-6. **Saves the layout you pick** as a file you load back into Forge Hammer.
+6. **Explains the search and the result:** what the search tried, a map
+   coloured by building type with the roads that changed, how many buildings
+   each layout moves, and building pictures.
+7. **Saves the layout you pick** as a file you load back into Forge Hammer.
 
 Every layout passes a full check against the game's rules before you see it.
 Buildings never rotate, and nothing is lost or left disconnected.

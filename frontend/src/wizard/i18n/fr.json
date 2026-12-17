@@ -16,7 +16,7 @@
   "load.drop": "Déposez le fichier de votre ville ici",
   "load.choose": "Choisir un fichier",
   "load.busy": "Lecture de votre ville…",
-  "load.private": "Votre ville ne quitte jamais cet ordinateur.",
+  "load.private": "Votre ville ne quitte jamais cet ordinateur. L'application télécharge seulement la liste publique des bâtiments et, sauf si vous les désactivez dans les Réglages, les images des bâtiments.",
   "load.guideLink": "Comment exporter votre ville depuis Forge Hammer",
   "load.loaded": "Ville chargée : {n} bâtiments.",
   "load.another": "Charger un autre fichier",
@@ -179,5 +179,11 @@
   "overview.roads2": "Routes à deux voies",
   "overview.freeRect": "Plus grand espace libre",
   "overview.freeRectValue": "{w}×{h}",
-  "overview.buildings": "Bâtiments par type"
+  "overview.buildings": "Bâtiments par type",
+  "settings.open": "Réglages",
+  "settings.title": "Réglages",
+  "settings.pictures": "Afficher les images des bâtiments",
+  "settings.picturesPrivacy": "Les images viennent des serveurs publics du jeu la première fois qu'elles s'affichent, puis restent sur cet ordinateur. Seule l'image est demandée : votre ville et votre nom ne sont jamais envoyés. Désactivez-les et rien n'est téléchargé.",
+  "settings.picturesCached": "Images gardées sur cet ordinateur : {n} ({mb} Mo)",
+  "settings.picturesClear": "Supprimer les images téléchargées"
 }

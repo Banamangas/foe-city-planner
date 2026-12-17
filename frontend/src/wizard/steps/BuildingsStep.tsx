@@ -1,3 +1,4 @@
+import { BuildingPicture } from "../../components/BuildingPicture";
 import { useEffect, useState } from "react";
 import { apiPreviewEdits } from "../../api";
 import { CityMap } from "../../components/CityMap";
@@ -62,7 +63,8 @@ export function BuildingsStep() {
           <ul className="added-list">
             {edits.add.map((a) => (
               <li key={a.cityentity_id ?? a.label}>
-                <span>{a.label ?? a.cityentity_id} ({a.size}) x{a.count}</span>
+                <BuildingPicture cityentityId={a.cityentity_id} size={32} />
+                <span className="added-name">{a.label ?? a.cityentity_id} ({a.size}) x{a.count}</span>
                 <button type="button" className="link" aria-label={t("buildings.removeAdded")}
                   onClick={() => a.cityentity_id && setEdits(removeAdded(edits, a.cityentity_id))}>
                   ✕

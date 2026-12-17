@@ -1,8 +1,9 @@
 # Download FoE City Planner
 
 FoE City Planner rearranges your Forge of Empires city so it needs fewer
-roads. It runs on your own computer: your city never leaves it. There is
-nothing else to install.
+roads. It runs on your own computer: your city never leaves it. It downloads
+only the public building list and building pictures (turn pictures off in
+Settings). There is nothing else to install.
 
 ## Which file do I pick?
 

@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--lookup", required=True)
     ap.add_argument("--names")
+    ap.add_argument("--forgehx", help="the API's /data/forgehx map, for building pictures")
     ap.add_argument("--previous", required=True, action="append")
     ap.add_argument("--out", required=True)
     ap.add_argument("--source-version")
@@ -43,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
         previous.update(_read(path))
     skipped: list[str] = []
     catalog = build(_read(args.lookup), previous,
-                    _read(args.names) if args.names else None, skipped)
+                    _read(args.names) if args.names else None, skipped,
+                    _read(args.forgehx) if args.forgehx else None)
     if skipped:
         print(f"skipped {len(skipped)} new entries without a size: "
               + ", ".join(sorted(skipped)[:50]), file=sys.stderr)

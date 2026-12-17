@@ -3,6 +3,7 @@ import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
 import type { BuildingView } from "../types";
 import { editedView, toggleRemove } from "../edits";
+import { BuildingPicture } from "./BuildingPicture";
 import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "../overview";
 
 /** Extra map words, by key; the wizard passes its translator, the advanced page uses English. */
@@ -298,6 +299,7 @@ export function CityMap({ labels, editable = true, tr }: {
         />
         {tip && (
           <div className="citymap-tip" style={{ left: tip.x + 12, top: tip.y + 12 }}>
+            <BuildingPicture cityentityId={tip.b.cityentity_id ?? meta(tip.b)?.cityentity_id} size={96} />
             <strong>{tip.b.name}</strong> ({tip.b.size})
             <br />
             {T(`cat.${categoryOf(tip.b.cityentity_id ?? meta(tip.b)?.cityentity_id, tip.b.type ?? meta(tip.b)?.type, tip.b.townhall)}`)}

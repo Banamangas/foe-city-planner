@@ -185,3 +185,25 @@ def test_cli_reports_skipped_new_entries(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "skipped 1 new entries without a size: NEW" in r.stderr
     assert "NEW" not in json.loads((out / "catalog.json").read_text())
+
+
+def test_picture_path_from_asset_id_and_forgehx():
+    from foeopt.catalog_build import picture_key, picture_path
+    assert picture_key("W_MultiAge_FOO") == "/city/buildings/W_SS_MultiAge_FOO.png"
+    assert picture_key("nounderscore") is None
+    fx = {"/city/buildings/W_SS_MultiAge_FOO.png": "abc123"}
+    assert picture_path("W_MultiAge_FOO", fx) == "/city/buildings/W_SS_MultiAge_FOO-abc123.png"
+    assert picture_path("W_MultiAge_BAR", fx) is None
+
+
+def test_build_adds_pictures_and_keeps_previous_ones():
+    raw = {**old_style(cid="W_A"), "asset_id": "W_MultiAge_A"}
+    fx = {"/city/buildings/W_SS_MultiAge_A.png": "h1"}
+    out = build([raw], {}, forgehx=fx)
+    assert out["W_A"]["image"] == "/city/buildings/W_SS_MultiAge_A-h1.png"
+    # no map this time: the previous picture stays
+    again = build([raw], out)
+    assert again["W_A"]["image"] == "/city/buildings/W_SS_MultiAge_A-h1.png"
+    # no asset_id: the game id is tried
+    out2 = build([old_style(cid="R_B")], {}, forgehx={"/city/buildings/R_SS_B.png": "h2"})
+    assert out2["R_B"]["image"] == "/city/buildings/R_SS_B-h2.png"

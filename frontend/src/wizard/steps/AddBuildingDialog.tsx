@@ -1,3 +1,4 @@
+import { BuildingPicture } from "../../components/BuildingPicture";
 import { useEffect, useState } from "react";
 import { apiCatalog } from "../../api";
 import type { CatalogEntry } from "../../types";
@@ -53,6 +54,7 @@ export function AddBuildingDialog({ cityId, onPick, onClose }: Props) {
           {rows.map((r) => (
             <li key={r.id}>
               <button type="button" className="catalog-row" onClick={() => onPick(r)}>
+                <BuildingPicture cityentityId={r.id} size={40} />
                 <span className="catalog-name">{r.name}</span>
                 <span className="catalog-size">{r.width}x{r.length}</span>
                 {(r.stored ?? 0) > 0 && (

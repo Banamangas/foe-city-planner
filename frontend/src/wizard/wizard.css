@@ -96,3 +96,13 @@
 .swatch.cross { border: none; font-weight: 700; line-height: 12px; text-align: center; }
 .wizard .stats-table th.sub-head { padding-top: 10px; font-weight: 600; text-align: left; }
 .wizard .changes-panel { flex-basis: 300px; }
+.wizard .header-tools { display: flex; align-items: center; gap: 12px; }
+.wizard .header-tools .btn { padding: 4px 12px; }
+.wizard .settings-dialog { width: 480px; }
+.wizard .settings-row { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.wizard .settings-close { margin-top: 16px; text-align: right; }
+.building-picture { display: block; object-fit: contain; }
+.citymap-tip .building-picture { margin-bottom: 4px; }
+.wizard .catalog-row .building-picture, .wizard .added-list .building-picture { flex: none; }
+.wizard .added-list li { align-items: center; }
+.wizard .added-name { flex: 1; }

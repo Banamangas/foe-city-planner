@@ -16,7 +16,7 @@
   "load.drop": "Drop your city file here",
   "load.choose": "Choose file",
   "load.busy": "Reading your city…",
-  "load.private": "Your city never leaves this computer.",
+  "load.private": "Your city never leaves this computer. The app downloads only the public building list and, unless you turn them off in Settings, building pictures.",
   "load.guideLink": "How to export your city from Forge Hammer",
   "load.loaded": "City loaded: {n} buildings.",
   "load.another": "Load a different file",
@@ -179,5 +179,11 @@
   "overview.roads2": "Two-lane roads",
   "overview.freeRect": "Largest free space",
   "overview.freeRectValue": "{w}×{h}",
-  "overview.buildings": "Buildings by type"
+  "overview.buildings": "Buildings by type",
+  "settings.open": "Settings",
+  "settings.title": "Settings",
+  "settings.pictures": "Show building pictures",
+  "settings.picturesPrivacy": "Pictures come from the game's public servers the first time one is shown, then stay on this computer. Only the picture is asked for: your city and your name are never sent. Turn this off and nothing is downloaded.",
+  "settings.picturesCached": "Pictures kept on this computer: {n} ({mb} MB)",
+  "settings.picturesClear": "Delete downloaded pictures"
 }

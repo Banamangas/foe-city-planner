@@ -107,6 +107,12 @@ jobs:
             rm -f names.json
             echo "Building names unavailable; continuing without --names."
           fi
+          if curl -fsS -H "X-API-Key: $FOE_API_KEY" -o forgehx.json "$FOE_API_BASE/data/forgehx"; then
+            echo "Downloaded the picture map."
+          else
+            rm -f forgehx.json
+            echo "Picture map unavailable; keeping the previous pictures."
+          fi
 
       - name: Build the building list
         if: steps.check.outputs.skip != 'true'
@@ -121,6 +127,9 @@ jobs:
           fi
           if [ -f names.json ]; then
             args+=(--names names.json)
+          fi
+          if [ -f forgehx.json ]; then
+            args+=(--forgehx forgehx.json)
           fi
           if [ -n "$SRC" ]; then
             args+=(--source-version "$SRC")
