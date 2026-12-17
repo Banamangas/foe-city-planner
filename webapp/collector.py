@@ -7,6 +7,14 @@ from foeopt.model import Layout
 from foeopt.stats import city_stats
 
 
+def moved_count(layout: Layout, reference: Layout) -> int:
+    """Buildings the player has to pick up and place again: those whose spot
+    differs from the reference city, and those that are new to it."""
+    before = {b.entity_id: (b.footprint.x, b.footprint.y) for b in reference.buildings}
+    return sum(1 for b in layout.buildings
+               if before.get(b.entity_id) != (b.footprint.x, b.footprint.y))
+
+
 def layout_to_dict(layout: Layout) -> dict:
     """Serialize a validated Layout to the compact dict format for SSE/API."""
     return {
@@ -60,6 +68,7 @@ class LayoutCollector:
         leg["military"] = self.military
         entry = {"id": self.count, "k": k, "achieved": achieved,
                  "stats": city_stats(layout, reference=self.reference),
+                 "moved": moved_count(layout, self.reference),
                  "legality": leg, **layout_to_dict(layout),
                  **(self.extra or {})}
         self.count += 1

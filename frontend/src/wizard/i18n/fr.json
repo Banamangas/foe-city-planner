@@ -142,5 +142,12 @@
   "trace.endNone": "Aucun plan trouvé.",
   "trace.endNoBetter": "Rien n'a battu votre ville ({n} routes).",
   "trace.endTime": "Arrêt à la fin du temps prévu ({time}).",
-  "trace.endStopped": "Vous l'avez arrêtée après {time}."
+  "trace.endStopped": "Vous l'avez arrêtée après {time}.",
+  "choose.sort": "Trier par",
+  "choose.sort.roads": "Moins de routes",
+  "choose.sort.moved": "Moins de bâtiments déplacés",
+  "choose.sort.free": "Plus de cases libres",
+  "choose.gain": "−{n} routes",
+  "choose.moved": "{n} bâtiments déplacés",
+  "choose.free": "+{n} cases libres"
 }

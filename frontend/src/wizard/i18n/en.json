@@ -142,5 +142,12 @@
   "trace.endNone": "No layout was found.",
   "trace.endNoBetter": "Nothing beat your city ({n} roads).",
   "trace.endTime": "Ended when the time was up ({time}).",
-  "trace.endStopped": "You stopped it after {time}."
+  "trace.endStopped": "You stopped it after {time}.",
+  "choose.sort": "Sort by",
+  "choose.sort.roads": "Fewest roads",
+  "choose.sort.moved": "Fewest buildings moved",
+  "choose.sort.free": "Most free squares",
+  "choose.gain": "−{n} roads",
+  "choose.moved": "{n} buildings moved",
+  "choose.free": "+{n} free squares"
 }
