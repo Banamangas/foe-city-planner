@@ -88,6 +88,16 @@ OPTION_SPECS: list[dict] = [
                 "decoration) -- your explicit choice, shown in the result.",
     },
     {
+        "name": "probe_objective", "cli": "--probe-objective", "type": "choice",
+        "default": "none", "choices": ["none", "area"], "advanced": True,
+        "group": "search", "label": "Probe question",
+        "help": "none: each skeleton probe asks 'do all buildings fit?'. area: "
+                "it asks 'how much building area fits?' and is SAT only when "
+                "everything does. The second gives the solver a bound, so the "
+                "skeletons that time out as undecided are mostly proven "
+                "impossible in a second or two. Needs the position model.",
+    },
+    {
         "name": "rebase_first", "cli": "--rebase-first", "type": "float",
         "default": 0.0, "min": 0.0, "max": 300.0, "advanced": True,
         "group": "budget", "label": "Polish your city first (s, 0 = off)",

@@ -767,7 +767,8 @@ def probe(pattern: Pattern, region: set[Cell], consumers: list[Building],
           stub_priority: bool = False,
           solver_overrides: dict[str, object] | None = None,
           diag: dict | None = None,
-          model: str = "item", fillers=None) -> tuple[str, dict | None]:
+          model: str = "item", fillers=None,
+          objective: str = "none") -> tuple[str, dict | None]:
     """`diag`, if given a dict, is filled with why this probe ended the way it
     did -- `reason` is one of:
       no_anchor  some consumer has zero road-adjacent anchors; returns UNSAT
@@ -783,7 +784,7 @@ def probe(pattern: Pattern, region: set[Cell], consumers: list[Building],
         return _probe_position(pattern, region, consumers, probe_limit=probe_limit,
                                probe_workers=probe_workers,
                                solver_overrides=solver_overrides, diag=diag,
-                               fillers=fillers)
+                               fillers=fillers, objective=objective)
     t_start = time.monotonic()
     th_cells = set(pattern.th.cells())
     blocked = set(pattern.roads) | th_cells
@@ -1074,9 +1075,40 @@ def _position_solution(solver, lits, classes) -> dict:
     return pos
 
 
+PROBE_OBJECTIVES = ("none", "area")
+
+
+def _maximise_placed_area(m, lits, classes) -> int:
+    """Turn the position model into "place as much area as possible": every
+    class may place FEWER members than it has (sum == n becomes 0 <= sum <= n)
+    and the placed area is maximised. Returns the total area, i.e. the value
+    of a solution that places everything.
+
+    Measured 2026-12-17 (docs/reviews/2026-12-17-unknown-probes.md): on 162
+    sampled skeletons of FR16/FR17/darkzig/FR24 this decided all 63 probes the
+    feasibility model left UNKNOWN at 30 s (2 SAT, 61 UNSAT, ~1-5 s each) and
+    agreed with all 99 it had decided. Without an objective CP-SAT can only
+    refute a packing by search; the area objective gives it an LP bound."""
+    rows = {frozenset(v.Index() for _, v in row) for key, row in lits.items()
+            if key != LANE_KEY}
+    for c in m.Proto().constraints:
+        if c.has_linear() and frozenset(c.linear.vars) in rows:
+            c.linear.domain[0] = 0
+    terms, total = [], 0
+    for key, row in lits.items():
+        if key == LANE_KEY:              # tiles are a means, not something to place
+            continue
+        terms += [key[0] * key[1] * v for _, v in row]
+        total += key[0] * key[1] * len(classes[key])
+    m.Maximize(sum(terms))
+    return total
+
+
 def _probe_position(pattern, region, consumers, *, probe_limit, probe_workers=1,
-                    solver_overrides=None, diag=None, fillers=None):
+                    solver_overrides=None, diag=None, fillers=None, objective="none"):
     from ortools.sat.python import cp_model
+    if objective not in PROBE_OBJECTIVES:
+        raise ValueError(f"objective must be one of {PROBE_OBJECTIVES}")
     t0 = time.monotonic()
     built = _position_model(pattern, region, consumers, m=cp_model.CpModel(),
                             fillers=fillers)
@@ -1086,6 +1118,7 @@ def _probe_position(pattern, region, consumers, *, probe_limit, probe_workers=1,
                         solve_s=0.0, branches=0, conflicts=0)
         return ("UNSAT", None)
     m, lits, classes = built
+    total = _maximise_placed_area(m, lits, classes) if objective == "area" else None
     if diag is not None:
         diag.update(cand_s=round(time.monotonic() - t0, 3),
                     opts_total=sum(len(r) for r in lits.values()))
@@ -1096,14 +1129,36 @@ def _probe_position(pattern, region, consumers, *, probe_limit, probe_workers=1,
     if solver_overrides:
         for key, value in solver_overrides.items():
             setattr(solver.parameters, key, value)
+    callback = None
+    if total is not None:
+        def _on_bound(bound):            # proven: not everything fits
+            if bound < total - 0.5:
+                solver.stop_search()
+        solver.best_bound_callback = _on_bound
+
+        class _AllPlaced(cp_model.CpSolverSolutionCallback):
+            def on_solution_callback(self):
+                if self.ObjectiveValue() >= total - 0.5:
+                    self.StopSearch()
+        callback = _AllPlaced()
     t1 = time.monotonic()
     with _cancellable(solver):
-        st = solver.Solve(m)
+        st = solver.Solve(m, callback)
     if diag is not None:
         branches = solver.NumBranches()
         diag.update(reason="presolve" if branches == 0 else "search",
                     solve_s=round(time.monotonic() - t1, 3), branches=branches,
                     conflicts=solver.NumConflicts(), solver_status=solver.status_name(st))
+    if total is not None:
+        found = st in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+        if diag is not None:
+            diag.update(area_total=total, bound=solver.BestObjectiveBound(),
+                        area_placed=solver.ObjectiveValue() if found else None)
+        if found and solver.ObjectiveValue() >= total - 0.5:
+            return ("SAT", _position_solution(solver, lits, classes))
+        if st == cp_model.OPTIMAL or solver.BestObjectiveBound() < total - 0.5:
+            return ("UNSAT", None)
+        return ("UNKNOWN", None)
     if st in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return ("SAT", _position_solution(solver, lits, classes))
     if st == cp_model.INFEASIBLE:
@@ -1692,6 +1747,7 @@ BAND_MIN_PATTERNS = 10
 _WORKER_MODEL: str = "item"
 _WORKER_ROAD_WITNESS: bool = False  # Codex T1: validate() also tries the objective's roads
 _WORKER_FILLERS_IN_MODEL: bool = False  # Phase D: the position model places fillers too
+_WORKER_PROBE_OBJECTIVE: str = "none"  # S6: "area" = maximise placed area (PROBE_OBJECTIVES)
 # Seconds kept back for validate() after the objective solve, and the smallest
 # objective budget worth starting (hinted, it improves within seconds).
 OBJECTIVE_MARGIN_S = 3.0
@@ -1709,11 +1765,14 @@ def _worker_init(layout: Layout, probe_limit: float, probe_workers: int,
                  solver_overrides: dict[str, object] | None = None,
                  exact_repair: float = 0.0, objective_limit: float = 0.0,
                  model: str = "item", road_witness: bool = False,
-                 fillers_in_model: bool = False) -> None:
+                 fillers_in_model: bool = False,
+                 probe_objective: str = "none") -> None:
     global _WORKER_LAYOUT, _WORKER_PROBE_LIMIT, _WORKER_PROBE_WORKERS
     global _WORKER_SYMMETRY_BREAKING, _WORKER_HINTS, _WORKER_STUB_PRIORITY
     global _WORKER_SOLVER_OVERRIDES, _WORKER_EXACT_REPAIR, _WORKER_OBJECTIVE_LIMIT
     global _WORKER_MODEL, _WORKER_ROAD_WITNESS, _WORKER_FILLERS_IN_MODEL
+    global _WORKER_PROBE_OBJECTIVE
+    _WORKER_PROBE_OBJECTIVE = probe_objective
     _WORKER_MODEL = model
     _WORKER_ROAD_WITNESS = road_witness
     _WORKER_FILLERS_IN_MODEL = fillers_in_model
@@ -1764,7 +1823,9 @@ def _run_probe(payload: tuple) -> dict:
                    diag=pdiag,
                    # only when non-default: the item-model call stays identical
                    **({"model": _WORKER_MODEL} if _WORKER_MODEL != "item" else {}),
-                   **({"fillers": mfill} if mfill is not None else {}))
+                   **({"fillers": mfill} if mfill is not None else {}),
+                   **({"objective": _WORKER_PROBE_OBJECTIVE}
+                      if _WORKER_PROBE_OBJECTIVE != "none" else {}))
     secs = round(time.monotonic() - t0, 1)
     # Phase timings travel back with the result (worker seconds; see profiling.py).
     phases = {"probe_total": time.monotonic() - t0,
@@ -1876,6 +1937,7 @@ def _run_probe_seq(payload: tuple) -> dict:
     global _WORKER_SYMMETRY_BREAKING, _WORKER_HINTS, _WORKER_STUB_PRIORITY
     global _WORKER_SOLVER_OVERRIDES, _WORKER_EXACT_REPAIR, _WORKER_OBJECTIVE_LIMIT
     global _WORKER_MODEL, _WORKER_ROAD_WITNESS, _WORKER_FILLERS_IN_MODEL
+    global _WORKER_PROBE_OBJECTIVE
     pat, k, layout, probe_limit, probe_workers, *rest = payload
     _WORKER_LAYOUT = layout
     _WORKER_PROBE_LIMIT = probe_limit
@@ -1891,12 +1953,14 @@ def _run_probe_seq(payload: tuple) -> dict:
     _WORKER_MODEL = rest[7] if len(rest) > 7 else "item"
     _WORKER_ROAD_WITNESS = rest[8] if len(rest) > 8 else False
     _WORKER_FILLERS_IN_MODEL = rest[9] if len(rest) > 9 else False
+    _WORKER_PROBE_OBJECTIVE = rest[10] if len(rest) > 10 else "none"
     try:
         return _run_probe((pat, k, 0) if deadline is None else (pat, k, 0, deadline))
     finally:
         _WORKER_LAYOUT = None
         _WORKER_ROAD_WITNESS = False
         _WORKER_FILLERS_IN_MODEL = False
+        _WORKER_PROBE_OBJECTIVE = "none"
 
 LEVEL_STATUSES = ("FEASIBLE", "INFEASIBLE", "INCONCLUSIVE", "UNDERSAMPLED")
 
@@ -2181,7 +2245,8 @@ def _probe_levels_batch(layout, region, consumers, ks, rng, params, log, pool=No
                                          effective_deadline,
                                          getattr(params, "probe_model", "item"),
                                          getattr(params, "road_witness", False),
-                                         getattr(params, "fillers_in_model", False)))
+                                         getattr(params, "fillers_in_model", False),
+                                         getattr(params, "probe_objective", "none")))
                 handle_result(k, result, pat)
                 if time.monotonic() > effective_deadline:
                     interrupted = True
@@ -2289,7 +2354,8 @@ class RoadsFirstSearch:
                  mutation_starts: int = 1,
                  mutation_reserve_min_box: float = 0.0,
                  chain_anchors: int = 0,
-                 rebase_first: float = 0.0):
+                 rebase_first: float = 0.0,
+                 probe_objective: str = "none"):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2369,6 +2435,14 @@ class RoadsFirstSearch:
         # item-model-only levers (symmetry_breaking, hints, stub_priority) are
         # ignored under it.
         self.probe_model = probe_model
+        # S6 (2026-12-17): "area" asks each walk probe to place as much area as
+        # possible instead of everything (_maximise_placed_area); decides the
+        # probes the feasibility model leaves UNKNOWN. Position model only.
+        if probe_objective not in PROBE_OBJECTIVES:
+            raise ValueError(f"probe_objective must be one of {PROBE_OBJECTIVES}")
+        if probe_objective != "none" and probe_model != "position":
+            raise ValueError("probe_objective needs probe_model='position'")
+        self.probe_objective = probe_objective
         # Re-route the final best layout with exact_route (min connected road
         # cover for the fixed placement, typically < 0.1 s) and keep it when it
         # is strictly smaller. route() is greedy: on 2026-11-11 A/B layouts it
@@ -2744,7 +2818,7 @@ class RoadsFirstSearch:
                      self.symmetry_breaking, self.hints, self.stub_priority,
                      None, self.exact_repair, self.objective_limit,
                      self.probe_model, self.road_witness,
-                     self.fillers_in_model)
+                     self.fillers_in_model, self.probe_objective)
 
         def _new_pool():
             return multiprocessing.Pool(
@@ -2776,6 +2850,7 @@ class RoadsFirstSearch:
             probe_model=self.probe_model,
             road_witness=self.road_witness,
             fillers_in_model=self.fillers_in_model,
+            probe_objective=self.probe_objective,
             comb_modes=self.comb_modes,
             interleave_levels=self.interleave_levels,
             chain_anchors=self.chain_anchors,
