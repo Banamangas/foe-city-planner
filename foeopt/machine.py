@@ -36,12 +36,28 @@ def total_memory_gb() -> float | None:
         return None
 
 
-def pick_parallelism(logical_cpus: int | None, mem_gb: float | None = None) -> dict:
-    """Workers / probe workers that leave the machine some headroom."""
+# Below this many solver threads the app polishes the uploaded city before the
+# search (RoadsFirstSearch.rebase_first). Measured 2026-12-17 on a 4-core box,
+# 4 x 1 threads, 300 s: FR16 71 -> 68, darkzig from a 102-road start 93 -> 92,
+# FR17 106 and darkzig 90 equal; first better layout at ~18 s instead of 117-167 s.
+REBASE_FIRST_BELOW = FULL_THREADS
+REBASE_FIRST_S = 20.0
+
+
+def pick_parallelism(logical_cpus: int | None, mem_gb: float | None = None,
+                     all_cores: bool = False) -> dict:
+    """Workers / probe workers that leave the machine some headroom.
+
+    all_cores: the player asked for the whole computer (no headroom). Up to 4
+    threads that means one CP-SAT thread per worker: measured 2026-12-17 on a
+    4-core box at 300 s, 4 x 1 gave FR16 71, 71 against 73, 72 for today's 1 x 2
+    (FR17 and darkzig equal)."""
     n = 2 if logical_cpus is None else max(1, logical_cpus)
-    headroom = max(2, n // 4) if n > 2 else 1
+    headroom = 0 if all_cores else (max(2, n // 4) if n > 2 else 1)
     budget = max(1, min(MAX_THREADS, n - headroom))
     probe_workers = 2 if budget >= 2 else 1
+    if all_cores and budget <= 4:
+        probe_workers = 1
     workers = budget // probe_workers
     threads = workers * probe_workers
     return {
@@ -50,9 +66,13 @@ def pick_parallelism(logical_cpus: int | None, mem_gb: float | None = None) -> d
         "threads": threads,
         "logical_cpus": logical_cpus,
         "reduced": threads < FULL_THREADS,
+        "all_cores": all_cores,
+        # what all_cores would give (the app offers the switch when it adds threads)
+        "all_cores_threads": (min(MAX_THREADS, n) if not all_cores else threads),
+        "rebase_first": REBASE_FIRST_S if threads < REBASE_FIRST_BELOW else 0.0,
         "warn": n < 4 or (mem_gb is not None and mem_gb < 4),
     }
 
 
-def machine_info() -> dict:
-    return pick_parallelism(os.cpu_count(), total_memory_gb())
+def machine_info(all_cores: bool = False) -> dict:
+    return pick_parallelism(os.cpu_count(), total_memory_gb(), all_cores=all_cores)

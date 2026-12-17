@@ -8,7 +8,7 @@ export const CUSTOM_MAX = 120;
 
 /** The checklist shown during a run; each step covers some server phases (null = before any phase). */
 export const PHASE_STEPS: { key: string; phases: (string | null)[] }[] = [
-  { key: "phase.reading", phases: [null, "seed"] },
+  { key: "phase.reading", phases: [null, "seed", "rebased_first"] },
   { key: "phase.sketching", phases: ["walk"] },
   { key: "phase.fitting", phases: ["objective_polish", "union_polish", "rebased_polish"] },
   { key: "phase.trying", phases: ["mutation_polish", "seed_polish"] },
@@ -39,9 +39,11 @@ export function buildOptimizeBody(a: {
   minutes: number;
   edits: Edits;
   keepUnconnected: number[];
+  allCores?: boolean;
 }): Record<string, unknown> {
   return {
     ...a.best,
+    ...(a.allCores ? { all_cores: true } : {}),
     city_id: a.cityId,
     time_box: a.minutes * 60,
     edits: a.edits,

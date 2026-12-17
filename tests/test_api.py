@@ -106,9 +106,13 @@ def test_api_optimize_defaults_to_validated_worker_config(client, monkeypatch):
 
 def _fake_machine(monkeypatch, **info):
     import foeopt.machine as machine
-    monkeypatch.setattr(machine, "machine_info", lambda: dict(
-        {"workers": 3, "probe_workers": 2, "threads": 6, "logical_cpus": 8,
-         "reduced": True, "warn": False}, **info))
+    def fake(all_cores=False):
+        base = {"workers": 3, "probe_workers": 2, "threads": 6, "logical_cpus": 8,
+                "reduced": True, "warn": False, "rebase_first": 20.0}
+        if all_cores:
+            base.update(workers=4, threads=8)
+        return dict(base, **info)
+    monkeypatch.setattr(machine, "machine_info", fake)
 
 
 def test_api_options_reports_the_machine(client):
@@ -478,3 +482,41 @@ def test_catalog_lang_fr(client):
     assert [r["name"] for r in rows if r["id"] == _FR_ID] == [en]
     rows = client.get("/api/catalog", query_string={"q": fr.lower(), "lang": "fr"}).get_json()["results"]
     assert [r["name"] for r in rows if r["id"] == _FR_ID] == [fr]
+
+
+def _spy(monkeypatch):
+    import webapp.app as app_mod
+    captured = []
+    def spy_submit(self, layout, **kwargs):
+        captured.append(kwargs)
+        return "fake-job-id"
+    monkeypatch.setattr(app_mod.JobManager, "submit", spy_submit)
+    return captured
+
+
+def test_api_optimize_small_machine_polishes_first(client, monkeypatch):
+    _fake_machine(monkeypatch)
+    captured = _spy(monkeypatch)
+    city_id = client.post("/api/load", json=_combined_payload()).get_json()["city_id"]
+    assert client.post("/api/optimize", json={"city_id": city_id, "time_box": 1.0}).status_code == 200
+    assert captured[0]["rebase_first"] == 20.0
+
+
+def test_api_optimize_explicit_rebase_first_wins(client, monkeypatch):
+    _fake_machine(monkeypatch)
+    captured = _spy(monkeypatch)
+    city_id = client.post("/api/load", json=_combined_payload()).get_json()["city_id"]
+    r = client.post("/api/optimize", json={"city_id": city_id, "time_box": 1.0,
+                                           "rebase_first": 0})
+    assert r.status_code == 200 and captured[0]["rebase_first"] == 0.0
+
+
+def test_api_optimize_all_cores(client, monkeypatch):
+    _fake_machine(monkeypatch)
+    captured = _spy(monkeypatch)
+    city_id = client.post("/api/load", json=_combined_payload()).get_json()["city_id"]
+    r = client.post("/api/optimize", json={"city_id": city_id, "time_box": 1.0,
+                                           "all_cores": True})
+    assert r.status_code == 200 and captured[0]["workers"] == 4
+    r = client.post("/api/optimize", json={"city_id": city_id, "all_cores": "yes"})
+    assert r.status_code == 400

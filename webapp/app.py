@@ -386,8 +386,11 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         except OptionError as exc:
             return jsonify(error=str(exc)), 400
         # Size parallelism to this machine unless the request chose it.
-        sized = machine.machine_info()
-        for key in ("workers", "probe_workers"):
+        all_cores = data.get("all_cores", False)
+        if not isinstance(all_cores, bool):
+            return jsonify(error="all_cores must be true or false"), 400
+        sized = machine.machine_info(all_cores=all_cores)
+        for key in ("workers", "probe_workers", "rebase_first"):
             if key not in data:
                 options[key] = sized[key]
         keep = data.get("keep_unconnected", [])

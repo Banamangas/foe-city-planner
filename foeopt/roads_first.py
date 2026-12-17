@@ -1695,7 +1695,7 @@ _WORKER_FILLERS_IN_MODEL: bool = False  # Phase D: the position model places fil
 # Seconds kept back for validate() after the objective solve, and the smallest
 # objective budget worth starting (hinted, it improves within seconds).
 OBJECTIVE_MARGIN_S = 3.0
-PHASES = ("seed", "walk", "objective_polish", "union_polish", "rebased_polish",
+PHASES = ("seed", "rebased_first", "walk", "objective_polish", "union_polish", "rebased_polish",
           "mutation_polish", "seed_polish", "exact")   # names run()'s on_phase reports
 BOUNDARY_LEVELS = 4        # levels probed below the walk's lowest when nothing was feasible
 EXACT_FINISH_S = 10.0      # exact_route cap on the final layout
@@ -2288,7 +2288,8 @@ class RoadsFirstSearch:
                  mutation_reserve: float = 0.0,
                  mutation_starts: int = 1,
                  mutation_reserve_min_box: float = 0.0,
-                 chain_anchors: int = 0):
+                 chain_anchors: int = 0,
+                 rebase_first: float = 0.0):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2446,6 +2447,11 @@ class RoadsFirstSearch:
         if early_publish and scheduler != "queue":
             raise ValueError("early_publish needs scheduler='queue'")
         self.early_publish = early_publish
+        # Seconds of rebased polish on the uploaded city BEFORE the walk, taken
+        # off the box (at most a quarter of it); 0 = off. A better layout then
+        # shows within ~20 s instead of after the walk (140-170 s on a 4-core
+        # laptop), and the walk's own polishes start from that better incumbent.
+        self.rebase_first = rebase_first
 
     def _apply_exact_finish(self, latest: dict, on_improvement,
                             deadline: float | None = None, should_stop=None) -> dict:
@@ -2686,6 +2692,17 @@ class RoadsFirstSearch:
         if self.seed_input:
             _phase("seed")
         seed_info = self._seed_from_input(on_improvement) if self.seed_input else None
+        first_info = None
+        first_spent = 0.0
+        if self.rebase_first > 0 and seed_info and seed_info.get("used"):
+            from foeopt.incumbent_polish import polish_rebased
+            t_first = time.monotonic()
+            with profile.timed("finish_rebased_first"):
+                first_info = polish_rebased(
+                    self, latest["layout"], latest["achieved"],
+                    t_first + min(self.rebase_first, self.time_box * 0.25),
+                    on_improvement, should_stop, k=latest["k"])
+            first_spent = time.monotonic() - t_first
         layout = self.layout
         region = set(layout.region.cells)
         consumers = layout.road_needing()
@@ -2712,7 +2729,7 @@ class RoadsFirstSearch:
                 objective_reserve = 0.0  # cannot fit one useful solve
         # exact_finish runs last, inside the box: reserve its (small) solve.
         exact_reserve = min(EXACT_FINISH_S, self.time_box * 0.05) if self.exact_finish else 0.0
-        deadline = time.monotonic() + self.time_box - exact_reserve
+        deadline = time.monotonic() + self.time_box - exact_reserve - first_spent
         mutation_reserve = (min(self.mutation_reserve, self.time_box * 0.5)
                             if self.time_box >= self.mutation_reserve_min_box else 0.0)
         walk_deadline = deadline - polish_reserve - objective_reserve - mutation_reserve
@@ -3061,6 +3078,7 @@ class RoadsFirstSearch:
                             exact_info = self._apply_exact_finish(
                                 latest, on_improvement, hard_deadline, should_stop)
                     return {"verdict": "FAMILY_TOO_WEAK", "walk_complete": not truncated,
+                            "rebased_first": first_info,
                             "best_achieved": latest["achieved"], "seed_input": seed_info,
                             "rebased_polish": rebase_info, "exact_finish": exact_info,
                             "mutation_polish": mutation_info,
@@ -3174,7 +3192,7 @@ class RoadsFirstSearch:
             # is no more a refutation than an undecided probe is.
             unknowns = sum(1 for r in results.values()
                            if r[0] in ("INCONCLUSIVE", "UNDERSAMPLED"))
-            return {"verdict": "DONE",
+            return {"verdict": "DONE", "rebased_first": first_info,
                     "lowest_feasible_k_probed": hi if best is not None else None,
                     "best_achieved": best, "inconclusive_levels": unknowns,
                     "walk_complete": not truncated, "deadline_hit": _should_stop(),

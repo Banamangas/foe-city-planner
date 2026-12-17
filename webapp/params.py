@@ -88,6 +88,16 @@ OPTION_SPECS: list[dict] = [
                 "decoration) -- your explicit choice, shown in the result.",
     },
     {
+        "name": "rebase_first", "cli": "--rebase-first", "type": "float",
+        "default": 0.0, "min": 0.0, "max": 300.0, "advanced": True,
+        "group": "budget", "label": "Polish your city first (s, 0 = off)",
+        "help": "Before the search, re-place the buildings of your uploaded "
+                "city on its own roads for up to this many seconds (at most a "
+                "quarter of the box), so a better layout shows early. Needs "
+                "'start from my city'. Left out, the app sets 20 s on machines "
+                "with fewer than 12 solver threads and 0 otherwise.",
+    },
+    {
         "name": "rebase_s", "cli": "--rebase-s", "type": "float",
         "default": 0.0, "min": 0.0, "max": 300.0, "advanced": True,
         "group": "budget", "label": "Rebased polish (s, 0 = off)",
