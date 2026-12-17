@@ -1,0 +1,2 @@
+{"k": 76, "idx": 99, "orig": "UNSAT", "status": "UNSAT", "secs": 1.54, "diag": {"build_s": 0.488, "solve_s": 0.581, "clauses": 74876}}
+{"k": 80, "idx": 13, "orig": "UNSAT", "status": "UNSAT", "secs": 185.01, "diag": {"build_s": 0.579, "solve_s": 183.93, "clauses": 85775}}
