@@ -80,6 +80,7 @@
   "run.custom": "Custom",
   "run.customMinutes": "Minutes",
   "run.start": "Start",
+  "run.allCores": "Use the whole computer ({threads} threads): usually finds a few fewer roads, but the computer is slow while it runs",
   "run.reduced": "On this computer results may be a little worse; a longer search helps.",
   "run.warn": "This computer is on the small side: the search will be slower.",
   "run.roadsBefore": "Roads now",

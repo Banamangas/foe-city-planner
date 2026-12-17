@@ -42,6 +42,13 @@ describe("buildOptimizeBody", () => {
     expect(b.city_id).toBe("c1");
     expect("workers" in b).toBe(false);
     expect("probe_workers" in b).toBe(false);
+    expect("all_cores" in b).toBe(false);
+  });
+  it("asks for the whole computer only when the player chose it", () => {
+    const b = buildOptimizeBody({
+      cityId: "c1", best: {}, minutes: 5, edits: { remove: [], add: [] }, keepUnconnected: [], allCores: true,
+    });
+    expect(b.all_cores).toBe(true);
   });
 });
 
