@@ -10,9 +10,9 @@ SAT iff everything fits) decides every one of them, nearly always in under 2 s:
 - Probe time on the 162-probe sample: 1,660 s down to 160 s.
 - End to end on 4 cores (300 s, app settings 1x2): never worse in 6 pairs, better in 4.
 
-Code is NOT changed: the new probe is a harness-only drop-in,
-`scripts/unknown_probes/maxplace.py` (`install()` monkeypatches
-`roads_first._probe_position`). Adopting it is a separate decision (see "To adopt").
+The study used a harness-only drop-in (`scripts/unknown_probes/maxplace.py`). It is now an
+engine option, `probe_objective="area"` (default `"none"`), measured again with PR 21's
+small-machine settings in section 7.
 
 ## Earlier work, and why it did not settle this
 
@@ -106,12 +106,33 @@ and the 2026-11-12 desktop A/B saw a 10 s cap cost FR17 2 roads at 600 s. With t
 probe every sampled probe finished within 5.2 s, so the limit stops mattering; 10 s would
 keep a margin.
 
+## 7. As an engine option, with PR 21 (polish the uploaded city first)
+
+`probe_objective` = `"none"` | `"area"` (`foeopt/roads_first.py`, `_maximise_placed_area`),
+threaded through the worker pool, the sequential path, the queue scheduler and the webapp
+options; off by default. Tests: `tests/roads_first/test_probe_objective.py` (agreement with
+the feasibility probe on 60 random small instances, legal SAT placements, the two-lane
+tile, plumbing).
+
+Same 4-core VM, 300 s, app sizing after PR 21 (1 x 2 threads, rebase_first 20 s),
+rebuilt cities (`docs/experiments/2026-12-17-unknown-probes/ab-pr21/`):
+
+| city | main (PR 21) | + probe_objective=area |
+|---|---|---|
+| FR16 | 69, 69 | **68**, 69 |
+| FR17 | 106, 107 | 106, **106** |
+| darkzig | 97, 97 | **95, 96** |
+
+Never worse in 6 pairs, better in 3. PR 21's early polish already took most of FR16's gain
+(the walk without the area probe now also starts from 70 at 18 s); the area probe still
+lets the walk reach lower levels (lowest feasible k: FR16 84 -> 80/76, darkzig 111 -> 105;
+FR17 121 feasible where the current probe proved no level in the walk's 80 s).
+
 ## To adopt (not done)
 
-- Move `probe_position_maxplace` into `foeopt/roads_first.py` behind an option
-  (`probe_objective="area"`, off by default), with an agreement test against the current
-  probe on random small instances (same check as the position-model adoption).
-- Gate per the backlog rules: desktop 16 cores, darkzig/FR16/FR17 at 120 s and 600 s,
-  2 paired reps, every layout re-verified. Also run the real FR24 and the user city.
+- The backlog gate wants the 16-core desktop (120 s and 600 s, 2 paired reps, layouts
+  re-verified by `bench.py`); it is not available. Next best: the owner's laptop with
+  `scripts/bench.py run --app-sizing` (sizes arms like the app on that machine).
+- Then switch it on (BEST_PRESET, or only on small machines like rebase_first).
 - The "missed area" of an UNSAT (objective value) is a free near-miss score that the
   mutation phase could use to pick skeletons to mutate.

@@ -58,6 +58,16 @@ MILITARY = "connect"
 BASE_KWARGS = {"workers": 6, "probe_workers": 2}
 
 
+def use_app_sizing() -> dict:
+    """--app-sizing: size every arm like the app on THIS machine (workers,
+    probe workers, rebase_first from foeopt.machine), so a laptop benchmark
+    measures what the player gets. Arm overrides still win."""
+    from foeopt.machine import machine_info
+    info = machine_info()
+    BASE_KWARGS.update({k: info[k] for k in ("workers", "probe_workers", "rebase_first")})
+    return dict(BASE_KWARGS)
+
+
 def _shared_root() -> pathlib.Path:
     """The MAIN checkout, also when running from a git worktree, so every
     worktree takes the same machine lock (one CPU budget, one lock)."""
@@ -353,6 +363,8 @@ def main(argv=None):
     pr.add_argument("--reps", type=int, default=2)
     pr.add_argument("--out", default=None, help="JSONL path (default under output/bench)")
     pr.add_argument("--no-wait", action="store_true", help="fail if the lock is held")
+    pr.add_argument("--app-sizing", action="store_true",
+                    help="size arms like the app on this machine (default: 6 x 2)")
     pp = sub.add_parser("report")
     pp.add_argument("files", nargs="+")
     pp.add_argument("--base", default=None)
@@ -362,6 +374,8 @@ def main(argv=None):
         print(report(load_rows(args.files), args.base))
         return
 
+    if args.app_sizing:
+        print(f"app sizing on this machine: {use_app_sizing()}", flush=True)
     arms = [parse_arm(a) for a in args.arm]
     if len({a for a, _ in arms}) != len(arms):
         raise SystemExit("arm names must be unique")

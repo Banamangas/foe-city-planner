@@ -66,3 +66,14 @@ fh.write('other'); fh.flush(); print('locked', flush=True); time.sleep(30)
         holder.wait()
     with bench.machine_lock(wait=False, label="t"):   # free again
         assert "pid=" in lock.read_text()
+
+
+def test_app_sizing_takes_workers_and_rebase_first_from_the_machine(monkeypatch):
+    import foeopt.machine as machine
+    monkeypatch.setattr(bench, "BASE_KWARGS", dict(bench.BASE_KWARGS))
+    monkeypatch.setattr(machine, "machine_info",
+                        lambda: {"workers": 1, "probe_workers": 2, "rebase_first": 20.0})
+    bench.use_app_sizing()
+    kw = bench.search_kwargs({}, 300.0)
+    assert (kw["workers"], kw["probe_workers"], kw["rebase_first"]) == (1, 2, 20.0)
+    assert bench.search_kwargs({"workers": 3}, 300.0)["workers"] == 3   # arm wins
