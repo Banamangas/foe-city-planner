@@ -25,7 +25,8 @@ from webapp.settings import Settings
 from webapp.cache import CityCache
 from foeopt.bounds import screen_city
 from webapp.params import (
-    BEST_PRESET, GROUP_LABELS, OPTION_SPECS, SMOKE_PRESET, OptionError, parse_options,
+    BEST_PRESET, GROUP_HELP, GROUP_LABELS, GROUP_ORDER, OPTION_SPECS, SMOKE_PRESET, OptionError,
+    parse_options,
 )
 from webapp.runner import JobBusy, JobManager
 
@@ -371,6 +372,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         range, default, help text and the CLI flag it mirrors.
         """
         return jsonify(options=OPTION_SPECS, groups=GROUP_LABELS,
+                       group_order=GROUP_ORDER, group_help=GROUP_HELP,
                        presets={"smoke": SMOKE_PRESET, "best": BEST_PRESET},
                        machine=machine.machine_info())
 

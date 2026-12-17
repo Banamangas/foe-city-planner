@@ -1,8 +1,8 @@
 import time
 
+from tests.test_runner import _tiny_layout
 from webapp.runner import JobManager
 from webapp.trace import RunTrace
-from tests.test_runner import _tiny_layout
 
 
 def test_trace_records_phases_improvements_and_levels():
@@ -26,6 +26,7 @@ def test_trace_records_phases_improvements_and_levels():
 
 def test_job_status_carries_the_trace(monkeypatch):
     import threading
+
     import webapp.runner as runner_mod
     release = threading.Event()
 

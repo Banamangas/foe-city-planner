@@ -32,13 +32,13 @@ class Settings:
     def update(self, patch: dict) -> dict:
         """Apply the known keys of `patch` (right type only); raise ValueError otherwise."""
         if not isinstance(patch, dict):
-            raise ValueError("expected a JSON object")
+            raise ValueError("expected a JSON object")  # noqa: TRY004 -- a 400, like the rest
         unknown = set(patch) - set(DEFAULTS)
         if unknown:
             raise ValueError(f"unknown setting(s): {', '.join(sorted(unknown))}")
         for k, v in patch.items():
             if not isinstance(v, type(DEFAULTS[k])):
-                raise ValueError(f"{k} must be {type(DEFAULTS[k]).__name__}")
+                raise ValueError(f"{k} must be {type(DEFAULTS[k]).__name__}")  # noqa: TRY004
         with self._lock:
             cur = self.read()
             cur.update(patch)

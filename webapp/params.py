@@ -389,13 +389,51 @@ OPTION_SPECS: list[dict] = [
     },
 ]
 
+# Options are grouped by the step of the run they act on, in run order: the
+# same steps the player app's checklist shows. A group's `help` says what the
+# step does, so the advanced page can explain each section in one line.
 GROUP_LABELS: dict[str, str] = {
-    "budget": "Budget",
-    "search": "Search",
-    "patterns": "Patterns",
-    "parallelism": "Parallelism",
-    "warm_start": "Warm start",
+    "run": "Run",
+    "start": "Starting point and rules",
+    "shapes": "Sketching: road network shapes",
+    "fitting": "Sketching: fitting buildings on a network",
+    "polish": "Fitting buildings around the best roads",
+    "changes": "Trying small changes",
+    "finish": "Fine-tuning the winner",
+    "computer": "Computer",
 }
+GROUP_ORDER: list[str] = list(GROUP_LABELS)
+GROUP_HELP: dict[str, str] = {
+    "run": "How long the whole run may take.",
+    "start": "Where the search starts from, and the game rules it keeps.",
+    "shapes": "The k-walk proposes many road networks of each size; these set how many and what shape.",
+    "fitting": "Each proposed network is a probe: the solver tries to fit every building around it.",
+    "polish": "After the walk, the best networks are re-solved to shed more roads.",
+    "changes": "The best network is changed one piece at a time, or re-solved with other seeds.",
+    "finish": "A last exact pass over the winning layout's roads.",
+    "computer": "How the work is spread over processes and threads.",
+}
+_GROUP_OF: dict[str, str] = {
+    "time_box": "run",
+    **dict.fromkeys(("seed_input", "rebase_first", "warm_start", "warm_start_budget",
+                     "military"), "start"),
+    **dict.fromkeys(("patterns", "k_start", "th_anchors", "pattern_family", "comb_modes",
+                     "lane_cap", "stub_priority", "symmetry_breaking",
+                     "quality_index_band", "lane_pitches"), "shapes"),
+    **dict.fromkeys(("probe_limit", "probe_model", "road_witness", "fillers_in_model",
+                     "exact_repair", "objective_limit", "closure"), "fitting"),
+    **dict.fromkeys(("objective_polish", "union_polish", "union_m", "rebase_s",
+                     "rebase_iterate", "polish_top", "polish_parallel",
+                     "polish_threads"), "polish"),
+    **dict.fromkeys(("mutation_polish", "mutation_reserve", "mutation_reserve_min_box",
+                     "mutation_starts", "seed_polish"), "changes"),
+    **dict.fromkeys(("exact_finish", "exact_finish_workers"), "finish"),
+    **dict.fromkeys(("workers", "probe_workers", "concurrent_levels", "scheduler",
+                     "early_publish"), "computer"),
+}
+for _spec in OPTION_SPECS:
+    _spec["group"] = _GROUP_OF[_spec["name"]]   # KeyError: a new option needs a group
+del _spec
 
 # --smoke: not a parameter but a preset of them (see exp_roads_first.main).
 SMOKE_PRESET: dict = {

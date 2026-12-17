@@ -10,6 +10,7 @@ so this cannot be pointed at another host or file.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -97,7 +98,7 @@ class Pictures:
             data = self._fetch(CDN_BASE + image_path)
             if not data.startswith(_PNG):
                 raise ValueError("not a PNG")
-        except Exception:
+        except (OSError, ValueError, http.client.HTTPException):
             self._failed.add(image_path)
             self._misses += 1
             if self._misses >= 3:
