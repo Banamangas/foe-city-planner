@@ -54,7 +54,7 @@ export function BuildingsStep() {
       <h2>{t("step.buildings")}</h2>
       <p>{t("buildings.intro")}</p>
       <div className="buildings-layout">
-        <div className="map-box"><CityMap labels={labels} editable /></div>
+        <div className="map-box"><CityMap labels={labels} editable tr={t} /></div>
         <aside className="changes-panel">
           <h3>{t("buildings.changes")}</h3>
           <p>{t("buildings.removed", { n: removed })}</p>

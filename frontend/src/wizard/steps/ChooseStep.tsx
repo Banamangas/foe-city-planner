@@ -4,6 +4,7 @@ import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
 import { RunSummary } from "../components/RunTraceView";
 import { LayoutThumb } from "../components/LayoutThumb";
+import { OverviewTable } from "../components/OverviewTable";
 import { CARD_SORTS, cardFacts, sortLayouts, type CardSort } from "../cards";
 import { statRows } from "../stats";
 import { useT, useWizardStore } from "../wizardStore";
@@ -19,6 +20,7 @@ export function ChooseStep() {
   const [sortBy, setSortBy] = useState<CardSort>("roads");
   const city = useCityStore((s) => s.city);
   const applyImprovement = useCityStore((s) => s.applyImprovement);
+  const optimized = useCityStore((s) => s.optimized);
   const setViewMode = useCityStore((s) => s.setViewMode);
 
   const selected = typeof selectedId === "number" ? layouts.find((l) => l.id === selectedId) ?? null : null;
@@ -93,7 +95,7 @@ export function ChooseStep() {
         </button>
       </div>
       <div className="buildings-layout">
-        <div className="map-box"><CityMap labels={labels} editable={false} /></div>
+        <div className="map-box"><CityMap labels={labels} editable={false} tr={t} /></div>
         <aside className="changes-panel">
           <h3>{t("choose.beforeAfter")}</h3>
           <table className="stats-table">
@@ -106,6 +108,14 @@ export function ChooseStep() {
               ))}
             </tbody>
           </table>
+          {view && view.buildings && (
+            <OverviewTable
+              view={view}
+              before={{ buildings: view.buildings, roads: view.current_roads }}
+              after={entry && optimized ? { buildings: optimized.buildings, roads: optimized.roads }
+                : { buildings: view.buildings, roads: view.current_roads }}
+            />
+          )}
         </aside>
       </div>
       <StepNav canBack={true} canNext={entry !== null} onBack={() => go(3)} onNext={() => go(5)} />

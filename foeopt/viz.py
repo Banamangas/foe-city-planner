@@ -106,6 +106,9 @@ def layout_to_view(
         bx, by = px(b.footprint.x, b.footprint.y)
         buildings.append({
             "id": b.entity_id,
+            "cityentity_id": b.cityentity_id,
+            "type": b.type,
+            "road_level": b.road_level if b.needs_road else 0,
             "x": bx, "y": by,
             "w": b.footprint.width * _CELL,
             "h": b.footprint.length * _CELL,

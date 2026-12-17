@@ -97,7 +97,7 @@ def _buildings_summary(layout, catalog: Catalog | None = None,
         "entity_id": b.entity_id, "name": name(b),
         "width": b.footprint.width, "length": b.footprint.length,
         "needs_road": b.needs_road, "is_townhall": b.is_townhall,
-        "cityentity_id": b.cityentity_id, "chain_id": b.chain_id,
+        "cityentity_id": b.cityentity_id, "type": b.type, "chain_id": b.chain_id,
         "is_chain_head": head(b),
     } for b in layout.buildings]
 

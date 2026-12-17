@@ -45,6 +45,7 @@ export function improvementToView(
       id,
       x: (x - ox) * cell, y: (y - oy) * cell, w: w * cell, h: l * cell,
       name: meta?.name ?? id, size: `${w}x${l}`,
+      cityentity_id: meta?.cityentity_id, type: meta?.type,
       needs_road: meta?.needs_road ?? false, townhall: meta?.is_townhall ?? false,
     });
   }

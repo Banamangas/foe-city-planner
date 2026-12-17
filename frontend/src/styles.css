@@ -96,3 +96,5 @@ button.mini { font-size: 10px; padding: 1px 5px; }
 .add-buildings input[type="number"] { width: 64px; }
 .to-store { font-size: 12px; margin-top: 6px; }
 .to-store > summary { cursor: pointer; color: #e0b050; }
+.citymap .map-legend { border-top-color: #2a2a2a; color: #c8c8c8; }
+.citymap .map-opt select { width: auto; }
