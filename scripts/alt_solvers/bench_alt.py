@@ -118,7 +118,9 @@ def run_cpsat(city, start, box, scenario, save=None):
     from foeopt.roads_first import RoadsFirstSearch
     from rebuild_city import load
     lay, _ = load(city, start)
-    kw = search_kwargs({"workers": 1, "probe_workers": 2,
+    from foeopt.machine import machine_info
+    info = machine_info()          # the app's sizing on this machine (main, PR 21)
+    kw = search_kwargs({**{k: info[k] for k in ("workers", "probe_workers", "rebase_first")},
                         "seed_input": scenario == "improve"}, box)
     t0 = time.monotonic()
     events, best = [], {"n": None, "lay": None}
