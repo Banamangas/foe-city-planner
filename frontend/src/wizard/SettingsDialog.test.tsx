@@ -7,7 +7,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { useWizardStore } from "./wizardStore";
 
 let state = { pictures: true, pictures_cached: { count: 3, bytes: 1_500_000 } };
-const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
   if (init?.method === "PUT") state = { ...state, ...JSON.parse(String(init.body)) };
   if (init?.method === "DELETE") state = { ...state, pictures_cached: { count: 0, bytes: 0 } };
   return { ok: true, json: async () => state } as Response;

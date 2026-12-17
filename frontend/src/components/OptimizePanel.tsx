@@ -4,22 +4,28 @@ import type { Job } from "../stores/cityStore";
 import { apiOptimize, apiOptions, apiStop, openStream } from "../api";
 import { forServer, isEmptyEdits } from "../edits";
 import {
-  applyPreset, budgetWarning, byGroup, cliPreview, initialValues, isModified,
-  modifiedCount, screenBanner, secondsToMinutes,
+  applyPreset, budgetWarning, changedFrom, cliPreview, initialValues, isModified,
+  matchesQuery, screenBanner, secondsToMinutes, sections,
 } from "../options";
 import type { CityScreen, OptionSpec, OptionValues, OptionsResponse } from "../types";
 
 /** One parameter's control, chosen by its declared type. */
-function Field({ spec, value, disabled, onChange }: {
+function Field({ spec, value, disabled, onChange, changed, showHelp }: {
   spec: OptionSpec;
   value: string | boolean;
   disabled: boolean;
   onChange: (v: string | boolean) => void;
+  /** Differs from the preset in use (or the defaults). */
+  changed?: boolean;
+  showHelp?: boolean;
 }) {
   const title = `${spec.help}${spec.cli.startsWith("--") ? `\n\nCLI: ${spec.cli}` : ""}`;
-  const modified = isModified(spec, value);
+  const modified = changed ?? isModified(spec, value);
   const label = (
-    <span className={modified ? "opt-label modified" : "opt-label"}>{spec.label}</span>
+    <span className={modified ? "opt-label modified" : "opt-label"}>
+      {spec.label}
+      {showHelp && <span className="opt-help">{spec.help}</span>}
+    </span>
   );
 
   if (spec.type === "bool") {
@@ -120,6 +126,12 @@ export function OptimizePanel() {
   const [values, setValues] = useState<OptionValues>({});
   const [error, setError] = useState("");
   const [seedNote, setSeedNote] = useState("");
+  // What "changed" is measured against: the defaults, or the last preset applied.
+  const [base, setBase] = useState<OptionValues>({});
+  const [baseName, setBaseName] = useState("defaults");
+  const [query, setQuery] = useState("");
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const edits = useCityStore((s) => s.edits);
   const esRef = useRef<EventSource | null>(null);
   // The server-side run this panel owns. A ref, not store state: loading a new
@@ -130,7 +142,12 @@ export function OptimizePanel() {
   // webapp/params.py makes it appear here with no frontend change.
   useEffect(() => {
     apiOptions()
-      .then((res) => { setSpec(res); setValues(initialValues(res.options)); })
+      .then((res) => {
+        setSpec(res);
+        const init = initialValues(res.options);
+        setValues(init);
+        setBase(init);
+      })
       .catch((err) => setError(String(err)));
   }, []);
 
@@ -147,9 +164,13 @@ export function OptimizePanel() {
     };
   }, [city?.city_id]);
   const specs = spec?.options ?? [];
-  const basic = specs.filter((s) => s.advanced === false);
-  const advanced = specs.filter((s) => s.advanced !== false);
-  const changed = modifiedCount(advanced, values);
+  const changed = changedFrom(specs, values, base);
+  const usePreset = (name: string, preset: Record<string, number | string | boolean | null>) => {
+    const next = applyPreset(specs, values, preset);
+    setValues(next);
+    setBase(next);
+    setBaseName(name);
+  };
   const set = (name: string, v: string | boolean) =>
     setValues((prev) => ({ ...prev, [name]: v }));
 
@@ -180,19 +201,25 @@ export function OptimizePanel() {
       }
       esRef.current?.close();
       activeJobRef.current = job_id;
-      setJob({ id: job_id, cityId, state: "running", elapsed: 0 });
+      const timeBoxS = Number(values.time_box) || 0;
+      setJob({ id: job_id, cityId, state: "running", elapsed: 0, timeBoxS });
       esRef.current = openStream(job_id, {
         onImprovement: (imp) => applyImprovement(imp, job_id),
         onHeartbeat: (st) => {
-          if (current()) setJob({ id: job_id, cityId, state: "running", elapsed: st.elapsed ?? 0 });
+          if (current()) {
+            setJob({
+              id: job_id, cityId, state: "running", elapsed: st.elapsed ?? 0, timeBoxS, trace: st.trace ?? null,
+            });
+          }
         },
         onDone: (env) => {
           if (activeJobRef.current === job_id) activeJobRef.current = null;
           if (!current()) return;
           setJob({
-            id: job_id, cityId, state: env?.state === "error" ? "error" : "done",
+            id: job_id, cityId, state: env?.state === "error" ? "error" : "done", timeBoxS,
             elapsed: env?.elapsed ?? 0, error: env?.error ?? null,
             result: env?.result ?? null, stopped: env?.stopped ?? false,
+            trace: env?.trace ?? useCityStore.getState().job?.trace ?? null,
           });
         },
       });
@@ -207,69 +234,47 @@ export function OptimizePanel() {
   };
 
   if (!city) return null;
+  const timeSpec = specs.find((x) => x.name === "time_box");
+  const optionSpecs = specs.filter((x) => x.name !== "time_box");
+  const shown = (x: OptionSpec) => matchesQuery(x, query) && (!onlyChanged || changed.has(x.name));
+  const filtering = query.trim() !== "" || onlyChanged;
   return (
     <div className="panel">
-      <h3>Optimize</h3>
+      <h3>Run</h3>
 
       {city.screen && <ScreenBanner screen={city.screen} />}
 
-      {spec?.presets?.best && (
-        <div className="row">
-          <button disabled={running} className="preset-best"
-            title="Best measured configuration: at a 10-minute box it reached darkzig 88 (game-legal: two-lane tile and chains kept), FR16 67, FR17 103, FR24 220 roads (2 minutes: 88-91, 67, 106). Non-uniform skeletons in the productive quality band, the symmetry-free position model, a placement objective on every feasible skeleton plus an end-of-run objective polish, a rebased polish on the roads actually kept, the solver's own road network when it is smaller, exact filler repair and an exact road finish. A legal uploaded city is the starting point, so dense cities still get polished. Seed polish is off: it does not pay inside a short box."
-            onClick={() => setValues(applyPreset(specs, values, spec.presets.best))}>
-            Use best-known settings
+      <div className="row presets">
+        {spec?.presets?.best && (
+          <button disabled={running} className={`preset-best${baseName === "best" ? " on" : ""}`}
+            title="Best measured configuration: at a 10-minute box it reached darkzig 88 (game-legal: two-lane tile and chains kept), FR16 67, FR17 103, FR24 220 roads (2 minutes: 88-91, 67, 106). A legal uploaded city is the starting point, so dense cities still get polished. This is what the simple mode runs."
+            onClick={() => usePreset("best", spec.presets.best)}>
+            Best-known settings
           </button>
-        </div>
-      )}
+        )}
+        {spec?.presets?.smoke && (
+          <button disabled={running} className={baseName === "smoke" ? "on" : ""}
+            title="Tiny, fast run for checking the pipeline end to end"
+            onClick={() => usePreset("smoke", spec.presets.smoke)}>Smoke test</button>
+        )}
+        <button disabled={running} className={baseName === "defaults" ? "on" : ""}
+          onClick={() => { const v = initialValues(specs); setValues(v); setBase(v); setBaseName("defaults"); }}>
+          Defaults
+        </button>
+      </div>
+      <div className="sub" data-testid="changed-count">
+        Based on {baseName === "best" ? "the best-known settings" : baseName === "smoke" ? "the smoke test" : "the defaults"}
+        {changed.size > 0 ? `, ${changed.size} option${changed.size > 1 ? "s" : ""} changed` : ", nothing changed"}
+      </div>
 
-      {basic.map((s) => (
-        s.name === "time_box" ? (
-          // Edited in minutes here; the API and the CLI flag are in seconds.
-          <label className="row opt" key={s.name} title={s.help}>
-            <span className="opt-label">Time-box (min)</span>
-            <input type="number" min={1} max={1440} disabled={running}
-              value={secondsToMinutes(values.time_box ?? "")}
-              onChange={(e) => set("time_box", String(Math.max(1, Number(e.target.value) || 1) * 60))} />
-          </label>
-        ) : (
-          <Field key={s.name} spec={s} value={values[s.name] ?? ""} disabled={running}
-            onChange={(v) => set(s.name, v)} />
-        )
-      ))}
-
-      {advanced.length > 0 && (
-        <details className="advanced">
-          <summary>
-            Advanced options{changed > 0 ? ` (${changed} changed)` : ""}
-          </summary>
-          {byGroup(advanced).map(([group, groupSpecs]) => (
-            <div key={group}>
-              <h4>{spec!.groups[group] ?? group}</h4>
-              {groupSpecs.map((s) => (
-                <Field key={s.name} spec={s} value={values[s.name] ?? ""} disabled={running}
-                  onChange={(v) => set(s.name, v)} />
-              ))}
-            </div>
-          ))}
-          <div className="row">
-            <button disabled={running}
-              onClick={() => setValues(initialValues(specs))}>Reset defaults</button>
-            {spec!.presets.smoke && (
-              <button disabled={running} title="Tiny, fast run for checking the pipeline end to end"
-                onClick={() => setValues(applyPreset(specs, values, spec!.presets.smoke))}>Smoke</button>
-            )}
-          </div>
-          <div className="sub">Equivalent CLI</div>
-          <code className="cli-preview">{cliPreview(specs, values)}</code>
-        </details>
-      )}
-
-      {budgetWarning(values) && (
-        <div className="screen-warn">
-          <strong>Budget mismatch</strong>
-          <div className="screen-reason">{budgetWarning(values)}</div>
-        </div>
+      {timeSpec && (
+        // Edited in minutes here; the API and the CLI flag are in seconds.
+        <label className="row opt" title={timeSpec.help}>
+          <span className={changed.has("time_box") ? "opt-label modified" : "opt-label"}>Run time (minutes)</span>
+          <input type="number" min={1} max={1440} disabled={running}
+            value={secondsToMinutes(values.time_box ?? "")}
+            onChange={(e) => set("time_box", String(Math.max(1, Number(e.target.value) || 1) * 60))} />
+        </label>
       )}
 
       {!isEmptyEdits(edits) && (
@@ -278,20 +283,58 @@ export function OptimizePanel() {
         </div>
       )}
       <div className="row">
-        <button onClick={start} disabled={running || !spec}>Optimize</button>
+        <button className="primary" onClick={start} disabled={running || !spec}>Start</button>
         <button onClick={stop} disabled={!running}>Stop</button>
+        {running && (
+          <span className="status">
+            {job!.state === "submitting" ? "Starting…" : `Running… ${Math.round(job!.elapsed)}s`}
+          </span>
+        )}
       </div>
-      {running && (
-        <div className="status">
-          {job!.state === "submitting" ? "Starting…" : `Running… ${Math.round(job!.elapsed)}s`}
-        </div>
-      )}
       {job?.state === "error" && (
         <div className="error">Run failed after {Math.round(job.elapsed)}s: {job.error}</div>
       )}
       {job?.state === "done" && <RunReport job={job} />}
       {seedNote && <div className="sub">{seedNote}</div>}
       {error && <div className="error">{error}</div>}
+
+      {budgetWarning(values) && (
+        <div className="screen-warn">
+          <strong>Budget mismatch</strong>
+          <div className="screen-reason">{budgetWarning(values)}</div>
+        </div>
+      )}
+
+      <h3 className="options-title">Options, in run order</h3>
+      <input type="search" className="opt-search" placeholder="Find an option (name, flag or help text)"
+        aria-label="Find an option" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="row opt-filters">
+        <label><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} /> Only changed</label>
+        <label><input type="checkbox" checked={showHelp} onChange={(e) => setShowHelp(e.target.checked)} /> Show descriptions</label>
+      </div>
+      {sections(optionSpecs, spec?.group_order).map(([group, groupSpecs]) => {
+        const visible = groupSpecs.filter(shown);
+        if (filtering && visible.length === 0) return null;
+        const n = groupSpecs.filter((x) => changed.has(x.name)).length;
+        return (
+          <details key={group} className="opt-section" open={filtering || n > 0 || undefined}>
+            <summary>
+              <span className="opt-section-name">{spec!.groups[group] ?? group}</span>
+              <span className="opt-section-count">{n > 0 ? `${n} changed` : `${groupSpecs.length}`}</span>
+            </summary>
+            {spec?.group_help?.[group] && <div className="sub opt-section-help">{spec.group_help[group]}</div>}
+            {visible.map((x) => (
+              <Field key={x.name} spec={x} value={values[x.name] ?? ""} disabled={running}
+                changed={changed.has(x.name)} showHelp={showHelp} onChange={(v) => set(x.name, v)} />
+            ))}
+          </details>
+        );
+      })}
+      <details className="opt-section">
+        <summary><span className="opt-section-name">Command line</span></summary>
+        <div className="sub">The same run from the command line (options that differ from the defaults).</div>
+        <code className="cli-preview">{cliPreview(specs, values)}</code>
+      </details>
     </div>
   );
 }

@@ -31,8 +31,8 @@ export type CityMapLabels = {
 };
 
 const DEFAULT_LABELS: CityMapLabels = {
-  current: "Current", optimized: "Optimized", fit: "Fit", townhall: "townhall",
-  needsRoad: "needs road", removedClickToKeep: "removed (click to keep)",
+  current: "Current", optimized: "Optimized", fit: "Fit", townhall: "town hall",
+  needsRoad: "needs a road", removedClickToKeep: "removed (click to keep)",
 };
 
 export function mapLabels(partial?: Partial<CityMapLabels>): CityMapLabels {

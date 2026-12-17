@@ -31,8 +31,8 @@ describe("step 2 edit helpers", () => {
 describe("CityMap options", () => {
   it("mapLabels defaults to today's English and merges overrides", () => {
     expect(mapLabels()).toEqual({
-      current: "Current", optimized: "Optimized", fit: "Fit", townhall: "townhall",
-      needsRoad: "needs road", removedClickToKeep: "removed (click to keep)",
+      current: "Current", optimized: "Optimized", fit: "Fit", townhall: "town hall",
+      needsRoad: "needs a road", removedClickToKeep: "removed (click to keep)",
     });
     expect(mapLabels({ fit: "Ajuster" }).fit).toBe("Ajuster");
     expect(mapLabels({ fit: "Ajuster" }).current).toBe("Current");

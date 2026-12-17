@@ -17,6 +17,10 @@ export type Job = {
   id: string; cityId: string;
   state: "submitting" | "running" | "done" | "error";
   elapsed: number; error?: string | null; result?: JobResult | null; stopped?: boolean;
+  /** The run's time box in seconds, for the live chart. */
+  timeBoxS?: number;
+  /** What the run tried so far (webapp/trace.py). */
+  trace?: import("../wizard/types").RunTrace | null;
 };
 type ViewMode = "current" | "optimized";
 

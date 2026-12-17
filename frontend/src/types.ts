@@ -136,6 +136,9 @@ export type OptionSpec = {
 export type OptionsResponse = {
   options: OptionSpec[];
   groups: Record<string, string>;
+  /** Run order of the groups, and one line per group (newer servers). */
+  group_order?: string[];
+  group_help?: Record<string, string>;
   presets: Record<string, Record<string, number | string | boolean | null>>;
   machine?: import("./wizard/types").MachineInfo;
 };

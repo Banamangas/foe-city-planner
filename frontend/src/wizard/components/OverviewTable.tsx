@@ -16,6 +16,9 @@ export function OverviewTable({ view, before, after }: { view: MapView; before: 
     <>
       <h3>{t("overview.title")}</h3>
       <table className="stats-table" data-testid="overview">
+        <thead>
+          <tr><th></th><th>{t("choose.before")}</th><th>{t("choose.after")}</th></tr>
+        </thead>
         <tbody>
           <tr><th scope="row">{t("overview.roads1")}</th><td>{rb.one}</td><td>{ra.one}</td></tr>
           <tr><th scope="row">{t("overview.roads2")}</th><td>{rb.two}</td><td>{ra.two}</td></tr>

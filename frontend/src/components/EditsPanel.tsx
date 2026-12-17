@@ -1,3 +1,4 @@
+import { BuildingPicture } from "./BuildingPicture";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
 import { apiCatalog, apiPreviewEdits, apiSaveEdits } from "../api";
@@ -194,6 +195,7 @@ function AddBuildings() {
         <div className="btable">
           {results.map((r) => (
             <div className="brow clickable" key={r.id} onClick={() => setPicked(r)} title={r.id}>
+              <BuildingPicture cityentityId={r.id} size={28} />
               <span className="bname">{r.name}</span>
               <span className="bsize">{r.width}×{r.length}</span>
               <span className="btype">
