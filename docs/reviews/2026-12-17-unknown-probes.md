@@ -128,6 +128,21 @@ Never worse in 6 pairs, better in 3. PR 21's early polish already took most of F
 lets the walk reach lower levels (lowest feasible k: FR16 84 -> 80/76, darkzig 111 -> 105;
 FR17 121 feasible where the current probe proved no level in the walk's 80 s).
 
+## 8. Owner's laptop (stronger than the VM), 2026-12-17 evening
+
+`bench.py run --app-sizing`, same rebuilt cities, 300 s, 2 reps, verified layouts:
+
+| city | preset | area |
+|---|---|---|
+| darkzig | 88, 90 | 90, 87 |
+| FR16 | 67, 67 | 67, 67 |
+| FR17 | 103, 103 | 103, 103 |
+
+Better 1, worse 1, tie 4: the gate says REJECT at that sizing. The +-2 darkzig swing is
+within its known noise. On the stronger machine the run is not short of probe time, so
+deciding UNKNOWNs faster no longer changes the final count. **Decision pending: keep the
+option off by default** (or on only for small machines, which only the VM measured).
+
 ## To adopt (not done)
 
 - The backlog gate wants the 16-core desktop (120 s and 600 s, 2 paired reps, layouts
