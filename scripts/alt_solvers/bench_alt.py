@@ -119,7 +119,8 @@ def run_cpsat(city, start, box, scenario, save=None):
     from rebuild_city import load
     lay, _ = load(city, start)
     from foeopt.machine import machine_info
-    info = machine_info()          # the app's sizing on this machine (main, PR 21)
+    import os
+    info = machine_info(all_cores=os.environ.get("ALL_CORES") == "1")  # app sizing (PR 21)
     kw = search_kwargs({**{k: info[k] for k in ("workers", "probe_workers", "rebase_first")},
                         "seed_input": scenario == "improve"}, box)
     t0 = time.monotonic()
