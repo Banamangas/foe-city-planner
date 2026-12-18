@@ -1,0 +1,36 @@
+# Changelog
+
+What changed in each release of the FoE City Planner app. The release
+workflow copies the section for the new version tag into the release
+text, and refuses to make a release without one: add a section
+`## vX.Y.Z` here before you push the tag.
+
+## v1.0.1
+
+- **See what the search is trying:** while it runs, a chart shows the best
+  road count so far, the road counts it is testing and the time since the
+  last gain. After the run, a plain-words summary explains each step and
+  why the run ended.
+- **Layout cards:** each result has a thumbnail, the roads saved and the
+  number of buildings moved. You can sort them.
+- **Richer map:** building types, road changes and moved buildings are
+  highlighted, with a legend and a city overview.
+- **Building pictures:** buildings show their in-game picture, kept on
+  your computer after the first download. You can turn this off in Settings.
+- **Advanced page:** same look as the rest of the app, with options listed
+  in the order the search uses them and a search box.
+- **Fix:** with "Use the whole computer" on, a first better layout appears
+  again within seconds, instead of after about 90 s on 12-thread laptops.
+
+## v1.0.0
+
+First release of the desktop app, for Windows, macOS (Apple chip) and Linux.
+
+- **Fewer roads:** load your city and the app searches for a layout that
+  keeps every building connected with fewer road tiles. It runs on your
+  computer; your city never leaves it.
+- **Faster first result on laptops:** on computers with fewer than 12
+  threads, the app first polishes the city you uploaded, so a better
+  layout shows up in about 20 s.
+- **"Use the whole computer" switch:** lets the search use every core,
+  for a faster search when you don't need the computer meanwhile.

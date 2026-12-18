@@ -2,7 +2,8 @@ name: Desktop app
 
 # Manual run: build and self-test on all three systems, upload the files.
 # Version tag (v*): the same, then a DRAFT release with the three files
-# attached; the owner reviews and publishes it by hand.
+# attached and the tag's CHANGELOG.md section as its text (no section, no
+# release); the owner reviews and publishes it by hand.
 on:
   workflow_dispatch:
   push:
@@ -103,6 +104,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only CHANGELOG.md and the script that reads it, at the tag.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/release_notes.py
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v4
         with:
           path: release
@@ -120,7 +129,12 @@ jobs:
           files=(release/FoE-City-Planner-Windows.exe release/FoE-City-Planner-macOS.zip release/FoE-City-Planner-Linux)
           ls -l "${files[@]}"
           notes="$RUNNER_TEMP/release-notes.md"
-          cat > "$notes" <<EOF
+          # The tag's CHANGELOG.md section; fails (no release) when missing.
+          python3 scripts/release_notes.py "$TAG" CHANGELOG.md > "$notes"
+          cat >> "$notes" <<EOF
+
+          ## Download
+
           Download **one** file, the one for your computer:
 
           | Your computer | File to download |
