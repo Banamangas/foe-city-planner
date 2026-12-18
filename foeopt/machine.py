@@ -40,6 +40,9 @@ def total_memory_gb() -> float | None:
 # search (RoadsFirstSearch.rebase_first). Measured 2026-12-17 on a 4-core box,
 # 4 x 1 threads, 300 s: FR16 71 -> 68, darkzig from a 102-road start 93 -> 92,
 # FR17 106 and darkzig 90 equal; first better layout at ~18 s instead of 117-167 s.
+# The "use the whole computer" switch keeps it on at any thread count: measured
+# 2026-12-18 on a 12-thread laptop (6 x 2), FR16 reached 67 at 5-7 s with it
+# against 67 only at 88-96 s without, and darkzig ended 90 and 88 against 90-92.
 REBASE_FIRST_BELOW = FULL_THREADS
 REBASE_FIRST_S = 20.0
 
@@ -69,7 +72,8 @@ def pick_parallelism(logical_cpus: int | None, mem_gb: float | None = None,
         "all_cores": all_cores,
         # what all_cores would give (the app offers the switch when it adds threads)
         "all_cores_threads": (min(MAX_THREADS, n) if not all_cores else threads),
-        "rebase_first": REBASE_FIRST_S if threads < REBASE_FIRST_BELOW else 0.0,
+        "rebase_first": (REBASE_FIRST_S if threads < REBASE_FIRST_BELOW or all_cores
+                         else 0.0),
         "warn": n < 4 or (mem_gb is not None and mem_gb < 4),
     }
 

@@ -46,3 +46,9 @@ def test_all_cores_threads_reports_what_the_switch_would_give():
 def test_rebase_first_only_below_full_threads():
     assert pick_parallelism(4)["rebase_first"] == 20.0
     assert pick_parallelism(16)["rebase_first"] == 0.0
+
+
+def test_all_cores_keeps_the_first_polish_at_full_threads():
+    assert pick_parallelism(16, all_cores=True)["rebase_first"] == 20.0
+    assert pick_parallelism(16)["rebase_first"] == 0.0   # desktop default unchanged
+    assert pick_parallelism(4)["rebase_first"] == 20.0
