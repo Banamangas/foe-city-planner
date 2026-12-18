@@ -2254,6 +2254,7 @@ class RoadsFirstSearch:
                  probe_limit: float = 60.0, workers: int = 4,
                  probe_workers: int = 4, th_anchors: str = "full",
                  k_start="auto", corpus_dir=None, scorer=None, score_threshold=None,
+                 skeleton_rank: bool = False,
                  symmetry_breaking: bool = False, hint_layout: Layout | None = None,
                  pattern_family: str = "comb", stub_priority: bool = False,
                  lane_cap: int | None = None, concurrent_levels: int = 1,
@@ -2404,6 +2405,11 @@ class RoadsFirstSearch:
         self.th_anchors = th_anchors
         self.k_start = k_start
         self.corpus_dir = corpus_dir
+        if scorer is None and skeleton_rank:
+            # Probe roomiest skeletons first (foeopt.skeleton_rank); an explicit
+            # `scorer` wins.
+            from foeopt.skeleton_rank import make_tight_ratio_scorer
+            scorer = make_tight_ratio_scorer(layout)
         self.scorer = scorer
         self.score_threshold = score_threshold
         self.symmetry_breaking = symmetry_breaking

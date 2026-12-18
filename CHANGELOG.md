@@ -5,6 +5,14 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.0.2
+
+- **Smarter search order:** before testing road networks, the app now
+  tries first the ones that leave the most room for your hardest-to-place
+  buildings. When your uploaded city can't be used as a starting point,
+  this finds a good layout much sooner, often with a few roads fewer. You
+  can turn it off in Advanced ("Try the roomiest road networks first").
+
 ## v1.0.1
 
 - **See what the search is trying:** while it runs, a chart shows the best
