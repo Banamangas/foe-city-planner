@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyPreset, budgetWarning, coverageNote, byGroup, cliPreview, initialValues, isModified, modifiedCount, fillerFailureNote, screenBanner, secondsToMinutes, specDefault } from "./options";
+import { applyPreset, budgetWarning, changedFrom, matchesQuery, sections, coverageNote, byGroup, cliPreview, initialValues, isModified, modifiedCount, fillerFailureNote, screenBanner, secondsToMinutes, specDefault } from "./options";
 import type { OptionSpec } from "./types";
 
 const specs: OptionSpec[] = [
@@ -243,5 +243,24 @@ describe("coverageNote", () => {
   it("singularises one level", () => {
     expect(coverageNote({ "84": ["UNDERSAMPLED", null] }, cov)!.heading)
       .toContain("1 road count was");
+  });
+});
+
+
+describe("advanced page sections", () => {
+  const sp = (name: string, group: string, help = ""): OptionSpec =>
+    ({ name, group, label: name.toUpperCase(), cli: `--${name}`, help, type: "int", default: 1 }) as OptionSpec;
+  const all = [sp("a", "computer"), sp("b", "start", "solver seeds"), sp("c", "start"), sp("d", "zzz")];
+  it("follows the server's order, unknown groups last", () => {
+    expect(sections(all, ["start", "computer"]).map(([g, s]) => [g, s.map((x) => x.name)]))
+      .toEqual([["start", ["b", "c"]], ["computer", ["a"]], ["zzz", ["d"]]]);
+  });
+  it("searches label, name, flag and help", () => {
+    expect(all.filter((s) => matchesQuery(s, "SEEDS")).map((s) => s.name)).toEqual(["b"]);
+    expect(all.filter((s) => matchesQuery(s, "--c")).map((s) => s.name)).toEqual(["c"]);
+    expect(all.filter((s) => matchesQuery(s, " ")).length).toBe(4);
+  });
+  it("lists options changed from a base", () => {
+    expect([...changedFrom(all, { a: "1", b: "2", c: "1" }, { a: "1", b: "1", c: "1" })]).toEqual(["b"]);
   });
 });

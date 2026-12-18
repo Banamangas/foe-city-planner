@@ -72,6 +72,29 @@ describe("OptimizeStep", () => {
     expect((screen.getByText("Back") as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("shows what the search tried, live and after a run that found nothing", async () => {
+    vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({ ok: true, job_id: "j" });
+    render(<OptimizeStep />);
+    await waitFor(() => expect((screen.getByText("Start") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText("Start"));
+    await screen.findByRole("progressbar");
+    const trace = {
+      phases: [[0, "walk"]], history: [], levels: { "110": "INFEASIBLE", "115": "UNDERSAMPLED" }, last_level: 115,
+    };
+    act(() => handlers.onHeartbeat!({ state: "running", elapsed: 40, phase: "walk", layouts_found: 0, trace }));
+    expect(screen.getByTestId("trace-levels").textContent).toBe(
+      "Road counts tried: 2 (0 fit, 1 too few roads, 1 undecided)");
+    expect(screen.getByText("Now testing: 115 roads")).toBeTruthy();
+    act(() => handlers.onDone!({
+      state: "done", result: { layouts: [], level_coverage: { "110": { probed: 7 } } },
+      error: null, elapsed: 60, stopped: false, trace,
+    }));
+    const summary = await screen.findByTestId("trace-summary");
+    expect(summary.textContent).toContain("tried 2 road counts, 7 road networks");
+    expect(summary.textContent).toContain("No layout was found.");
+    expect(useWizardStore.getState().report?.probed).toBe(7);
+  });
+
   it("goes to Choose with the best layout and closes the stream on unmount", async () => {
     vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({ ok: true, job_id: "j" });
     const { unmount } = render(<OptimizeStep />);

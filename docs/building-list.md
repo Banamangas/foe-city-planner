@@ -3,7 +3,13 @@
 A GitHub job reads the game's building data from your API once a day. It builds
 a small list of buildings and publishes it as two files on the GitHub release
 named "catalog". The app downloads those two files to learn new buildings. The
-big game export is never stored on GitHub.
+big game export is never stored on GitHub. The job also reads the API's picture
+map (`/data/forgehx`) and stores each building's picture path in the list; the
+app downloads a picture from the game's CDN only when it shows it. If the
+picture map can't be read, the previous pictures are kept.
+
+After this change, run the job once by hand with "force" ticked so the list
+gets its picture paths without waiting for a game update.
 
 If the game data has not changed since the last run, the job stops and does nothing.
 

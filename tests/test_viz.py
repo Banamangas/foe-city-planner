@@ -132,3 +132,13 @@ def test_layout_to_view_includes_grid_origin():
     # base-map buildings stay relative (origin subtracted, times cell)
     assert view["buildings"][0]["x"] == 0
     assert view["buildings"][0]["y"] == 0
+
+
+def test_layout_to_view_carries_building_type_and_id():
+    from foeopt.viz import layout_to_view
+    from foeopt.model import Building, Footprint, Layout, Region
+    th = Building(1, "H_Main", "main_building", Footprint(0, 0, 2, 2),
+                  False, 1, True, None, None, "TH")
+    lay = Layout(Region(frozenset((x, y) for x in range(4) for y in range(4))), [th], th, {})
+    b = layout_to_view(lay)["buildings"][0]
+    assert b["cityentity_id"] == "H_Main" and b["type"] == "main_building"

@@ -7,7 +7,6 @@ import { EditsPanel } from "./EditsPanel";
 export function Sidebar() {
   return (
     <aside className="sidebar">
-      <h2>FoE City Planner</h2>
       <LoadPanel />
       <EditsPanel />
       <OptimizePanel />

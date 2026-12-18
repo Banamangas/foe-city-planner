@@ -7,7 +7,7 @@ import { useCityStore } from "../stores/cityStore";
 import type { Edits } from "../types";
 import { startPinging } from "./desktop";
 import { classifyLoadProblem } from "./loadCity";
-import type { LayoutEntry } from "./types";
+import type { LayoutEntry, RunReport } from "./types";
 import { useWizardStore, type Step } from "./wizardStore";
 
 export const SESSION_VERSION = 1;
@@ -23,6 +23,8 @@ export type Session = {
   layouts: LayoutEntry[];
   selectedId: number | "player" | null;
   runKey: string | null;
+  /** What the run tried; optional so sessions saved before it still load. */
+  report?: RunReport | null;
 };
 
 /** The wizard's state worth keeping; null while no city is loaded. */
@@ -40,6 +42,7 @@ export function toSession(): Session | null {
     layouts: w.layouts,
     selectedId: w.selectedId,
     runKey: w.run?.key ?? null,
+    report: w.report,
   };
 }
 
@@ -84,6 +87,7 @@ export async function restoreSession(s: Session, lang: string): Promise<boolean>
     keepUnconnected: s.keepUnconnected,
     layouts: keepLayouts ? s.layouts : [],
     selectedId: keepLayouts ? s.selectedId : null,
+    report: keepLayouts && s.report && typeof s.report === "object" && s.report.trace ? s.report : null,
     run: keepLayouts
       ? {
           jobId: "", key: s.runKey as string, state: "done", stopped: false, elapsed: 0, timeBoxS: 0,

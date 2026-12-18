@@ -1,0 +1,36 @@
+import { useEffect, useRef } from "react";
+import type { MapView } from "../../types";
+import type { LayoutEntry } from "../types";
+
+/** A small picture of a layout: the city area, roads and buildings, no labels. */
+export function LayoutThumb({ entry, view, width = 132 }: { entry: LayoutEntry | null; view: MapView; width?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    const ctx = cv?.getContext?.("2d");
+    if (!cv || !ctx || !view.width || !view.height) return;
+    const s = width / view.width;
+    const h = Math.max(1, Math.round(view.height * s));
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = width * dpr; cv.height = h * dpr;
+    cv.style.width = `${width}px`; cv.style.height = `${h}px`;
+    ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
+    const p = view.palette, cell = view.cell, [ox, oy] = view.origin;
+    ctx.fillStyle = p.background;
+    ctx.fillRect(0, 0, view.width, view.height);
+    ctx.fillStyle = p.region;
+    for (const [x, y] of view.region) ctx.fillRect(x, y, cell, cell);
+    ctx.fillStyle = entry ? p.optimized_road : p.current_road;
+    if (entry) for (const [x, y] of entry.roads) ctx.fillRect((x - ox) * cell, (y - oy) * cell, cell, cell);
+    else for (const r of view.current_roads) ctx.fillRect(r.x, r.y, cell, cell);
+    ctx.fillStyle = p.plain_building;
+    if (entry) {
+      for (const [x, y, w, l] of Object.values(entry.buildings)) {
+        ctx.fillRect((x - ox) * cell, (y - oy) * cell, w * cell, l * cell);
+      }
+    } else {
+      for (const b of view.buildings) ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+  }, [entry, view, width]);
+  return <canvas ref={ref} className="layout-thumb" aria-hidden="true" />;
+}

@@ -3,6 +3,8 @@ export type RoadView = { x: number; y: number; level: number };
 
 export type BuildingView = {
   id?: number | string;
+  /** Game id and catalog type (map view only; optional for older servers). */
+  cityentity_id?: string; type?: string; road_level?: number;
   x: number; y: number; w: number; h: number;
   name: string; size: string; needs_road: boolean; townhall: boolean;
 };
@@ -27,7 +29,7 @@ export type MapView = {
 export type BuildingSummary = {
   entity_id: string | number; name: string;
   width: number; length: number; needs_road: boolean; is_townhall: boolean;
-  cityentity_id?: string; chain_id?: string | null; is_chain_head?: boolean;
+  cityentity_id?: string; type?: string; chain_id?: string | null; is_chain_head?: boolean;
 };
 
 /** One addition: a catalog type (`cityentity_id`) or a custom size. */
@@ -134,6 +136,9 @@ export type OptionSpec = {
 export type OptionsResponse = {
   options: OptionSpec[];
   groups: Record<string, string>;
+  /** Run order of the groups, and one line per group (newer servers). */
+  group_order?: string[];
+  group_help?: Record<string, string>;
   presets: Record<string, Record<string, number | string | boolean | null>>;
   machine?: import("./wizard/types").MachineInfo;
 };

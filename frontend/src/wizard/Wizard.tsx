@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useSettingsStore } from "../stores/settingsStore";
+import { SettingsDialog } from "./SettingsDialog";
 import { LANGS, languageName, translate } from "./i18n";
 import { startDesktopSession } from "./session";
 import { BuildingsStep } from "./steps/BuildingsStep";
@@ -17,6 +19,9 @@ export function Wizard() {
   const step = useWizardStore((s) => s.step);
   const lang = useWizardStore((s) => s.lang);
   const setLang = useWizardStore((s) => s.setLang);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const loadSettings = useSettingsStore((s) => s.load);
+  useEffect(() => { void loadSettings(); }, [loadSettings]);
 
   // Desktop app only: continue where you left off, keep the session saved, ping the server.
   useEffect(() => startDesktopSession(), []);
@@ -30,6 +35,8 @@ export function Wizard() {
     <div className="wizard">
       <header className="wizard-header">
         <h1>{t("app.title")}</h1>
+        <div className="header-tools">
+        <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>{t("settings.open")}</button>
         <label className="lang-switch">
           <span>{t("lang.label")}</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t("lang.label")}>
@@ -40,7 +47,9 @@ export function Wizard() {
             ))}
           </select>
         </label>
+        </div>
       </header>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       <ol className="step-bar">
         {STEP_KEYS.map((key, i) => {
           const n = (i + 1) as Step;

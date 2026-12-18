@@ -76,3 +76,13 @@ def test_collector_entries_carry_edit_info():
     assert entry["to_store"] == [1] and entry["added"] == []
     plain = _collector().offer(_city(4), 4, 4)
     assert "to_store" not in plain and "added" not in plain
+
+
+def test_entry_counts_moved_buildings():
+    from webapp.collector import moved_count
+    c = _collector()
+    same = c.offer(_city(4), 4, 4)
+    assert same["moved"] == 0
+    moved = _city(3, house_x=5)                    # the house shifts one square
+    assert moved_count(moved, REF) == 1
+    assert c.offer(moved, 3, 3)["moved"] == 1

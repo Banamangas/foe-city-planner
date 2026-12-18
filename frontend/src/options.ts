@@ -209,3 +209,26 @@ export function coverageNote(
     worst: null,
   };
 }
+
+/** Sections in the server's run order (`group_order`), then any group it doesn't list. */
+export function sections(specs: OptionSpec[], order: string[] = []): [string, OptionSpec[]][] {
+  const byName = new Map<string, OptionSpec[]>();
+  for (const s of specs) {
+    if (!byName.has(s.group)) byName.set(s.group, []);
+    byName.get(s.group)!.push(s);
+  }
+  const keys = [...order.filter((g) => byName.has(g)), ...[...byName.keys()].filter((g) => !order.includes(g))];
+  return keys.map((g) => [g, byName.get(g)!]);
+}
+
+/** Search over an option's label, name, CLI flag and help, case-insensitive; "" matches all. */
+export function matchesQuery(spec: OptionSpec, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [spec.label, spec.name, spec.cli, spec.help].some((t) => t.toLowerCase().includes(q));
+}
+
+/** Options whose value differs from `base` (the defaults, or the last preset applied). */
+export function changedFrom(specs: OptionSpec[], values: OptionValues, base: OptionValues): Set<string> {
+  return new Set(specs.filter((s) => values[s.name] !== base[s.name]).map((s) => s.name));
+}

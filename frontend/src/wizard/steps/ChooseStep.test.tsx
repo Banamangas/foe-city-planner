@@ -28,8 +28,19 @@ afterEach(cleanup);
 describe("ChooseStep", () => {
   it("orders the cards best first with the player's city last", () => {
     render(<ChooseStep />);
-    const cards = screen.getAllByRole("option").map((c) => c.textContent);
+    const list = screen.getByRole("listbox");
+    const cards = [...list.querySelectorAll(".card-title")].map((c) => c.textContent);
     expect(cards).toEqual(["66 roads (best)", "67 roads", "68 roads", "Your city: 92"]);
+    expect(list.textContent).toContain("−26 roads");
+  });
+
+  it("shows buildings moved and sorts by them", () => {
+    act(() => useWizardStore.getState().addLayouts([{ ...mk(6, 70), moved: 3 }, { ...mk(7, 69), moved: 50 }]));
+    render(<ChooseStep />);
+    fireEvent.change(screen.getByLabelText(/Sort by/), { target: { value: "moved" } });
+    const titles = [...screen.getByRole("listbox").querySelectorAll(".card-title")].map((c) => c.textContent);
+    expect(titles.slice(0, 2)).toEqual(["70 roads", "69 roads"]);
+    expect(screen.getByText("3 buildings moved")).toBeTruthy();
   });
 
   it("selects a card on click, and keeps it when new layouts stream in", () => {
@@ -38,7 +49,7 @@ describe("ChooseStep", () => {
     expect(useWizardStore.getState().selectedId).toBe(3);
     act(() => useWizardStore.getState().addLayouts([mk(4, 65)]));
     expect(useWizardStore.getState().selectedId).toBe(3);
-    expect(screen.getByText("67 roads").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("67 roads").closest("button")!.getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("65 roads (best)")).toBeTruthy();
   });
 

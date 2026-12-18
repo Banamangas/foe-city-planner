@@ -3,7 +3,7 @@ import { useCityStore } from "../stores/cityStore";
 import { mergeLayouts, runKey } from "./run";
 import { detectLang, translate } from "./i18n";
 import type { Edits } from "../types";
-import type { LayoutEntry, RunState } from "./types";
+import type { LayoutEntry, RunReport, RunState } from "./types";
 import type { Session } from "./session";
 
 const LANG_KEY = "foeopt.lang";
@@ -33,6 +33,9 @@ type WizardState = {
   run: RunState | null;
   setRun: (patch: Partial<RunState> | null) => void;
   layouts: LayoutEntry[];
+  /** What the last finished run tried (shown on the Choose step). */
+  report: RunReport | null;
+  setReport: (r: RunReport | null) => void;
   addLayouts: (entries: LayoutEntry[]) => void;
   clearLayouts: () => void;
   /** Drops the run and its layouts (and the layout drawn on the map). */
@@ -70,10 +73,12 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       run: patch === null ? null : s.run ? { ...s.run, ...patch } : (patch as RunState),
     })),
   layouts: [],
+  report: null,
+  setReport: (r) => set({ report: r }),
   addLayouts: (entries) => set((s) => ({ layouts: mergeLayouts(s.layouts, entries, s.selectedId) })),
   clearLayouts: () => set({ layouts: [], selectedId: null }),
   invalidateRun: () => {
-    set({ run: null, layouts: [], selectedId: null });
+    set({ run: null, layouts: [], selectedId: null, report: null });
     useCityStore.getState().clearOptimized();
   },
   resultsAreCurrent: () => {
@@ -93,6 +98,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
       keepUnconnected: null,
       run: null,
       layouts: [],
+      report: null,
       selectedId: null,
       fileName: null,
       resume: null,

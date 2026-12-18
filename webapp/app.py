@@ -20,10 +20,13 @@ from foeopt.loader import (UnknownBuildings, city_catalog_defs, count_city_build
 from foeopt.report import road_estimate
 from foeopt.stats import city_stats
 from foeopt.viz import layout_to_view
+from webapp.pictures import Pictures
+from webapp.settings import Settings
 from webapp.cache import CityCache
 from foeopt.bounds import screen_city
 from webapp.params import (
-    BEST_PRESET, GROUP_LABELS, OPTION_SPECS, SMOKE_PRESET, OptionError, parse_options,
+    BEST_PRESET, GROUP_HELP, GROUP_LABELS, GROUP_ORDER, OPTION_SPECS, SMOKE_PRESET, OptionError,
+    parse_options,
 )
 from webapp.runner import JobBusy, JobManager
 
@@ -97,7 +100,7 @@ def _buildings_summary(layout, catalog: Catalog | None = None,
         "entity_id": b.entity_id, "name": name(b),
         "width": b.footprint.width, "length": b.footprint.length,
         "needs_road": b.needs_road, "is_townhall": b.is_townhall,
-        "cityentity_id": b.cityentity_id, "chain_id": b.chain_id,
+        "cityentity_id": b.cityentity_id, "type": b.type, "chain_id": b.chain_id,
         "is_chain_head": head(b),
     } for b in layout.buildings]
 
@@ -200,6 +203,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
     cache = CityCache(db_path or os.path.join(os.path.dirname(__file__), "cities.db"))
     jobs = JobManager()
     app.extensions["foeopt_jobs"] = jobs
+    settings = app.extensions["foeopt_settings"] = Settings()
+    pictures = app.extensions["foeopt_pictures"] = Pictures()
     start_background_check()  # no-op under FOEOPT_NO_UPDATE=1
 
     def _save_tmp(file_storage) -> str:
@@ -367,6 +372,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         range, default, help text and the CLI flag it mirrors.
         """
         return jsonify(options=OPTION_SPECS, groups=GROUP_LABELS,
+                       group_order=GROUP_ORDER, group_help=GROUP_HELP,
                        presets={"smoke": SMOKE_PRESET, "best": BEST_PRESET},
                        machine=machine.machine_info())
 
@@ -672,6 +678,32 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                 pass
             raise
         return "", 204
+
+    @app.route("/api/settings", methods=["GET", "PUT"])
+    def api_settings():
+        if request.method == "PUT":
+            try:
+                settings.update(request.get_json(silent=True))
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 400
+        return jsonify(**settings.read(), pictures_cached=pictures.usage())
+
+    @app.delete("/api/pictures")
+    def api_pictures_clear():
+        pictures.clear()
+        return jsonify(pictures_cached=pictures.usage())
+
+    @app.get("/api/picture/<cid>")
+    def api_picture(cid):
+        # Off means nothing is downloaded and nothing is shown, cached or not.
+        if not settings.read()["pictures"]:
+            return jsonify(error="pictures are off"), 404
+        data = pictures.get(cid)
+        if data is None:
+            return jsonify(error="no picture"), 404
+        resp = Response(data, mimetype="image/png")
+        resp.headers["Cache-Control"] = "private, max-age=86400"
+        return resp
 
     @app.post("/api/ping")
     def api_ping():
