@@ -7,6 +7,13 @@ text, and refuses to make a release without one: add a section
 
 ## v1.0.3
 
+- **Big cities full of 3x3 buildings now get layouts:** the app also tries
+  road networks with parallel roads exactly two building rows apart, and
+  checks much faster whether your buildings fit around a network. On a big
+  city like FR24, it now finds a layout from scratch in seconds (about 7
+  roads fewer than the best saved so far), where it used to find none.
+  Smaller cities are unchanged. You can turn both off in Advanced ("Also
+  try roads spaced for your buildings", "Quick fit check").
 - **Building sizes shown like in the game:** sizes now read length by
   width, the way Forge of Empires shows them (a building the app used to
   list as 2x3 now shows as 3x2). Only the labels changed; layouts and the

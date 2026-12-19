@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import itertools
 import json
 import multiprocessing
@@ -438,7 +439,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
                                  gaps: tuple[int, int] = NONUNIFORM_GAPS,
                                  skew: float = NONUNIFORM_SKEW,
                                  quality_index_band: tuple[int, int] | None = None,
-                                 pins: list[tuple] | None = None
+                                 pins: list[tuple] | None = None,
+                                 extra_gap: int | None = None
                                  ) -> list[Pattern]:
     """Trunk-and-branch skeletons with IRREGULAR seed gaps and UNEQUAL branch
     lengths -- the comb/lane topology with its two arbitrary uniformity
@@ -463,7 +465,21 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     is joined to the trunk by a shortest road path to its contact edge (taken
     from the budget), and the anchors go to params["pins"] for the position
     model. None draws nothing extra from `rng`.
+
+    `extra_gap` (see `spacing_gap`): after the usual draws, add up to
+    `max_patterns` more whose branches are all exactly `extra_gap` apart, not
+    filtered by the quality band (it was calibrated on the 10-18 spacing). Only
+    with the default `gaps`; None draws nothing extra from `rng`.
     """
+    if extra_gap is not None and tuple(gaps) == tuple(NONUNIFORM_GAPS):
+        base = generate_nonuniform_patterns(
+            region, tw, tl, k, rng, max_patterns, th_mode=th_mode, gaps=gaps, skew=skew,
+            quality_index_band=quality_index_band, pins=pins)
+        seen_roads = {p.roads for p in base}
+        extra = generate_nonuniform_patterns(
+            region, tw, tl, k, rng, max_patterns, th_mode=th_mode,
+            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins)
+        return base + [p for p in extra if p.roads not in seen_roads]
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
     anchors = th_anchor_candidates(region, tw, tl, mode=th_mode)
@@ -580,6 +596,25 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
             params["pins"] = pinned
         out.append(Pattern(th=th, roads=key, params=params))
     return out
+
+
+def spacing_gap(consumers: list[Building]) -> int:
+    """Branch spacing that fits two rows of the most common road building:
+    2 x d + 1, d = the most common short side of the one-lane consumers.
+
+    The nonuniform family draws branches 10-18 apart, which suits darkzig/FR16
+    but can never fill a big city of 3x3s: on FR24 (81 3x3 among 146 road
+    buildings) 0 of 40 metric-picked networks could fit, proven, while at
+    spacing 7 -- what the FR24 record uses -- 7 of 22 did. With these extra
+    draws plus `relaxed_probe`, FR24 without the uploaded city went from no
+    layout to 211-214 roads (record 219) in 300 s runs; FR16/FR17/darkzig tied.
+    """
+    one = [b for b in consumers if b.road_level < 2] or list(consumers)
+    if not one:
+        return NONUNIFORM_GAPS[0]
+    d = collections.Counter(min(b.footprint.width, b.footprint.length)
+                            for b in one).most_common(1)[0][0]
+    return 2 * d + 1
 
 
 def _pattern_generator(family: str):
@@ -767,7 +802,8 @@ def probe(pattern: Pattern, region: set[Cell], consumers: list[Building],
           stub_priority: bool = False,
           solver_overrides: dict[str, object] | None = None,
           diag: dict | None = None,
-          model: str = "item", fillers=None) -> tuple[str, dict | None]:
+          model: str = "item", fillers=None,
+          relaxed: bool = False) -> tuple[str, dict | None]:
     """`diag`, if given a dict, is filled with why this probe ended the way it
     did -- `reason` is one of:
       no_anchor  some consumer has zero road-adjacent anchors; returns UNSAT
@@ -776,14 +812,16 @@ def probe(pattern: Pattern, region: set[Cell], consumers: list[Building],
       search     CP-SAT actually searched (branches > 0).
     plus the python-vs-solver time split and branch/conflict counts. Without
     this, a fast UNSAT and a slow one are indistinguishable in the logs even
-    though they mean completely different things about the pattern."""
+    though they mean completely different things about the pattern.
+
+    `relaxed` (position model only): see `_probe_position`."""
     from ortools.sat.python import cp_model
 
     if model == "position":
         return _probe_position(pattern, region, consumers, probe_limit=probe_limit,
                                probe_workers=probe_workers,
                                solver_overrides=solver_overrides, diag=diag,
-                               fillers=fillers)
+                               fillers=fillers, relaxed=relaxed)
     t_start = time.monotonic()
     th_cells = set(pattern.th.cells())
     blocked = set(pattern.roads) | th_cells
@@ -1074,8 +1112,43 @@ def _position_solution(solver, lits, classes) -> dict:
     return pos
 
 
+def _relax_counts(m, lits, classes) -> int | None:
+    """Turn each size class's `sum == n` into `sum <= n` and maximise the total
+    placed. Returns that total, or None if the model does not have the expected
+    shape (then nothing is changed)."""
+    groups = {k: (row, len(classes[k])) for k, row in lits.items() if k != LANE_KEY}
+    idx_of = {v.Index(): k for k, (row, _) in groups.items() for _, v in row}
+    found = []
+    for ct in m.Proto().constraints:
+        if not ct.has_linear():
+            continue
+        vs = list(ct.linear.vars)
+        keys = {idx_of.get(v) for v in vs}
+        if vs and len(keys) == 1 and None not in keys:
+            k = next(iter(keys))
+            n = groups[k][1]
+            if list(ct.linear.domain) == [n, n] and len(vs) == len(groups[k][0]):
+                found.append(ct)
+    if len(found) != len(groups):
+        return None
+    for ct in found:
+        ct.linear.domain[0] = 0
+    m.Maximize(sum(v for row, _ in groups.values() for _, v in row))
+    return sum(n for _, n in groups.values())
+
+
 def _probe_position(pattern, region, consumers, *, probe_limit, probe_workers=1,
-                    solver_overrides=None, diag=None, fillers=None):
+                    solver_overrides=None, diag=None, fillers=None, relaxed=False):
+    """Feasibility of one skeleton on the position model.
+
+    `relaxed`: instead of asking for every building at once, maximise how many
+    are placed (same model, each class's `== n` relaxed to `<= n`). All placed
+    is SAT; a proven optimum below the total is UNSAT, as much a proof as
+    before. On big, tight cities the all-or-nothing question stalls: FR24's own
+    record network was UNKNOWN after 60 s, the relaxed one OPTIMAL in 3-5 s; on
+    FR16/FR17/darkzig it settled 97 of 98 old 30 s UNKNOWNs in ~0.2-1.2 s and
+    agreed with every known SAT/UNSAT. Probes that also place decorations
+    (`fillers`) keep the plain question."""
     from ortools.sat.python import cp_model
     t0 = time.monotonic()
     built = _position_model(pattern, region, consumers, m=cp_model.CpModel(),
@@ -1086,6 +1159,7 @@ def _probe_position(pattern, region, consumers, *, probe_limit, probe_workers=1,
                         solve_s=0.0, branches=0, conflicts=0)
         return ("UNSAT", None)
     m, lits, classes = built
+    total = _relax_counts(m, lits, classes) if relaxed and not fillers else None
     if diag is not None:
         diag.update(cand_s=round(time.monotonic() - t0, 3),
                     opts_total=sum(len(r) for r in lits.values()))
@@ -1097,13 +1171,31 @@ def _probe_position(pattern, region, consumers, *, probe_limit, probe_workers=1,
         for key, value in solver_overrides.items():
             setattr(solver.parameters, key, value)
     t1 = time.monotonic()
-    with _cancellable(solver):
-        st = solver.Solve(m)
+    if total is None:
+        with _cancellable(solver):
+            st = solver.Solve(m)
+    else:
+        class _StopWhenAllPlaced(cp_model.CpSolverSolutionCallback):
+            def on_solution_callback(self):
+                if self.ObjectiveValue() >= total:
+                    self.StopSearch()
+        with _cancellable(solver):
+            st = solver.Solve(m, _StopWhenAllPlaced())
     if diag is not None:
         branches = solver.NumBranches()
         diag.update(reason="presolve" if branches == 0 else "search",
                     solve_s=round(time.monotonic() - t1, 3), branches=branches,
                     conflicts=solver.NumConflicts(), solver_status=solver.status_name(st))
+    if total is not None:
+        ok = st in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+        placed = int(solver.ObjectiveValue()) if ok else -1
+        if diag is not None:
+            diag.update(placed=placed, placed_total=total)
+        if ok and placed >= total:
+            return ("SAT", _position_solution(solver, lits, classes))
+        if st in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
+            return ("UNSAT", None)
+        return ("UNKNOWN", None)
     if st in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return ("SAT", _position_solution(solver, lits, classes))
     if st == cp_model.INFEASIBLE:
@@ -1692,6 +1784,7 @@ BAND_MIN_PATTERNS = 10
 _WORKER_MODEL: str = "item"
 _WORKER_ROAD_WITNESS: bool = False  # Codex T1: validate() also tries the objective's roads
 _WORKER_FILLERS_IN_MODEL: bool = False  # Phase D: the position model places fillers too
+_WORKER_RELAXED: bool = False  # position probe maximises the buildings placed (relaxed_probe)
 # Seconds kept back for validate() after the objective solve, and the smallest
 # objective budget worth starting (hinted, it improves within seconds).
 OBJECTIVE_MARGIN_S = 3.0
@@ -1709,14 +1802,15 @@ def _worker_init(layout: Layout, probe_limit: float, probe_workers: int,
                  solver_overrides: dict[str, object] | None = None,
                  exact_repair: float = 0.0, objective_limit: float = 0.0,
                  model: str = "item", road_witness: bool = False,
-                 fillers_in_model: bool = False) -> None:
-    global _WORKER_LAYOUT, _WORKER_PROBE_LIMIT, _WORKER_PROBE_WORKERS
+                 fillers_in_model: bool = False, relaxed_probe: bool = False) -> None:
+    global _WORKER_LAYOUT, _WORKER_PROBE_LIMIT, _WORKER_PROBE_WORKERS, _WORKER_RELAXED
     global _WORKER_SYMMETRY_BREAKING, _WORKER_HINTS, _WORKER_STUB_PRIORITY
     global _WORKER_SOLVER_OVERRIDES, _WORKER_EXACT_REPAIR, _WORKER_OBJECTIVE_LIMIT
     global _WORKER_MODEL, _WORKER_ROAD_WITNESS, _WORKER_FILLERS_IN_MODEL
     _WORKER_MODEL = model
     _WORKER_ROAD_WITNESS = road_witness
     _WORKER_FILLERS_IN_MODEL = fillers_in_model
+    _WORKER_RELAXED = relaxed_probe
     _WORKER_LAYOUT = layout
     _WORKER_PROBE_LIMIT = probe_limit
     _WORKER_PROBE_WORKERS = probe_workers
@@ -1764,7 +1858,8 @@ def _run_probe(payload: tuple) -> dict:
                    diag=pdiag,
                    # only when non-default: the item-model call stays identical
                    **({"model": _WORKER_MODEL} if _WORKER_MODEL != "item" else {}),
-                   **({"fillers": mfill} if mfill is not None else {}))
+                   **({"fillers": mfill} if mfill is not None else {}),
+                   **({"relaxed": True} if _WORKER_RELAXED else {}))
     secs = round(time.monotonic() - t0, 1)
     # Phase timings travel back with the result (worker seconds; see profiling.py).
     phases = {"probe_total": time.monotonic() - t0,
@@ -1875,7 +1970,7 @@ def _run_probe_seq(payload: tuple) -> dict:
     global _WORKER_LAYOUT, _WORKER_PROBE_LIMIT, _WORKER_PROBE_WORKERS
     global _WORKER_SYMMETRY_BREAKING, _WORKER_HINTS, _WORKER_STUB_PRIORITY
     global _WORKER_SOLVER_OVERRIDES, _WORKER_EXACT_REPAIR, _WORKER_OBJECTIVE_LIMIT
-    global _WORKER_MODEL, _WORKER_ROAD_WITNESS, _WORKER_FILLERS_IN_MODEL
+    global _WORKER_MODEL, _WORKER_ROAD_WITNESS, _WORKER_FILLERS_IN_MODEL, _WORKER_RELAXED
     pat, k, layout, probe_limit, probe_workers, *rest = payload
     _WORKER_LAYOUT = layout
     _WORKER_PROBE_LIMIT = probe_limit
@@ -1891,12 +1986,14 @@ def _run_probe_seq(payload: tuple) -> dict:
     _WORKER_MODEL = rest[7] if len(rest) > 7 else "item"
     _WORKER_ROAD_WITNESS = rest[8] if len(rest) > 8 else False
     _WORKER_FILLERS_IN_MODEL = rest[9] if len(rest) > 9 else False
+    _WORKER_RELAXED = rest[10] if len(rest) > 10 else False
     try:
         return _run_probe((pat, k, 0) if deadline is None else (pat, k, 0, deadline))
     finally:
         _WORKER_LAYOUT = None
         _WORKER_ROAD_WITNESS = False
         _WORKER_FILLERS_IN_MODEL = False
+        _WORKER_RELAXED = False
 
 LEVEL_STATUSES = ("FEASIBLE", "INFEASIBLE", "INCONCLUSIVE", "UNDERSAMPLED")
 
@@ -2013,6 +2110,8 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
             gen_kwargs["quality_index_band"] = getattr(params, "quality_index_band", None)
             if pins:
                 gen_kwargs["pins"] = pins
+            if getattr(params, "spacing_draws", False):
+                gen_kwargs["extra_gap"] = spacing_gap(consumers)
         elif family == "comb" and getattr(params, "comb_modes", None) is not None:
             gen_kwargs["modes"] = params.comb_modes
         pats = gen_fn(region, th.width, th.length, k, rng, params.patterns,
@@ -2181,7 +2280,8 @@ def _probe_levels_batch(layout, region, consumers, ks, rng, params, log, pool=No
                                          effective_deadline,
                                          getattr(params, "probe_model", "item"),
                                          getattr(params, "road_witness", False),
-                                         getattr(params, "fillers_in_model", False)))
+                                         getattr(params, "fillers_in_model", False),
+                                         getattr(params, "relaxed_probe", False)))
                 handle_result(k, result, pat)
                 if time.monotonic() > effective_deadline:
                     interrupted = True
@@ -2290,7 +2390,9 @@ class RoadsFirstSearch:
                  mutation_starts: int = 1,
                  mutation_reserve_min_box: float = 0.0,
                  chain_anchors: int = 0,
-                 rebase_first: float = 0.0):
+                 rebase_first: float = 0.0,
+                 relaxed_probe: bool = False,
+                 spacing_draws: bool = False):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2412,6 +2514,8 @@ class RoadsFirstSearch:
             scorer = make_tight_ratio_scorer(layout)
         self.scorer = scorer
         self.score_threshold = score_threshold
+        self.relaxed_probe = relaxed_probe
+        self.spacing_draws = spacing_draws
         self.symmetry_breaking = symmetry_breaking
         self.hints = ({b.entity_id: (b.footprint.x, b.footprint.y) for b in hint_layout.buildings}
                      if hint_layout is not None else None)
@@ -2750,7 +2854,7 @@ class RoadsFirstSearch:
                      self.symmetry_breaking, self.hints, self.stub_priority,
                      None, self.exact_repair, self.objective_limit,
                      self.probe_model, self.road_witness,
-                     self.fillers_in_model)
+                     self.fillers_in_model, self.relaxed_probe)
 
         def _new_pool():
             return multiprocessing.Pool(
@@ -2785,6 +2889,8 @@ class RoadsFirstSearch:
             comb_modes=self.comb_modes,
             interleave_levels=self.interleave_levels,
             chain_anchors=self.chain_anchors,
+            spacing_draws=self.spacing_draws,
+            relaxed_probe=self.relaxed_probe,
         )
         params.profile = profile
         params._on_layout = self._on_layout

@@ -116,6 +116,15 @@ OPTION_SPECS: list[dict] = [
                 "greedy re-route and every building still fits.",
     },
     {
+        "name": "relaxed_probe", "cli": "--relaxed-probe", "type": "bool",
+        "default": False, "advanced": True,
+        "group": "search", "label": "Quick fit check",
+        "help": "When testing whether a road network fits, ask the solver to place "
+                "as many road buildings as it can instead of all of them at once. "
+                "Same rules, so a \"no\" is still certain, but big cities get an "
+                "answer in seconds instead of \"don't know\".",
+    },
+    {
         "name": "fillers_in_model", "cli": "--fillers-in-model", "type": "bool",
         "default": False, "advanced": True,
         "group": "search", "label": "Place decorations in the model",
@@ -330,6 +339,15 @@ OPTION_SPECS: list[dict] = [
                 "network.",
     },
     {
+        "name": "spacing_draws", "cli": "--spacing-draws", "type": "bool",
+        "default": False,
+        "group": "patterns", "label": "Also try roads spaced for your buildings",
+        "help": "Besides the usual road networks, also try ones whose parallel "
+                "roads are exactly two rows of your most common road building "
+                "apart (7 tiles for 3x3s). Needed for big cities full of 3x3 "
+                "buildings, where the usual networks never fit.",
+    },
+    {
         "name": "symmetry_breaking", "cli": "--symmetry-breaking", "type": "bool",
         "default": False,
         "group": "patterns", "label": "Symmetry breaking",
@@ -427,9 +445,10 @@ _GROUP_OF: dict[str, str] = {
     **dict.fromkeys(("seed_input", "rebase_first", "warm_start", "warm_start_budget",
                      "military"), "start"),
     **dict.fromkeys(("patterns", "k_start", "th_anchors", "pattern_family", "comb_modes",
-                     "lane_cap", "stub_priority", "skeleton_rank", "symmetry_breaking",
+                     "lane_cap", "stub_priority", "skeleton_rank", "spacing_draws",
+                     "symmetry_breaking",
                      "quality_index_band", "lane_pitches"), "shapes"),
-    **dict.fromkeys(("probe_limit", "probe_model", "road_witness", "fillers_in_model",
+    **dict.fromkeys(("probe_limit", "probe_model", "relaxed_probe", "road_witness", "fillers_in_model",
                      "exact_repair", "objective_limit"), "fitting"),
     **dict.fromkeys(("objective_polish", "closure", "union_polish", "union_m", "rebase_s",
                      "rebase_iterate", "polish_top", "polish_parallel",
@@ -563,6 +582,12 @@ SMOKE_PRESET: dict = {
 #     120 s (= leftover only)  FR16 68,67 -> 67,67   FR17 104,104 -> 102,103
 #     600 s (= reserve 120 s)  FR16 67,67 -> 66,66   FR17 103,103 -> 102,102   FR24 219 -> 219
 # Never worse on every applicable pair. At 120 s the reserve itself lost FR17 104 -> 105.
+# relaxed_probe + spacing_draws -- adopted 2026-12-19 (big-city study; rebuilt cities, 300 s,
+# app sizing, "start from my city" off unless noted). 12-thread laptop, seeds 0-2:
+#     FR24 no layout x3 -> 213,212,211   FR24 from the city 219,220,220 -> 212,212,219
+#     starcolas9 none x3 -> 211,212,210   fr9 none,136,136 -> 135,136,137   sylvie 160,159,156 -> 157 x3
+#     FR16 67,67,67 -> 66,68,67   FR17 103,103,101 -> 104,103,103   darkzig 88,91,90 -> 88,91,89
+# Either change alone on FR24 (4-core VM): still no layout.
 BEST_PRESET: dict = {
     "pattern_family": "nonuniform",
     "quality_index_band": "3,4",
@@ -587,6 +612,8 @@ BEST_PRESET: dict = {
     "mutation_reserve": 120.0,
     "mutation_reserve_min_box": 300.0,
     "skeleton_rank": True,
+    "relaxed_probe": True,
+    "spacing_draws": True,
 }
 
 DEFAULTS: dict = {s["name"]: s["default"] for s in OPTION_SPECS}
