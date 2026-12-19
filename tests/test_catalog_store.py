@@ -210,3 +210,22 @@ def test_failed_update_is_logged(caplog):
     with caplog.at_level("WARNING", logger="foeopt.catalog_store"):
         assert cs.check_for_update("http://127.0.0.1:1/", timeout=2) == "failed"
     assert "building list update failed" in caplog.text
+
+
+def test_default_paths_need_a_bundle_file(monkeypatch, tmp_path):
+    # NixOS + uv's Python: cafile /etc/ssl/cert.pem is missing, the capath folder
+    # exists but has no hashed links -> fall back, don't trust the folder.
+    certs = tmp_path / "certs"
+    certs.mkdir()
+    (certs / "ca-bundle.crt").write_text("x")
+    paths = cs.ssl.DefaultVerifyPaths(None, str(certs), "SSL_CERT_FILE",
+                                      str(tmp_path / "cert.pem"), "SSL_CERT_DIR", str(certs))
+    monkeypatch.setattr(cs.ssl, "get_default_verify_paths", lambda: paths)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    assert cs._default_paths_exist() is False
+    bundle = tmp_path / "cert.pem"
+    bundle.write_text("x")
+    paths = cs.ssl.DefaultVerifyPaths(str(bundle), str(certs), "SSL_CERT_FILE",
+                                      str(bundle), "SSL_CERT_DIR", str(certs))
+    monkeypatch.setattr(cs.ssl, "get_default_verify_paths", lambda: paths)
+    assert cs._default_paths_exist() is True
