@@ -60,7 +60,7 @@ export const isPatch = (e: CatalogEntry): boolean => !!e.chain_id && !e.is_chain
 export function catalogAdd(entry: CatalogEntry, count: number, linkTo?: number): AddSpec {
   const spec: AddSpec = {
     cityentity_id: entry.id, count: Math.max(1, Math.min(50, Math.round(count) || 1)),
-    label: entry.name, size: `${entry.width}x${entry.length}`,
+    label: entry.name, size: `${entry.length}x${entry.width}`,
   };
   if (linkTo !== undefined) spec.link_to = linkTo;
   return spec;

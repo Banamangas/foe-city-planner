@@ -49,7 +49,7 @@ def render_html(
             "w": b.footprint.width * _CELL,
             "h": b.footprint.length * _CELL,
             "name": b.name,
-            "size": f"{b.footprint.width}x{b.footprint.length}",
+            "size": f"{b.footprint.length}x{b.footprint.width}",
             "needs_road": b.needs_road,
             "townhall": b.is_townhall,
         })
@@ -113,7 +113,7 @@ def layout_to_view(
             "w": b.footprint.width * _CELL,
             "h": b.footprint.length * _CELL,
             "name": b.name,
-            "size": f"{b.footprint.width}x{b.footprint.length}",
+            "size": f"{b.footprint.length}x{b.footprint.width}",
             "needs_road": b.needs_road,
             "townhall": b.is_townhall,
         })
@@ -165,7 +165,7 @@ def render_comparison(current: Layout, optimized: Layout) -> str:
             buildings.append({
                 "x": bx, "y": by,
                 "w": b.footprint.width * _CELL, "h": b.footprint.length * _CELL,
-                "name": b.name, "size": f"{b.footprint.width}x{b.footprint.length}",
+                "name": b.name, "size": f"{b.footprint.length}x{b.footprint.width}",
                 "needs_road": b.needs_road, "townhall": b.is_townhall,
             })
         roads = [{"x": (x - min_x) * _CELL, "y": (y - min_y) * _CELL, "level": lvl}

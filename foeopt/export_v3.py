@@ -188,7 +188,7 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
                               "this city")
         cid = a.get("cityentity_id") or ""
         if cid == "custom" or cid not in catalog.ids():
-            warn.append(f"{a.get('name') or cid} ({a.get('width')}x{a.get('length')}) was "
+            warn.append(f"{a.get('name') or cid} ({a.get('length')}x{a.get('width')}) was "
                         "added by size only and has no Forge Hammer building type; it is "
                         "not in the exported plan")
             continue

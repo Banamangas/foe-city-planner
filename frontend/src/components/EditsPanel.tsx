@@ -197,7 +197,7 @@ function AddBuildings() {
             <div className="brow clickable" key={r.id} onClick={() => setPicked(r)} title={r.id}>
               <BuildingPicture cityentityId={r.id} size={28} />
               <span className="bname">{r.name}</span>
-              <span className="bsize">{r.width}×{r.length}</span>
+              <span className="bsize">{r.length}×{r.width}</span>
               <span className="btype">
                 {r.needs_road ? (r.road_level >= 2 ? "2-lane" : "road") : "plain"}
                 {r.chain_id ? (r.is_chain_head ? " · chain" : " · patch") : ""}
@@ -208,7 +208,7 @@ function AddBuildings() {
       )}
       {picked && (
         <div className="edit-notice">
-          <div><strong>{picked.name}</strong> {picked.width}×{picked.length}
+          <div><strong>{picked.name}</strong> {picked.length}×{picked.width}
             {picked.needs_road ? " · needs road" : ""}</div>
           {isPatch(picked) && mains.length === 0 && (
             <div className="error">No main building of this chain in the city; add the main building too.</div>

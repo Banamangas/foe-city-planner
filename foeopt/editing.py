@@ -250,7 +250,7 @@ class _Editor:
                     slot = self.free_slot(link_to, w, l)
                     if slot is None:
                         raise EditError(
-                            f"{self.work[link_to].name} has no free {w}x{l} link slot at the "
+                            f"{self.work[link_to].name} has no free {l}x{w} link slot at the "
                             f"end of its chain for {b.name}", entity=b.cityentity_id)
                     b = replace(b, footprint=Footprint(slot[0], slot[1], w, l))
                     self.work[b.entity_id] = b
@@ -452,7 +452,7 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
         raise EditError(f"width and length must be whole numbers, got "
                         f"{spec.get('width')!r} x {spec.get('length')!r}")
     if w < 1 or l < 1 or w > 20 or l > 20:
-        raise EditError(f"building size must be 1x1 .. 20x20, got {w}x{l}")
+        raise EditError(f"building size must be 1x1 .. 20x20, got {l}x{w}")
     needs = bool(spec.get("needs_road", False))
     try:
         level = int(spec.get("road_level", 1) or 1) if needs else 1
@@ -460,7 +460,7 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
         raise EditError("road_level must be 1 or 2")
     if level not in (1, 2):
         raise EditError("road_level must be 1 or 2")
-    name = spec.get("name") or f"Custom {w}x{l}"
+    name = spec.get("name") or f"Custom {l}x{w}"
     proto = Building(entity_id=0, cityentity_id="custom", type="custom",
                      footprint=Footprint(0, 0, w, l), needs_road=needs, road_level=level,
                      is_townhall=False, set_id=None, chain_id=None, name=str(name)[:80])

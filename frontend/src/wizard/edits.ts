@@ -18,7 +18,7 @@ export function addOne(edits: Edits, entry: CatalogEntry): Edits {
   return {
     ...edits,
     add: [...edits.add, {
-      cityentity_id: entry.id, count: 1, label: entry.name, size: `${entry.width}x${entry.length}`,
+      cityentity_id: entry.id, count: 1, label: entry.name, size: `${entry.length}x${entry.width}`,
     }],
   };
 }

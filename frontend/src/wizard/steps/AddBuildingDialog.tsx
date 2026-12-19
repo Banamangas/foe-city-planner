@@ -56,7 +56,7 @@ export function AddBuildingDialog({ cityId, onPick, onClose }: Props) {
               <button type="button" className="catalog-row" onClick={() => onPick(r)}>
                 <BuildingPicture cityentityId={r.id} size={40} />
                 <span className="catalog-name">{r.name}</span>
-                <span className="catalog-size">{r.width}x{r.length}</span>
+                <span className="catalog-size">{r.length}x{r.width}</span>
                 {(r.stored ?? 0) > 0 && (
                   <span className="catalog-stored">{t("buildings.stored", { n: r.stored ?? 0 })}</span>
                 )}

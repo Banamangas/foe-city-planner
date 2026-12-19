@@ -16,7 +16,7 @@ describe("step 2 edit helpers", () => {
   });
   it("addOne increments the same entry and appends a different one", () => {
     const once = addOne(empty(), entry("A"));
-    expect(once.add).toEqual([{ cityentity_id: "A", count: 1, label: "Name A", size: "3x2" }]);
+    expect(once.add).toEqual([{ cityentity_id: "A", count: 1, label: "Name A", size: "2x3" }]);
     const twice = addOne(once, entry("A"));
     expect(twice.add).toHaveLength(1);
     expect(twice.add[0].count).toBe(2);
