@@ -40,10 +40,16 @@ _ssl_ctx: ssl.SSLContext | None = None
 
 
 def _default_paths_exist() -> bool:
-    paths = ssl.get_default_verify_paths()
-    if paths.cafile and os.path.isfile(paths.cafile):
+    """True when Python's own certificate settings can be relied on.
+
+    Only a bundle file counts, or a folder the user chose with SSL_CERT_DIR:
+    OpenSSL needs hashed links in a folder, and NixOS's /etc/ssl/certs exists
+    without them, so a folder that merely exists proves nothing.
+    """
+    if os.environ.get("SSL_CERT_DIR"):
         return True
-    return bool(paths.capath and os.path.isdir(paths.capath) and os.listdir(paths.capath))
+    cafile = ssl.get_default_verify_paths().cafile
+    return bool(cafile and os.path.isfile(cafile))
 
 
 def https_context() -> ssl.SSLContext:
