@@ -176,3 +176,37 @@ def test_cached_manifest_with_other_schema_is_ignored(tmp_path, server, cache):
     m2["schema"] = 2
     (cache / "catalog-manifest.json").write_text(json.dumps(m2))
     assert cs.active_catalog_path() == CATALOG_PATH
+
+
+def test_https_context_uses_defaults_when_present(monkeypatch):
+    monkeypatch.setattr(cs, "_ssl_ctx", None)
+    monkeypatch.setattr(cs, "_default_paths_exist", lambda: True)
+    loaded = []
+    monkeypatch.setattr(cs.ssl.SSLContext, "load_verify_locations",
+                        lambda self, **kw: loaded.append(kw))
+    ctx = cs.https_context()
+    assert ctx.verify_mode == cs.ssl.CERT_REQUIRED
+    assert loaded == []
+
+
+def test_https_context_falls_back_to_system_bundle(monkeypatch, tmp_path):
+    # e.g. uv's Python on NixOS: its built-in certificate path doesn't exist
+    bundle = tmp_path / "ca.crt"
+    bundle.write_text("x")
+    monkeypatch.setattr(cs, "_ssl_ctx", None)
+    monkeypatch.setattr(cs, "_default_paths_exist", lambda: False)
+    monkeypatch.setattr(cs.ssl.SSLContext, "cert_store_stats", lambda self: {"x509_ca": 0})
+    monkeypatch.setattr(cs, "_CA_BUNDLES", (str(tmp_path / "missing.crt"), str(bundle)))
+    monkeypatch.setitem(__import__("sys").modules, "certifi", None)   # not installed
+    loaded = []
+    monkeypatch.setattr(cs.ssl.SSLContext, "load_verify_locations",
+                        lambda self, **kw: loaded.append(kw["cafile"]))
+    ctx = cs.https_context()
+    assert loaded == [str(bundle)]
+    assert ctx.verify_mode == cs.ssl.CERT_REQUIRED and ctx.check_hostname
+
+
+def test_failed_update_is_logged(caplog):
+    with caplog.at_level("WARNING", logger="foeopt.catalog_store"):
+        assert cs.check_for_update("http://127.0.0.1:1/", timeout=2) == "failed"
+    assert "building list update failed" in caplog.text

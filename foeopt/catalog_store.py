@@ -9,7 +9,9 @@ import gzip
 import hashlib
 import io
 import json
+import logging
 import os
+import ssl
 import sys
 import tempfile
 import threading
@@ -23,6 +25,58 @@ _DATA = Path(__file__).with_name("data")
 _MAX_BYTES = 20 * 1024 * 1024
 _MAX_UNZIPPED = 50 * 1024 * 1024
 _APP = "foe-city-planner"
+log = logging.getLogger(__name__)
+
+# Where Linux distributions keep their certificate bundle. Python builds made
+# elsewhere (uv's, PyInstaller's) look in a fixed place that some systems,
+# NixOS for one, don't have; then every HTTPS request fails.
+_CA_BUNDLES = (
+    "/etc/ssl/certs/ca-certificates.crt",   # Debian, Ubuntu, Arch, NixOS
+    "/etc/pki/tls/certs/ca-bundle.crt",     # Fedora, RHEL
+    "/etc/ssl/ca-bundle.pem",               # openSUSE
+    "/etc/ssl/cert.pem",                    # Alpine, macOS, BSD
+)
+_ssl_ctx: ssl.SSLContext | None = None
+
+
+def _default_paths_exist() -> bool:
+    paths = ssl.get_default_verify_paths()
+    if paths.cafile and os.path.isfile(paths.cafile):
+        return True
+    return bool(paths.capath and os.path.isdir(paths.capath) and os.listdir(paths.capath))
+
+
+def https_context() -> ssl.SSLContext:
+    """A verifying TLS context that finds the system certificates.
+
+    Uses Python's defaults when they point somewhere real (SSL_CERT_FILE and
+    SSL_CERT_DIR included); otherwise certifi if installed, then the usual
+    distribution bundles. Verification is never turned off.
+    """
+    global _ssl_ctx
+    if _ssl_ctx is not None:
+        return _ssl_ctx
+    ctx = ssl.create_default_context()
+    if not _default_paths_exist() and not ctx.cert_store_stats().get("x509_ca"):
+        candidates: list[str] = []
+        try:
+            import certifi
+            candidates.append(certifi.where())
+        except ImportError:
+            pass
+        candidates += _CA_BUNDLES
+        for path in candidates:
+            if os.path.isfile(path):
+                try:
+                    ctx.load_verify_locations(cafile=path)
+                    break
+                except (OSError, ssl.SSLError):
+                    continue
+        else:
+            log.warning("no certificate bundle found; HTTPS downloads will fail "
+                        "(set SSL_CERT_FILE to your system's bundle)")
+    _ssl_ctx = ctx
+    return ctx
 
 
 def cache_dir() -> Path:
@@ -81,7 +135,7 @@ def active_catalog_path() -> Path:
 
 def _get(url: str, timeout: float) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": _APP})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urllib.request.urlopen(req, timeout=timeout, context=https_context()) as resp:
         data = resp.read(_MAX_BYTES + 1)
     if len(data) > _MAX_BYTES:
         raise ValueError("response too large")
@@ -130,7 +184,8 @@ def check_for_update(base_url: str = RELEASE_BASE, timeout: float = 10.0) -> str
         from foeopt.loader import _bundled_catalog
         _bundled_catalog.cache_clear()
         return "updated"
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - never raises, but says why
+        log.warning("building list update failed: %s", exc)
         return "failed"
 
 
