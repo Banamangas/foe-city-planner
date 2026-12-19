@@ -5,6 +5,16 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.0.3
+
+- **Big cities full of 3x3 buildings now get layouts:** the app also tries
+  road networks with parallel roads exactly two building rows apart, and
+  checks much faster whether your buildings fit around a network. On a big
+  city like FR24, it now finds a layout from scratch in seconds (about 7
+  roads fewer than the best saved so far), where it used to find none.
+  Smaller cities are unchanged. You can turn both off in Advanced ("Also
+  try roads spaced for your buildings", "Quick fit check").
+
 ## v1.0.2
 
 - **Smarter search order:** before testing road networks, the app now
