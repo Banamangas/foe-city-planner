@@ -9,6 +9,7 @@ from foeopt.legality import check as check_legality
 from foeopt.model import Layout
 from foeopt.stats import city_stats
 from foeopt.roads_first import RoadsFirstSearch
+from foeopt.grouping import group_same_type
 from webapp.collector import LayoutCollector, layout_to_dict
 from webapp.trace import RunTrace
 
@@ -128,15 +129,43 @@ class JobManager:
         collector = LayoutCollector(layout, military=military, off_road=off_road,
                                   extra=edit_info)
 
+        grouped: dict = {}
+
+        def tidy(lay):
+            # Identical buildings side by side: same spots, same roads, only
+            # which building stands where changes (foeopt/grouping.py). Cached,
+            # since the best layouts reach both callbacks.
+            key = (frozenset(lay.roads),
+                   frozenset((b.entity_id, b.footprint.x, b.footprint.y)
+                             for b in lay.buildings))
+            if key not in grouped:
+                if len(grouped) > 64:
+                    grouped.clear()
+                out = lay
+                try:
+                    out = group_same_type(lay, layout)
+                    # Belt and braces: never publish a grouping the game refuses.
+                    if out is not lay and check_legality(
+                            out, layout, military=military,
+                            off_road=off_road).status == "invalid":
+                        out = lay
+                except Exception:
+                    out = lay
+                grouped[key] = out
+            return grouped[key]
+
         def on_layout(lay, k, achieved):
             # Every validated layout the search finds, not only improvements;
             # each kept one is streamed as a "layout" event.
+            if collector.would_keep(lay):
+                lay = tidy(lay)
             entry = collector.offer(lay, k, achieved)
             state["layouts_found"] = collector.count
             if entry is not None:
                 layouts.put(entry)
 
         def on_improvement(best_layout, k, achieved):
+            best_layout = tidy(best_layout)
             # Every published layout carries its full game-legality verdict
             # (two-lane tiles, chain links, inventory...) and the policy used.
             leg = check_legality(best_layout, layout, military=military,

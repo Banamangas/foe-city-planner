@@ -53,9 +53,14 @@ class LayoutCollector:
                 frozenset((b.entity_id, b.footprint.x, b.footprint.y)
                           for b in layout.buildings))
 
+    def would_keep(self, layout: Layout) -> bool:
+        """Cheap pre-check: False when `offer` would surely drop this layout
+        on its road count (store full of layouts at least as good)."""
+        return not (len(self._kept) >= self.cap
+                    and len(layout.roads) >= self._worst()[0])
+
     def offer(self, layout: Layout, k: int | None, achieved: int) -> dict | None:
-        roads = len(layout.roads)
-        if len(self._kept) >= self.cap and roads >= self._worst()[0]:
+        if not self.would_keep(layout):
             return None
         key = self._key(layout)
         if key in self._seen:

@@ -178,6 +178,9 @@ def test_stream_sends_a_layout_event_per_kept_layout(client, monkeypatch):
         def __init__(self, reference, **kw):
             self.count = 0
 
+        def would_keep(self, layout):
+            return True
+
         def offer(self, layout, k, achieved):
             self.count += 1
             return {"id": self.count - 1, "k": k, "achieved": achieved}

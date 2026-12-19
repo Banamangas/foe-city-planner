@@ -86,3 +86,11 @@ def test_entry_counts_moved_buildings():
     moved = _city(3, house_x=5)                    # the house shifts one square
     assert moved_count(moved, REF) == 1
     assert c.offer(moved, 3, 3)["moved"] == 1
+
+
+def test_would_keep_matches_offer_on_road_count():
+    c = _collector(cap=1)
+    assert c.would_keep(_city(5))
+    c.offer(_city(5), 5, 5)
+    assert not c.would_keep(_city(5)) and not c.would_keep(_city(6))
+    assert c.would_keep(_city(4))
