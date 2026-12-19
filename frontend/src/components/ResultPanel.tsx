@@ -103,7 +103,7 @@ export function ResultPanel() {
               {optimizedRaw.to_store.map((s) => (
                 <div className="brow" key={s.entity_id}>
                   <span className="bname">{s.name}</span>
-                  <span className="bsize">{s.width}×{s.length}</span>
+                  <span className="bsize">{s.length}×{s.width}</span>
                   <span className="btype" title={s.reason}>
                     {s.reason === "removed" ? "removed" : "patch"}
                   </span>

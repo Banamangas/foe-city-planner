@@ -5,6 +5,13 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.0.3
+
+- **Building sizes shown like in the game:** sizes now read length by
+  width, the way Forge of Empires shows them (a building the app used to
+  list as 2x3 now shows as 3x2). Only the labels changed; layouts and the
+  map are the same.
+
 ## v1.0.2
 
 - **Smarter search order:** before testing road networks, the app now
