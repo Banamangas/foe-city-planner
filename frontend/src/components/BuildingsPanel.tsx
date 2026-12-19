@@ -52,7 +52,7 @@ export function BuildingsPanel() {
               <span className="bname" title={b.cityentity_id}>
                 {b.name}{b.chain_id ? (b.is_chain_head ? " ⛓" : " ·⛓") : ""}
               </span>
-              <span className="bsize">{b.width}×{b.length}</span>
+              <span className="bsize">{b.length}×{b.width}</span>
               <span className="btype">{b.is_townhall ? "townhall" : b.needs_road ? "road" : "plain"}</span>
               {!b.is_townhall && (
                 <>
