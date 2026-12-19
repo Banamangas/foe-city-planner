@@ -321,6 +321,15 @@ OPTION_SPECS: list[dict] = [
                 "cell serves three buildings instead of two.",
     },
     {
+        "name": "skeleton_rank", "cli": "--skeleton-rank", "type": "bool",
+        "default": False,
+        "group": "patterns", "label": "Try the roomiest road networks first",
+        "help": "Before testing the proposed road networks, sort them so the "
+                "ones with the most room around their roads for the hardest-to-"
+                "place building size are tried first. Costs about 1 ms per "
+                "network.",
+    },
+    {
         "name": "symmetry_breaking", "cli": "--symmetry-breaking", "type": "bool",
         "default": False,
         "group": "patterns", "label": "Symmetry breaking",
@@ -418,7 +427,7 @@ _GROUP_OF: dict[str, str] = {
     **dict.fromkeys(("seed_input", "rebase_first", "warm_start", "warm_start_budget",
                      "military"), "start"),
     **dict.fromkeys(("patterns", "k_start", "th_anchors", "pattern_family", "comb_modes",
-                     "lane_cap", "stub_priority", "symmetry_breaking",
+                     "lane_cap", "stub_priority", "skeleton_rank", "symmetry_breaking",
                      "quality_index_band", "lane_pitches"), "shapes"),
     **dict.fromkeys(("probe_limit", "probe_model", "road_witness", "fillers_in_model",
                      "exact_repair", "objective_limit"), "fitting"),
@@ -577,6 +586,7 @@ BEST_PRESET: dict = {
     "mutation_polish": True,
     "mutation_reserve": 120.0,
     "mutation_reserve_min_box": 300.0,
+    "skeleton_rank": True,
 }
 
 DEFAULTS: dict = {s["name"]: s["default"] for s in OPTION_SPECS}

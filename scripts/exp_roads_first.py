@@ -163,6 +163,9 @@ def main(argv=None):
     p.add_argument("--warm-start-budget", type=float, default=30.0)
     p.add_argument("--pattern-family", choices=("comb", "lane"), default="comb")
     p.add_argument("--stub-priority", action="store_true")
+    p.add_argument("--skeleton-rank", action="store_true",
+                   help="probe the skeletons with the most room for the tightest "
+                        "building size class first (foeopt.skeleton_rank)")
     p.add_argument("--lane-cap", type=int, default=None)
     p.add_argument("--exact-repair", type=float, default=0.0, metavar="SECONDS",
                    help="CP-SAT seconds to rescue layouts the greedy filler "
@@ -303,6 +306,7 @@ def main(argv=None):
         closure=args.closure,
         union_polish=args.union_polish,
         union_m=args.union_m,
+        skeleton_rank=args.skeleton_rank,
     ).run(on_improvement=on_improvement, on_status=on_status)
     print(json.dumps({k: v for k, v in res.items() if k != "results"}, indent=1))
     per_level = {k: v[0] + (f" achieved={v[1]}" if v[1] is not None else "")
