@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import logging
 import os
 import re
 import tempfile
@@ -20,13 +21,14 @@ import time
 import urllib.request
 from pathlib import Path
 
-from foeopt.catalog_store import active_catalog_path, cache_dir
+from foeopt.catalog_store import active_catalog_path, cache_dir, https_context
 
 CDN_BASE = "https://foezz.innogamescdn.com/assets"
 _PATH_RE = re.compile(r"^/city/buildings/[A-Za-z0-9_\-]+\.png$")
 _MAX_BYTES = 2 * 1024 * 1024
 _PNG = b"\x89PNG\r\n\x1a\n"
 _UA = "foe-city-planner"
+log = logging.getLogger(__name__)
 
 
 def pictures_dir() -> Path:
@@ -49,7 +51,7 @@ class Pictures:
     @staticmethod
     def _http_get(url: str) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": _UA})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=10, context=https_context()) as resp:
             data = resp.read(_MAX_BYTES + 1)
         if len(data) > _MAX_BYTES:
             raise ValueError("picture too large")
@@ -98,7 +100,9 @@ class Pictures:
             data = self._fetch(CDN_BASE + image_path)
             if not data.startswith(_PNG):
                 raise ValueError("not a PNG")
-        except (OSError, ValueError, http.client.HTTPException):
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            if not self._failed:  # the first failure says why; the rest would repeat it
+                log.warning("building picture download failed: %s", exc)
             self._failed.add(image_path)
             self._misses += 1
             if self._misses >= 3:
