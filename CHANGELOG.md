@@ -5,6 +5,17 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.0.4
+
+- **Bug report info in Settings:** Settings now has a "For bug reports"
+  section with your app version, your system (Windows, Mac or Linux
+  version, processor threads, memory), the building list date and the
+  last lines of the app's log. Press "Copy" and paste it into your bug
+  report, so we can find the problem faster. It holds no city and no
+  name, and nothing is sent: you choose where to paste it.
+- **The app shows its real version:** the app used to say 0.1.0 whatever
+  you downloaded. It now shows the version of the release you have.
+
 ## v1.0.3.1
 
 - **Saving your layout works again in the app:** in the Windows and Mac

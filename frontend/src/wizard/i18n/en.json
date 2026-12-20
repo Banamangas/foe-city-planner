@@ -185,5 +185,11 @@
   "settings.pictures": "Show building pictures",
   "settings.picturesPrivacy": "Pictures come from the game's public servers the first time one is shown, then stay on this computer. Only the picture is asked for: your city and your name are never sent. Turn this off and nothing is downloaded.",
   "settings.picturesCached": "Pictures kept on this computer: {n} ({mb} MB)",
-  "settings.picturesClear": "Delete downloaded pictures"
+  "settings.picturesClear": "Delete downloaded pictures",
+  "settings.bugReport": "For bug reports",
+  "settings.bugReportHelp": "If something goes wrong, copy this and paste it into your bug report: it tells us which version you have and what your computer is. It holds no city and no name, and nothing is sent until you paste it somewhere yourself.",
+  "settings.bugReportCopy": "Copy",
+  "settings.bugReportCopied": "Copied.",
+  "settings.bugReportCopyFailed": "Couldn't copy: select the text and copy it by hand.",
+  "settings.bugReportUnavailable": "This information isn't available right now. Restart the app and try again."
 }
