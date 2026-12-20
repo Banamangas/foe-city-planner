@@ -129,3 +129,37 @@ def test_prefilter_does_not_count_two_lane_consumers_against_skeleton():
                           False, None, None, f"m{i}") for i in range(5)]
     assert _probe_position(pat, region, consumers, probe_limit=10)[0] == "SAT"
     assert prefilter(pat, region, consumers) is None
+
+
+def _typed(eid, cid):
+    return Building(eid, cid, "g", Footprint(0, 0, 1, 1), False, 1, False,
+                    None, None, f"b{eid}")
+
+
+def test_equally_tight_spots_go_to_the_copy_of_the_same_building():
+    """A 1-wide corridor of 4 cells between walls: every inner spot is equally
+    tight. Two A's and two B's end up as AABB (or BBAA), never ABAB."""
+    w = 6
+    blocked = {(x, y) for x in range(w) for y in range(3) if y != 1} | {(0, 1), (5, 1)}
+    grid = Grid(w, 3, blocked)
+    th = Building(1, "th", "main_building", Footprint(0, 0, 1, 1), False, 1, True,
+                  None, None, "th")
+    cand = Layout(Region(frozenset((x, 1) for x in range(1, 5))), [], th, {})
+    fillers = [_typed(10, "A"), _typed(11, "B"), _typed(12, "A"), _typed(13, "B")]
+    assert _place_fillers(grid, fillers, cand) == []
+    row = "".join(b.cityentity_id for b in sorted(cand.buildings, key=lambda b: b.footprint.x))
+    assert row in ("AABB", "BBAA")
+
+
+def test_grouping_never_beats_tightness():
+    """One very tight spot and one loose spot next to a twin: tightness wins."""
+    grid = Grid(7, 7, set())
+    th = Building(1, "th", "main_building", Footprint(0, 0, 1, 1), False, 1, True,
+                  None, None, "th")
+    twin = Building(2, "A", "g", Footprint(3, 3, 1, 1), False, 1, False, None, None, "a")
+    grid.occupy(3, 3, 1, 1)
+    cand = Layout(Region(frozenset((x, y) for x in range(7) for y in range(7))), [twin], th, {})
+    assert _place_fillers(grid, [_typed(10, "A")], cand) == []
+    placed = cand.buildings[-1].footprint
+    # A grid corner touches 2 walls; next to the twin in the middle touches only 1.
+    assert (placed.x, placed.y) in ((0, 0), (6, 0), (0, 6), (6, 6))

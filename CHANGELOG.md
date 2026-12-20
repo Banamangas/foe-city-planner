@@ -5,6 +5,17 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.0.4
+
+- **Identical buildings side by side:** layouts now put copies of the
+  same building next to each other (same building, not just same size),
+  so your city looks tidy and is easier to rebuild. Only which building
+  stands in which spot changes: the roads and the road count are exactly
+  the same, every building keeps its road, and a building the app left
+  where you have it stays there. When the app fills the space left around
+  the roads, it also puts identical buildings next to each other wherever
+  that costs no room.
+
 ## v1.0.3.2
 
 - **Bug report info in Settings:** Settings now has a "For bug reports"

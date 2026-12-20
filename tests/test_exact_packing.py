@@ -126,8 +126,11 @@ def test_both_objectives_solve_a_feasible_instance(objective):
 # --- instances where the shipped greedy packer provably wedges itself --------
 # Found by exhaustive search over perfect guillotine tilings (so feasibility is
 # certain by construction), then filtered to those greedy cannot finish.
+# (4, 4, [(2, 2), (2, 2), (1, 4), (1, 3), (1, 1)]) was here: since the greedy
+# places same-area buildings narrow first (grouping, 2026-12-20) it finishes
+# that one, so it was swapped for a 4x4 instance the greedy still wedges on.
 GREEDY_WEDGES = [
-    (4, 4, [(2, 2), (2, 2), (1, 4), (1, 3), (1, 1)]),
+    (4, 4, [(2, 1), (2, 1), (2, 2), (1, 2), (3, 1), (1, 3)]),
     (6, 7, [(2, 6), (3, 1), (3, 1), (4, 1), (4, 5)]),
     (8, 5, [(1, 3), (6, 2), (2, 2), (7, 1), (7, 2)]),
     (8, 7, [(1, 7), (2, 4), (5, 3), (5, 1), (1, 3), (6, 3)]),
