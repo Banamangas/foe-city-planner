@@ -7,6 +7,7 @@ or "dist-desktop/FoE City Planner.app"."""
 from __future__ import annotations
 
 import argparse
+import datetime
 import os
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = os.path.join(ROOT, "desktop", "foe-city-planner.spec")
 DIST = os.path.join(ROOT, "dist-desktop")
 WORK = os.path.join(ROOT, "build", "pyinstaller")
+BUILD_INFO = os.path.join(ROOT, "desktop", "_build.py")
 
 
 def artifact_path(platform: str = sys.platform) -> str:
@@ -49,6 +51,35 @@ def build_frontend() -> None:
         raise SystemExit("the frontend build produced no webapp/dist/index.html")
 
 
+def build_version(env=os.environ) -> str:
+    """The release tag without its "v" (GitHub Actions on a tag push), else "dev"."""
+    ref = env.get("GITHUB_REF_NAME", "")
+    if env.get("GITHUB_REF_TYPE") == "tag" and ref.startswith("v") and len(ref) > 1:
+        return ref[1:]
+    return "dev"
+
+
+def build_commit(env=os.environ) -> str:
+    sha = env.get("GITHUB_SHA", "")
+    if not sha:
+        try:
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
+                                 capture_output=True, text=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            sha = ""
+    return sha[:7]
+
+
+def write_build_info(env=os.environ) -> dict:
+    """desktop/_build.py, read by desktop/__init__.py (and the spec) in the build."""
+    info = {"VERSION": build_version(env), "COMMIT": build_commit(env),
+            "BUILT_AT": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d")}
+    with open(BUILD_INFO, "w", encoding="utf-8") as f:
+        f.write("# Written by desktop/build.py for one build; not in git.\n")
+        f.writelines(f"{k} = {v!r}\n" for k, v in info.items())
+    return info
+
+
 def build_app() -> str:
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     "--distpath", DIST, "--workpath", WORK, SPEC], cwd=ROOT, check=True)
@@ -65,7 +96,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.skip_frontend:
         build_frontend()
-    path = build_app()
+    info = write_build_info()
+    try:
+        path = build_app()
+    finally:
+        # A run from the source tree must not keep reporting this build's version.
+        os.remove(BUILD_INFO)
+    print(f"version {info['VERSION']} ({info['COMMIT'] or 'no commit'}, {info['BUILT_AT']})")
     print(f"built {path} ({_size(path) / 1_000_000:.1f} MB)")
     return 0
 

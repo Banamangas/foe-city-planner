@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
+import { AppVersion } from "./components/AppVersion";
 import { CityMap } from "./components/CityMap";
 import { useCityStore } from "./stores/cityStore";
 import { useSettingsStore } from "./stores/settingsStore";
@@ -55,7 +56,7 @@ export function App() {
   return (
     <div className="adv">
       <header className="adv-header">
-        <h1>FoE City Planner<small>advanced mode</small></h1>
+        <h1>FoE City Planner<AppVersion /><small>advanced mode</small></h1>
         <div className="adv-tools">
           <a href="/">Simple mode</a>
           <button type="button" onClick={() => setSettingsOpen(true)}>{t("settings.open")}</button>

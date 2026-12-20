@@ -14,6 +14,27 @@ text, and refuses to make a release without one: add a section
   the same, every building keeps its road, and a building the app left
   where you have it stays there.
 
+## v1.0.3.2
+
+- **Bug report info in Settings:** Settings now has a "For bug reports"
+  section with your app version, your system (Windows, Mac or Linux
+  version, processor threads, memory), the building list date and the
+  last lines of the app's log. Press "Copy" and paste it into your bug
+  report, so we can find the problem faster. It holds no city and no
+  name, and nothing is sent: you choose where to paste it.
+- **The app shows its version:** the version you have now shows next to
+  the app's name at the top of the window (for example "v1.0.3.2"), and in
+  the bug report info.
+
+## v1.0.3.1
+
+- **Saving your layout works again in the app:** in the Windows and Mac
+  app, "Save file for Forge Hammer" did nothing, so you couldn't get your
+  new layout out. It now opens the usual "Save as" window, so you choose
+  where the file goes. "File saved." only shows once the file really is
+  saved, and closing the window without saving shows nothing. The browser
+  version is unchanged.
+
 ## v1.0.3
 
 - **Big cities full of 3x3 buildings now get layouts:** the app also tries

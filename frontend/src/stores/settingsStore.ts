@@ -9,6 +9,8 @@ type SettingsState = {
   loaded: boolean;
   pictures: boolean;
   usage: PictureUsage | null;
+  /** The app's version ("1.0.4", or "dev" from the source tree); "" until the server answers. */
+  version: string;
   load: () => Promise<void>;
   setPictures: (on: boolean) => Promise<void>;
   clearPictures: () => Promise<void>;
@@ -28,10 +30,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   loaded: false,
   pictures: false,
   usage: null,
+  version: "",
   load: async () => {
     try {
       const d = await call("GET", "/api/settings");
-      set({ loaded: true, pictures: d.pictures === true, usage: d.pictures_cached ?? null });
+      set({ loaded: true, pictures: d.pictures === true, usage: d.pictures_cached ?? null,
+            version: typeof d.version === "string" ? d.version : "" });
     } catch {
       set({ loaded: true, pictures: false });
     }

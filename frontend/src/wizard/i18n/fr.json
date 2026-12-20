@@ -185,5 +185,11 @@
   "settings.pictures": "Afficher les images des bâtiments",
   "settings.picturesPrivacy": "Les images viennent des serveurs publics du jeu la première fois qu'elles s'affichent, puis restent sur cet ordinateur. Seule l'image est demandée : votre ville et votre nom ne sont jamais envoyés. Désactivez-les et rien n'est téléchargé.",
   "settings.picturesCached": "Images gardées sur cet ordinateur : {n} ({mb} Mo)",
-  "settings.picturesClear": "Supprimer les images téléchargées"
+  "settings.picturesClear": "Supprimer les images téléchargées",
+  "settings.bugReport": "Pour signaler un bug",
+  "settings.bugReportHelp": "Si quelque chose ne marche pas, copiez ce texte et collez-le dans votre signalement : il indique votre version de l'app et votre ordinateur. Il ne contient ni ville ni nom, et rien n'est envoyé tant que vous ne le collez pas vous-même quelque part.",
+  "settings.bugReportCopy": "Copier",
+  "settings.bugReportCopied": "Copié.",
+  "settings.bugReportCopyFailed": "Copie impossible : sélectionnez le texte et copiez-le à la main.",
+  "settings.bugReportUnavailable": "Ces informations ne sont pas disponibles pour le moment. Relancez l'app et réessayez."
 }

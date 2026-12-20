@@ -41,3 +41,4 @@ city-user-data.json
 # Desktop build outputs
 build/
 dist-desktop/
+desktop/_build.py

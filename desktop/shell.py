@@ -171,6 +171,40 @@ class ShellApi:
             self._labels["global.cancel"] = str(cancel_label)
         self._apply()
 
+    def save_file(self, filename, text):
+        """Save a file the page made (the export) through the system's "Save
+        as" window, since the app window blocks the page's own downloads.
+        Returns "saved", "cancelled" (the player closed the window),
+        "failed" (the file could not be written) or "unavailable" (no window
+        yet: the page falls back to a browser download)."""
+        window = self._window
+        if window is None:
+            return "unavailable"
+        name = os.path.basename(str(filename or "")) or "city.json"
+        try:
+            import webview
+            save = int(webview.FileDialog.SAVE)
+        except Exception:   # not installed (tests) or an older pywebview
+            save = 30       # pywebview's FileDialog.SAVE
+        try:
+            downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+            picked = window.create_file_dialog(
+                save, directory=downloads if os.path.isdir(downloads) else "",
+                save_filename=name)
+        except Exception:
+            log.exception("the save window failed")
+            return "failed"
+        if not picked:
+            return "cancelled"
+        path = picked if isinstance(picked, str) else picked[0]
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(str(text))
+        except OSError:
+            log.exception("could not write %s", path)
+            return "failed"
+        return "saved"
+
     def _apply(self) -> None:
         window = self._window
         if window is None:
