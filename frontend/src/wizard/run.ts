@@ -9,7 +9,7 @@ export const CUSTOM_MAX = 120;
 /** The checklist shown during a run; each step covers some server phases (null = before any phase). */
 export const PHASE_STEPS: { key: string; phases: (string | null)[] }[] = [
   { key: "phase.reading", phases: [null, "seed", "rebased_first"] },
-  { key: "phase.sketching", phases: ["walk"] },
+  { key: "phase.sketching", phases: ["walk", "full_lanes"] },
   { key: "phase.fitting", phases: ["objective_polish", "union_polish", "rebased_polish"] },
   { key: "phase.trying", phases: ["mutation_polish", "seed_polish"] },
   { key: "phase.finishing", phases: ["exact"] },

@@ -348,6 +348,15 @@ OPTION_SPECS: list[dict] = [
                 "buildings, where the usual networks never fit.",
     },
     {
+        "name": "full_lanes", "cli": "--full-lanes", "type": "bool",
+        "default": False,
+        "group": "patterns", "label": "If nothing fits, try straight lanes across the city",
+        "help": "When the usual search finds no layout, spend the rest of the time on "
+                "road networks made of straight lanes across the whole city, two rows "
+                "of buildings apart, the way big cities full of 2x3 and 3x3 buildings "
+                "are built. Changes nothing when the usual search finds a layout.",
+    },
+    {
         "name": "symmetry_breaking", "cli": "--symmetry-breaking", "type": "bool",
         "default": False,
         "group": "patterns", "label": "Symmetry breaking",
@@ -445,7 +454,7 @@ _GROUP_OF: dict[str, str] = {
     **dict.fromkeys(("seed_input", "rebase_first", "warm_start", "warm_start_budget",
                      "military"), "start"),
     **dict.fromkeys(("patterns", "k_start", "th_anchors", "pattern_family", "comb_modes",
-                     "lane_cap", "stub_priority", "skeleton_rank", "spacing_draws",
+                     "lane_cap", "stub_priority", "skeleton_rank", "spacing_draws", "full_lanes",
                      "symmetry_breaking",
                      "quality_index_band", "lane_pitches"), "shapes"),
     **dict.fromkeys(("probe_limit", "probe_model", "relaxed_probe", "road_witness", "fillers_in_model",
@@ -614,6 +623,7 @@ BEST_PRESET: dict = {
     "skeleton_rank": True,
     "relaxed_probe": True,
     "spacing_draws": True,
+    "full_lanes": True,
 }
 
 DEFAULTS: dict = {s["name"]: s["default"] for s in OPTION_SPECS}

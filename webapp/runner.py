@@ -93,6 +93,7 @@ class JobManager:
                skeleton_rank: bool = False,
                relaxed_probe: bool = False,
                spacing_draws: bool = False,
+               full_lanes: bool = False,
                edit_info: dict | None = None) -> str:
         """Start a RoadsFirstSearch in a background thread and return its id.
 
@@ -247,6 +248,7 @@ class JobManager:
                     skeleton_rank=skeleton_rank,
                     relaxed_probe=relaxed_probe,
                     spacing_draws=spacing_draws,
+                    full_lanes=full_lanes,
                 )
                 res = search.run(on_improvement=on_improvement,
                                  on_status=on_status,
