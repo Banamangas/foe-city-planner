@@ -21,7 +21,8 @@ text, and refuses to make a release without one: add a section
   ended on your own layout. It now gets the same time as a run from
   scratch until it has found a network of its own. On a big city (FR24,
   220 roads) it found a 214-road layout in one of four test runs, where
-  before it always stayed at 220. Smaller cities are unchanged.
+  before it always stayed at 220. The other cities we tested ended the
+  same as before, within the usual difference between two runs.
 
 ## v1.0.3.2
 
