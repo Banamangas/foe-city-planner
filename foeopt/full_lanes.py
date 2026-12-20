@@ -33,7 +33,7 @@ from foeopt.model import Footprint
 Cell = tuple[int, int]
 TRIMS = (0, 0, 1, 2, 3, 5, 6)
 SCREEN_S = 5.0          # relaxed check without decorations (decides in ~0.3-2 s)
-SHRINK_S = 30.0         # objective without decorations (frees road tiles)
+SHRINK_S = 8.0          # objective without decorations (frees road tiles); see try_network
 FILL_S = 30.0           # decorations counted, hinted
 OBJECTIVE_S = 20.0      # final objective with decorations
 LANE_CITY_SHARE = 0.9   # share of one-lane road buildings no bigger than 3x3 ...
@@ -275,7 +275,14 @@ def try_network(layout, pat, threads: int, end: float) -> dict:
 
     Fit check: road buildings only, counted. Then the objective shrinks the
     network, and the decorations go in (counted, hinted) on the shrunk one: on
-    the full network they missed by 1-2 on most networks of that city."""
+    the full network they missed by 1-2 on most networks of that city.
+
+    The shrink is kept short on purpose (SHRINK_S). Measured on a 99%-full
+    player city (same networks, 2 threads): decorations then fit on 11 of 38
+    networks after an 8 s shrink, 1 of 17 after 30 s, 4 of 21 after 3 s. A long
+    shrink packs the road buildings around the fewest roads, which leaves no
+    room for the big decorations and 7-tall landmarks; most misses are proven
+    (not timeouts), so more time on the decoration step does not help."""
     from foeopt import roads_first as rf
     from foeopt.legality import check
     region = set(layout.region.cells)

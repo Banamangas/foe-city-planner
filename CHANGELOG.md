@@ -28,10 +28,11 @@ text, and refuses to make a release without one: add a section
   roads made of straight lanes across the whole city, two rows of buildings
   apart, the way many players build them. It does this first in such cities,
   and in any city where the usual search finds nothing. In a test city of
-  154 road buildings this gave 203 roads instead of 213 in a 5-minute run.
-  The biggest, fullest cities can still need a computer with more processor
-  threads, or a longer run, to get their first layout. Other cities only
-  see a change when the usual search finds no layout.
+  154 road buildings this gave 203 roads instead of 213 in a 5-minute run,
+  and a 99%-full city of 269 road buildings, which used to get no layout at
+  all, now gets one with 355 to 360 roads in 5 minutes, even on a 4-core
+  computer. Other cities only see a change when the usual search finds no
+  layout.
 
 ## v1.0.3.2
 
