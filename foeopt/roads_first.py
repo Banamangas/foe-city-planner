@@ -2947,8 +2947,12 @@ class RoadsFirstSearch:
             """The walk leaves the objective-polish reserve free only once there
             is something to polish. With no layout yet, it may use the reserve
             (measured on the 97%-full city: 30% of the box sat idle after a
-            fruitless walk). The seed-polish reserve is never touched."""
-            if objective_reserve > 0 and latest["achieved"] is None:
+            fruitless walk). The seed-polish reserve is never touched.
+            "Something" is a road network the walk found itself: an uploaded
+            city (seed_input) is not one, and counting it made every level's
+            slice smaller with "start from my city" on (FR24, 4 cores, 300 s:
+            walk best 234/227/230/none against 220/221/223/221)."""
+            if objective_reserve > 0 and not sat_cands:
                 return polish_deadline
             return walk_deadline
 

@@ -191,3 +191,32 @@ def test_rebase_first_needs_a_seeded_city(monkeypatch):
     res = rf.RoadsFirstSearch(_seeded_city(), time_box=5, workers=1, k_start=3,
                               rebase_first=20).run()
     assert called == [] and res.get("rebased_first") is None
+
+
+def _first_walk_deadline(monkeypatch, seed_input):
+    """Seconds from the start of run() to the walk deadline its first level gets."""
+    seen = []
+
+    def fake_level(*a, **k):
+        params = a[5]
+        seen.append(params.deadline - t0)
+        return ("INFEASIBLE", None)
+
+    monkeypatch.setattr(rf, "_probe_level", fake_level)
+    t0 = time.monotonic()
+    rf.RoadsFirstSearch(_seeded_city(), time_box=100, workers=1, k_start=3,
+                        objective_polish=0.3, seed_input=seed_input).run()
+    return seen[0]
+
+
+def test_uploaded_city_does_not_shorten_the_walks_first_levels(monkeypatch):
+    # With no road network of its own yet, the walk may use the objective-polish
+    # reserve (30 s of this 100 s box), uploaded city or not: the uploaded city
+    # is no network to polish. It used to count as one, so with "start from my
+    # city" every level got a slice of a 30 s shorter walk, which cut the
+    # in-walk objective of the first good network (FR24: 234 roads kept instead
+    # of 222 -> 217 from scratch).
+    weak = _first_walk_deadline(monkeypatch, seed_input=False)
+    seeded = _first_walk_deadline(monkeypatch, seed_input=True)
+    assert weak > 90
+    assert abs(seeded - weak) < 2
