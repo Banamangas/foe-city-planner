@@ -3,11 +3,44 @@ import { apiPing } from "../api";
 declare global {
   interface Window {
     /** Injected by the desktop shell (pywebview); absent in a plain browser. */
-    pywebview?: { api?: { set_running?: (running: boolean, title: string, message: string, quit: string, cancel: string) => unknown } };
+    pywebview?: {
+      api?: {
+        set_running?: (running: boolean, title: string, message: string, quit: string, cancel: string) => unknown;
+        save_file?: (filename: string, text: string) => Promise<SaveOutcome>;
+      };
+    };
   }
 }
 
 export const PING_INTERVAL_MS = 30_000;
+
+/** How a save ended: written, closed by the player, or not written. */
+export type SaveOutcome = "saved" | "cancelled" | "failed" | "unavailable";
+
+function browserDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Saves a file for the player. The desktop app window blocks the page's downloads, so there the
+ *  shell opens the system's "Save as" window and writes the file; a browser downloads it. Throws
+ *  when the desktop app could not write the file. */
+export async function saveFile(blob: Blob, filename: string): Promise<"saved" | "cancelled"> {
+  const shellSave = window.pywebview?.api?.save_file;
+  if (shellSave) {
+    const outcome = await shellSave(filename, await blob.text());
+    if (outcome === "saved" || outcome === "cancelled") return outcome;
+    if (outcome === "failed") throw new Error("the file could not be written");
+  }
+  browserDownload(blob, filename);
+  return "saved";
+}
 
 function askBeforeClosing(e: BeforeUnloadEvent): void {
   e.preventDefault();

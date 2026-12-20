@@ -3,20 +3,10 @@ import { apiExportV3 } from "../../api";
 import { useCityStore } from "../../stores/cityStore";
 import { Guide } from "../Guide";
 import { StepNav } from "../StepNav";
+import { saveFile } from "../desktop";
 import { forgetSession } from "../session";
 import { layoutForExport } from "../stats";
 import { useT, useWizardStore } from "../wizardStore";
-
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function ExportStep() {
   const t = useT();
@@ -43,7 +33,7 @@ export function ExportStep() {
     setWarnings(0);
     try {
       const r = await apiExportV3(cityId, layoutForExport(entry));
-      download(r.blob, r.filename);
+      if ((await saveFile(r.blob, r.filename)) === "cancelled") return;
       // export.warnings counts every warning as "added by size only", the only kind the export
       // emits today; a new warning kind needs its own message.
       setWarnings(r.warnings.length);

@@ -23,7 +23,7 @@ beforeEach(() => {
   (URL as any).createObjectURL = vi.fn(() => "blob:x");
   (URL as any).revokeObjectURL = vi.fn();
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); delete (window as any).pywebview; });
 
 describe("ExportStep", () => {
   it("saves, shows the saved line and a translated warning count, never the raw text", async () => {
@@ -45,6 +45,36 @@ describe("ExportStep", () => {
     await waitFor(() => expect(screen.getByText("The file could not be created.")).toBeTruthy());
     expect(document.body.textContent).not.toContain("Traceback");
     expect(screen.getByText("Copy details for a bug report")).toBeTruthy();
+  });
+
+  it("in the desktop app, saves through the app's Save as window, not a download", async () => {
+    vi.spyOn(api, "apiExportV3").mockResolvedValue({ blob: new Blob(['{"version":3}']), filename: "a.json", warnings: [] });
+    const saveFile = vi.fn().mockResolvedValue("saved");
+    (window as any).pywebview = { api: { save_file: saveFile } };
+    render(<ExportStep />);
+    fireEvent.click(screen.getByText("Save file for Forge Hammer"));
+    expect(await screen.findByText("File saved.")).toBeTruthy();
+    expect(saveFile).toHaveBeenCalledWith("a.json", '{"version":3}');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("in the desktop app, closing the Save as window shows nothing", async () => {
+    vi.spyOn(api, "apiExportV3").mockResolvedValue({ blob: new Blob(["x"]), filename: "a.json", warnings: [] });
+    (window as any).pywebview = { api: { save_file: vi.fn().mockResolvedValue("cancelled") } };
+    render(<ExportStep />);
+    fireEvent.click(screen.getByText("Save file for Forge Hammer"));
+    await waitFor(() => expect((screen.getByText("Save file for Forge Hammer") as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText("File saved.")).toBeNull();
+    expect(screen.queryByText("The file could not be created.")).toBeNull();
+  });
+
+  it("in the desktop app, a file that could not be written shows the failure", async () => {
+    vi.spyOn(api, "apiExportV3").mockResolvedValue({ blob: new Blob(["x"]), filename: "a.json", warnings: [] });
+    (window as any).pywebview = { api: { save_file: vi.fn().mockResolvedValue("failed") } };
+    render(<ExportStep />);
+    fireEvent.click(screen.getByText("Save file for Forge Hammer"));
+    await waitFor(() => expect(screen.getByText("The file could not be created.")).toBeTruthy());
+    expect(screen.queryByText("File saved.")).toBeNull();
   });
 
   it("Start again forgets the saved session", () => {

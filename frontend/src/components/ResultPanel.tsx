@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
 import { apiSaveLayout, apiLayouts, apiLayout, apiExportV3 } from "../api";
+import { saveFile } from "../wizard/desktop";
 import type { LayoutListItem } from "../types";
 import { forServer } from "../edits";
 
@@ -39,20 +40,13 @@ export function ResultPanel() {
     refresh();
   };
 
-  const download = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = (blob: Blob, filename: string) => saveFile(blob, filename);
 
   // The optimizer's internal JSON (roads + positions by entity id).
   const exportDebug = () => {
     if (!optimizedRaw) return;
-    download(new Blob([JSON.stringify(optimizedRaw)], { type: "application/json" }),
-      `${city.city_id}-k${optimizedRaw.k}.layout.json`);
+    void download(new Blob([JSON.stringify(optimizedRaw)], { type: "application/json" }),
+      `${city.city_id}-k${optimizedRaw.k}.layout.json`).catch((err) => setMsg(String(err)));
   };
 
   // A v3 city file to import into Forge Hammer's city planner.
@@ -60,7 +54,7 @@ export function ResultPanel() {
     if (!optimizedRaw) return;
     try {
       const { blob, filename, warnings } = await apiExportV3(city.city_id, optimizedRaw);
-      download(blob, filename);
+      if ((await download(blob, filename)) === "cancelled") return;
       setMsg(warnings.length ? `exported; ${warnings.join("; ")}` : `exported ${filename}`);
     } catch (err) {
       setMsg(String(err instanceof Error ? err.message : err));
