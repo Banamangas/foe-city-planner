@@ -15,6 +15,13 @@ text, and refuses to make a release without one: add a section
   where you have it stays there. When the app fills the space left around
   the roads, it also puts identical buildings next to each other wherever
   that costs no room.
+- **Better results when you start from your own city:** with "Start from
+  my city" on, the search for new road networks used to get less time to
+  improve the first good network it found, so on big cities it often
+  ended on your own layout. It now gets the same time as a run from
+  scratch until it has found a network of its own. On a big city (FR24,
+  220 roads) it found a 214-road layout in one of four test runs, where
+  before it always stayed at 220. Smaller cities are unchanged.
 
 ## v1.0.3.2
 
