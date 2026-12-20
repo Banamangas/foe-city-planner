@@ -440,7 +440,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
                                  skew: float = NONUNIFORM_SKEW,
                                  quality_index_band: tuple[int, int] | None = None,
                                  pins: list[tuple] | None = None,
-                                 extra_gap: int | None = None
+                                 extra_gap: int | tuple[int, int] | None = None,
+                                 vertical_gaps: tuple[int, int] | None = None
                                  ) -> list[Pattern]:
     """Trunk-and-branch skeletons with IRREGULAR seed gaps and UNEQUAL branch
     lengths -- the comb/lane topology with its two arbitrary uniformity
@@ -469,8 +470,20 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     `extra_gap` (see `spacing_gap`): after the usual draws, add up to
     `max_patterns` more whose branches are all exactly `extra_gap` apart, not
     filtered by the quality band (it was calibrated on the 10-18 spacing). Only
-    with the default `gaps`; None draws nothing extra from `rng`.
+    with the default `gaps`; None draws nothing extra from `rng`. A pair
+    (see `spacing_gaps`) is (gap between horizontal branches, gap between
+    vertical branches): buildings never rotate, so the depth a branch must leave
+    room for depends on its direction.
+
+    `vertical_gaps`: the seed gaps used when the branches are vertical (the
+    trunk is horizontal); `gaps` then applies to horizontal branches only.
+    None uses `gaps` for both.
     """
+    if isinstance(extra_gap, tuple):
+        gh, gv = extra_gap
+        extra_gap, vertical_gaps_extra = gh, ((gv, gv) if gv != gh else None)
+    else:
+        vertical_gaps_extra = None
     if extra_gap is not None and tuple(gaps) == tuple(NONUNIFORM_GAPS):
         base = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode, gaps=gaps, skew=skew,
@@ -478,7 +491,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
         seen_roads = {p.roads for p in base}
         extra = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode,
-            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins)
+            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins,
+            vertical_gaps=vertical_gaps_extra)
         return base + [p for p in extra if p.roads not in seen_roads]
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
@@ -510,6 +524,7 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
             continue
         a = trunk_raw.index(anchor)
         horiz = trunk_raw[0][1] == trunk_raw[-1][1]
+        gap_lo, gap_hi = vertical_gaps if (horiz and vertical_gaps) else gaps
 
         seed_idxs = []
         pos = a + rng.randint(gap_lo, gap_hi)
@@ -615,6 +630,27 @@ def spacing_gap(consumers: list[Building]) -> int:
     d = collections.Counter(min(b.footprint.width, b.footprint.length)
                             for b in one).most_common(1)[0][0]
     return 2 * d + 1
+
+
+def spacing_gaps(consumers: list[Building]) -> int | tuple[int, int]:
+    """Like `spacing_gap`, but with the depth each building has as seen from
+    the branch, since buildings never rotate: (gap between horizontal branches,
+    gap between vertical branches) = 2 x the most common length + 1 and 2 x the
+    most common width + 1, as `full_lanes.directions` spaces its lanes. A
+    single int when both agree (cities dominated by square buildings, FR24),
+    so those draw exactly as with `spacing_gap`.
+
+    Differs on cities of oblong buildings: gongu9's 2x3s are all 3 tall, so the
+    short-side rule gives 5 there while the player's lanes are 7 apart; in a
+    harness study only branches 7 apart fit (8 of 90 networks at 400 roads,
+    0 of 180 at gaps 5 and 6).
+    """
+    one = [b for b in consumers if b.road_level < 2] or list(consumers)
+    if not one:
+        return NONUNIFORM_GAPS[0]
+    gh = 2 * collections.Counter(b.footprint.length for b in one).most_common(1)[0][0] + 1
+    gv = 2 * collections.Counter(b.footprint.width for b in one).most_common(1)[0][0] + 1
+    return gh if gh == gv else (gh, gv)
 
 
 def _pattern_generator(family: str):
@@ -2129,7 +2165,7 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
             if pins:
                 gen_kwargs["pins"] = pins
             if getattr(params, "spacing_draws", False):
-                gen_kwargs["extra_gap"] = spacing_gap(consumers)
+                gen_kwargs["extra_gap"] = spacing_gaps(consumers)
         elif family == "comb" and getattr(params, "comb_modes", None) is not None:
             gen_kwargs["modes"] = params.comb_modes
         pats = gen_fn(region, th.width, th.length, k, rng, params.patterns,

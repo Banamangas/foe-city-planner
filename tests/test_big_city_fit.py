@@ -11,7 +11,7 @@ import pytest
 
 from foeopt.model import Building, Footprint, Layout, Region, contact_cells
 from foeopt.roads_first import (NONUNIFORM_GAPS, _generate_levels, generate_nonuniform_patterns,
-                                probe, spacing_gap)
+                                probe, spacing_gap, spacing_gaps)
 
 
 def _b(eid, w, l, *, needs=True, level=1):
@@ -96,6 +96,58 @@ def test_spacing_gap_is_two_rows_of_the_most_common_short_side():
     assert spacing_gap(two_lane) == 7                                   # two-lane ignored
 
 
+def test_spacing_gaps_follow_the_depth_each_branch_direction_sees():
+    # square buildings: one gap, the same as spacing_gap (FR24/FR16/FR17/darkzig draw as before)
+    cons = _city().road_needing()
+    assert spacing_gaps(cons) == spacing_gap(cons) == 7
+    # 4 wide x 5 tall: 5-deep rows along horizontal branches, 4-deep along vertical ones
+    assert spacing_gaps(_city(mix=(((4, 5), 6), ((3, 3), 2))).road_needing()) == (11, 9)
+    # 2 wide x 3 tall (gongu9): rows along horizontal branches are 3 deep, along vertical ones 2
+    cons = _city(mix=(((2, 3), 9), ((3, 3), 5))).road_needing()
+    assert spacing_gap(cons) == 5
+    assert spacing_gaps(cons) == (7, 5)
+    assert spacing_gaps([_b(2, 2, 2, level=2), _b(3, 2, 3)]) == (7, 5)  # two-lane ignored
+
+
+def _branches_horizontal(p):
+    return p.params["side"] in ("left", "right")      # trunk vertical
+
+
+def test_vertical_gaps_apply_to_vertical_branches_only():
+    lay = _city()
+    region = set(lay.region.cells)
+    pats = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 30, th_mode="full",
+                                        gaps=(7, 7), vertical_gaps=(5, 5))
+    assert {_branches_horizontal(p) for p in pats} == {True, False}
+    for p in pats:
+        assert p.params["gaps"] == ("7-7" if _branches_horizontal(p) else "5-5")
+    # without vertical_gaps nothing changes
+    a = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 15, th_mode="full",
+                                     gaps=(4, 7))
+    b = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 15, th_mode="full",
+                                     gaps=(4, 7), vertical_gaps=None)
+    assert [p.roads for p in a] == [p.roads for p in b]
+
+
+def test_paired_extra_gap_spaces_each_direction():
+    lay = _city()
+    region = set(lay.region.cells)
+    base = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 15, th_mode="full")
+    both = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 15, th_mode="full",
+                                        extra_gap=(7, 5))
+    assert [p.roads for p in both[:len(base)]] == [p.roads for p in base]
+    extra = both[len(base):]
+    assert extra
+    for p in extra:
+        assert p.params["gaps"] == ("7-7" if _branches_horizontal(p) else "5-5")
+    # an equal pair is the same as the single gap
+    one = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 15, th_mode="full",
+                                       extra_gap=7)
+    pair = generate_nonuniform_patterns(region, 4, 4, 36, random.Random(3), 15, th_mode="full",
+                                        extra_gap=(7, 7))
+    assert [p.roads for p in one] == [p.roads for p in pair]
+
+
 def test_extra_draws_leave_the_usual_ones_unchanged():
     lay = _city()
     region = set(lay.region.cells)
@@ -128,6 +180,18 @@ def test_levels_add_the_spaced_draws_only_when_on(on):
                              random.Random(0), params, lambda row: None)
     gaps = {p.params["gaps"] for p in state[36]["pats"]}
     assert ("7-7" in gaps) is on
+
+
+def test_levels_space_oblong_cities_by_direction():
+    lay = _city(mix=(((2, 3), 9), ((3, 3), 5)))
+    params = SimpleNamespace(patterns=30, pattern_family="nonuniform", th_anchors="full",
+                             spacing_draws=True)
+    state = _generate_levels(lay, set(lay.region.cells), lay.road_needing(), [36],
+                             random.Random(0), params, lambda row: None)
+    spaced = [p for p in state[36]["pats"] if p.params["gaps"] in ("7-7", "5-5")]
+    assert spaced
+    for p in spaced:
+        assert p.params["gaps"] == ("7-7" if _branches_horizontal(p) else "5-5")
 
 
 def test_app_forwards_the_options(monkeypatch):
