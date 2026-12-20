@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AppVersion } from "../components/AppVersion";
 import { useSettingsStore } from "../stores/settingsStore";
 import { SettingsDialog } from "./SettingsDialog";
 import { LANGS, languageName, translate } from "./i18n";
@@ -34,7 +35,7 @@ export function Wizard() {
   return (
     <div className="wizard">
       <header className="wizard-header">
-        <h1>{t("app.title")}</h1>
+        <h1>{t("app.title")}<AppVersion /></h1>
         <div className="header-tools">
         <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>{t("settings.open")}</button>
         <label className="lang-switch">

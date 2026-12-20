@@ -20,6 +20,7 @@ from foeopt.loader import (UnknownBuildings, city_catalog_defs, count_city_build
 from foeopt.report import road_estimate
 from foeopt.stats import city_stats
 from foeopt.viz import layout_to_view
+from webapp.about import about
 from webapp.pictures import Pictures
 from webapp.settings import Settings
 from webapp.cache import CityCache
@@ -686,7 +687,13 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                 settings.update(request.get_json(silent=True))
             except ValueError as exc:
                 return jsonify(error=str(exc)), 400
-        return jsonify(**settings.read(), pictures_cached=pictures.usage())
+        from desktop import __version__
+        return jsonify(**settings.read(), pictures_cached=pictures.usage(), version=__version__)
+
+    @app.get("/api/about")
+    def api_about():
+        # Shown in Settings for bug reports; the player copies it, nothing is sent.
+        return jsonify(about(data_dir, settings.read()))
 
     @app.delete("/api/pictures")
     def api_pictures_clear():

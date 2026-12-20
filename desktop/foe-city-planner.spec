@@ -12,13 +12,19 @@ ROOT = os.path.dirname(SPECPATH)  # noqa: F821 (SPECPATH is set by PyInstaller)
 
 
 def _version() -> str:
-    """desktop.__version__, read from the file (no import of the app)."""
-    with open(os.path.join(ROOT, "desktop", "__init__.py"), encoding="utf-8") as f:
-        for node in ast.parse(f.read()).body:
-            if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                    and getattr(node.targets[0], "id", None) == "__version__"):
-                return ast.literal_eval(node.value)
-    raise SystemExit("desktop/__init__.py has no __version__")
+    """The version desktop/build.py wrote to desktop/_build.py (no import of
+    the app); macOS wants digits there, so "dev" builds say 0.0.0."""
+    try:
+        with open(os.path.join(ROOT, "desktop", "_build.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+    except OSError:
+        return "0.0.0"
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and getattr(node.targets[0], "id", None) == "VERSION"):
+            version = ast.literal_eval(node.value)
+            return version if version[:1].isdigit() else "0.0.0"
+    return "0.0.0"
 
 
 VERSION = _version()
@@ -44,7 +50,7 @@ else:
 _datas = [(os.path.join(ROOT, src), dest) for src, dest in DATAS]
 _binaries = []
 # main() imports these inside the function; listed so the analysis can't miss them.
-_hidden = ["desktop.paths", "desktop.selftest", "desktop.shell", "webapp.app"]
+_hidden = ["desktop._build", "desktop.paths", "desktop.selftest", "desktop.shell", "webapp.app"]
 
 _d, _b, _h = collect_all("ortools")
 _datas += _d
