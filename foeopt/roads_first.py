@@ -4,6 +4,7 @@ import collections
 import itertools
 import json
 import multiprocessing
+import os
 import random
 import sys
 import threading
@@ -440,7 +441,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
                                  skew: float = NONUNIFORM_SKEW,
                                  quality_index_band: tuple[int, int] | None = None,
                                  pins: list[tuple] | None = None,
-                                 extra_gap: int | None = None
+                                 extra_gap: int | None = None,
+                                 street_depths: tuple[tuple[int, float], ...] | None = None
                                  ) -> list[Pattern]:
     """Trunk-and-branch skeletons with IRREGULAR seed gaps and UNEQUAL branch
     lengths -- the comb/lane topology with its two arbitrary uniformity
@@ -470,16 +472,43 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     `max_patterns` more whose branches are all exactly `extra_gap` apart, not
     filtered by the quality band (it was calibrated on the 10-18 spacing). Only
     with the default `gaps`; None draws nothing extra from `rng`.
+
+    `street_depths` (see `street_depths`): with `extra_gap`, the extra draws
+    space each pair of neighbouring streets on its own: gap = depth of the row
+    below + depth of the row above + 1, each depth drawn from these
+    (depth, weight) pairs. A single depth is the same as `extra_gap` alone.
     """
     if extra_gap is not None and tuple(gaps) == tuple(NONUNIFORM_GAPS):
         base = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode, gaps=gaps, skew=skew,
             quality_index_band=quality_index_band, pins=pins)
         seen_roads = {p.roads for p in base}
-        extra = generate_nonuniform_patterns(
-            region, tw, tl, k, rng, max_patterns, th_mode=th_mode,
-            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins)
+        multi = street_depths is not None and len(street_depths) > 1
+        if multi and os.environ.get("STREET_MIX"):
+            half = max_patterns // 2
+            extra = generate_nonuniform_patterns(
+                region, tw, tl, k, rng, half, th_mode=th_mode,
+                gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins)
+            extra += generate_nonuniform_patterns(
+                region, tw, tl, k, rng, max_patterns - half, th_mode=th_mode,
+                gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins,
+                street_depths=street_depths)
+        else:
+            extra = generate_nonuniform_patterns(
+                region, tw, tl, k, rng, max_patterns, th_mode=th_mode,
+                gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins,
+                street_depths=street_depths if multi else None)
         return base + [p for p in extra if p.roads not in seen_roads]
+    if street_depths:
+        _depths = [d for d, _ in street_depths]
+        _weights = [w for _, w in street_depths]
+
+        def _gap() -> int:
+            a, b = rng.choices(_depths, _weights, k=2)
+            return a + b + 1
+    else:
+        def _gap() -> int:
+            return rng.randint(gap_lo, gap_hi)
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
     anchors = th_anchor_candidates(region, tw, tl, mode=th_mode)
@@ -512,14 +541,14 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
         horiz = trunk_raw[0][1] == trunk_raw[-1][1]
 
         seed_idxs = []
-        pos = a + rng.randint(gap_lo, gap_hi)
+        pos = a + _gap()
         while pos < len(trunk_raw):
             seed_idxs.append(pos)
-            pos += rng.randint(gap_lo, gap_hi)
-        pos = a - rng.randint(gap_lo, gap_hi)
+            pos += _gap()
+        pos = a - _gap()
         while pos >= 0:
             seed_idxs.append(pos)
-            pos -= rng.randint(gap_lo, gap_hi)
+            pos -= _gap()
         if not seed_idxs:
             continue
         seed_idxs.sort()
@@ -589,7 +618,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
             if not (quality_index_band[0] <= qi <= quality_index_band[1]):
                 continue
         seen.add(key)
-        params = {"th": (th.x, th.y), "side": side, "gaps": f"{gap_lo}-{gap_hi}",
+        params = {"th": (th.x, th.y), "side": side,
+                  "gaps": "street" if street_depths else f"{gap_lo}-{gap_hi}",
                   "skew": skew, "stubs": use_stubs, "n_fronts": len(fronts),
                   "trunk_len": len(trunk_used), "k": k}
         if pins:
@@ -615,6 +645,30 @@ def spacing_gap(consumers: list[Building]) -> int:
     d = collections.Counter(min(b.footprint.width, b.footprint.length)
                             for b in one).most_common(1)[0][0]
     return 2 * d + 1
+
+
+STREET_DEPTH_MIN_SHARE = 0.1
+
+
+def street_depths(consumers: list[Building]) -> tuple[tuple[int, float], ...]:
+    """Row depths for per-street spacing, weighted by the road frontage they need.
+
+    A one-lane road building of short side d fills a row d deep and takes its
+    long side of frontage, so depth d gets weight = sum of long sides of those
+    buildings. Depths under `STREET_DEPTH_MIN_SHARE` of the total are dropped
+    (they go in a deeper row). Player cities mixing sizes space neighbouring
+    streets by depthA + depthB + 1 (7/9/11/13), not one city-wide gap.
+    """
+    one = [b for b in consumers if b.road_level < 2] or list(consumers)
+    w: collections.Counter = collections.Counter()
+    for b in one:
+        f = b.footprint
+        w[min(f.width, f.length)] += max(f.width, f.length)
+    tot = sum(w.values())
+    if not tot:
+        return ()
+    keep = sorted((d, n / tot) for d, n in w.items() if n / tot >= STREET_DEPTH_MIN_SHARE)
+    return tuple(keep)
 
 
 def _pattern_generator(family: str):
@@ -2112,6 +2166,8 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
                 gen_kwargs["pins"] = pins
             if getattr(params, "spacing_draws", False):
                 gen_kwargs["extra_gap"] = spacing_gap(consumers)
+                if getattr(params, "street_spacing", False):
+                    gen_kwargs["street_depths"] = street_depths(consumers)
         elif family == "comb" and getattr(params, "comb_modes", None) is not None:
             gen_kwargs["modes"] = params.comb_modes
         pats = gen_fn(region, th.width, th.length, k, rng, params.patterns,
@@ -2392,7 +2448,8 @@ class RoadsFirstSearch:
                  chain_anchors: int = 0,
                  rebase_first: float = 0.0,
                  relaxed_probe: bool = False,
-                 spacing_draws: bool = False):
+                 spacing_draws: bool = False,
+                 street_spacing: bool = False):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2516,6 +2573,7 @@ class RoadsFirstSearch:
         self.score_threshold = score_threshold
         self.relaxed_probe = relaxed_probe
         self.spacing_draws = spacing_draws
+        self.street_spacing = street_spacing
         self.symmetry_breaking = symmetry_breaking
         self.hints = ({b.entity_id: (b.footprint.x, b.footprint.y) for b in hint_layout.buildings}
                      if hint_layout is not None else None)
@@ -2890,6 +2948,7 @@ class RoadsFirstSearch:
             interleave_levels=self.interleave_levels,
             chain_anchors=self.chain_anchors,
             spacing_draws=self.spacing_draws,
+            street_spacing=self.street_spacing,
             relaxed_probe=self.relaxed_probe,
         )
         params.profile = profile
