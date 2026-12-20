@@ -687,7 +687,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                 settings.update(request.get_json(silent=True))
             except ValueError as exc:
                 return jsonify(error=str(exc)), 400
-        return jsonify(**settings.read(), pictures_cached=pictures.usage())
+        from desktop import __version__
+        return jsonify(**settings.read(), pictures_cached=pictures.usage(), version=__version__)
 
     @app.get("/api/about")
     def api_about():

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppVersion } from "../components/AppVersion";
 import { BuildingPicture } from "../components/BuildingPicture";
 import { useSettingsStore } from "../stores/settingsStore";
 import { SettingsDialog } from "./SettingsDialog";
@@ -27,7 +28,7 @@ const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
 beforeEach(() => {
   useWizardStore.getState().setLang("en");
   vi.stubGlobal("fetch", fetchMock);
-  useSettingsStore.setState({ loaded: false, pictures: false, usage: null });
+  useSettingsStore.setState({ loaded: false, pictures: false, usage: null, version: "" });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); fetchMock.mockClear(); });
 
@@ -58,6 +59,18 @@ describe("bug report info", () => {
     fireEvent.click(screen.getByText("Copy"));
     await waitFor(() => expect(screen.getByText("Copied.")).toBeTruthy());
     expect(writeText).toHaveBeenCalledWith(area.value);
+  });
+});
+
+describe("AppVersion", () => {
+  it("shows the release version once the server answers, or dev", async () => {
+    state = { ...state, version: "1.0.4" } as typeof state;
+    render(<AppVersion />);
+    expect(screen.queryByTestId("app-version")).toBeNull();
+    await useSettingsStore.getState().load();
+    expect((await screen.findByTestId("app-version")).textContent).toBe("v1.0.4");
+    useSettingsStore.setState({ version: "dev" });
+    await waitFor(() => expect(screen.getByTestId("app-version").textContent).toBe("dev"));
   });
 });
 

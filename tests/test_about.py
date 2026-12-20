@@ -78,3 +78,9 @@ def test_source_tree_reports_dev():
     import desktop
     if not os.path.exists(Path(desktop.__file__).with_name("_build.py")):
         assert desktop.__version__ == "dev"
+
+
+def test_settings_carry_the_version(tmp_path):
+    import desktop
+    client = create_app(str(tmp_path / "c.db")).test_client()
+    assert client.get("/api/settings").get_json()["version"] == desktop.__version__
