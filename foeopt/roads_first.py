@@ -2410,7 +2410,8 @@ class RoadsFirstSearch:
                  chain_anchors: int = 0,
                  rebase_first: float = 0.0,
                  relaxed_probe: bool = False,
-                 spacing_draws: bool = False):
+                 spacing_draws: bool = False,
+                 full_lanes: bool = False):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2534,6 +2535,11 @@ class RoadsFirstSearch:
         self.score_threshold = score_threshold
         self.relaxed_probe = relaxed_probe
         self.spacing_draws = spacing_draws
+        # Full-lane networks (foeopt/full_lanes.py), only while there is no
+        # layout: first, for half the box, in lane cities (big cities of small
+        # road buildings, no uploaded city to start from), and for the rest of
+        # the box in any city whose walk found no layout.
+        self.full_lanes = full_lanes
         self.symmetry_breaking = symmetry_breaking
         self.hints = ({b.entity_id: (b.footprint.x, b.footprint.y) for b in hint_layout.buildings}
                      if hint_layout is not None else None)
@@ -3116,7 +3122,20 @@ class RoadsFirstSearch:
                                        on_improvement, should_stop,
                                        starts=self.mutation_starts, init_args=init_args)
 
+        full_lanes_info = None
         try:
+            if (self.full_lanes and latest["layout"] is None
+                    and not (should_stop is not None and should_stop())):
+                from foeopt.full_lanes import START_SHARE, lane_city, run_phase
+                if lane_city(layout):
+                    _phase("full_lanes")
+                    with profile.timed("full_lanes"):
+                        full_lanes_info = run_phase(
+                            self, min(time.monotonic() + START_SHARE * self.time_box,
+                                      _walk_end()),
+                            on_improvement, should_stop,
+                            record_sat=getattr(params, "sat_recorder", None))
+                    full_lanes_info["when"] = "start"
             if self.corpus_dir:
                 corpus = CorpusWriter(self.corpus_dir, layout)
             if use_queue:
@@ -3197,6 +3216,23 @@ class RoadsFirstSearch:
                         k, st = found, "FEASIBLE"
                 if st != "FEASIBLE":
                     _end_walk()
+                    if (self.full_lanes and latest["layout"] is None
+                            and not (should_stop is not None and should_stop())
+                            and mutation_end - time.monotonic() > 20):
+                        # Fallback for big, nearly full cities whose players build
+                        # straight lanes (foeopt/full_lanes.py): only when the walk
+                        # found nothing, so every other city is unchanged.
+                        from foeopt.full_lanes import run_phase
+                        _phase("full_lanes")
+                        with profile.timed("full_lanes"):
+                            start_info = full_lanes_info
+                            full_lanes_info = run_phase(
+                                self, mutation_end, on_improvement, should_stop,
+                                record_sat=getattr(params, "sat_recorder", None),
+                                seed=1 if start_info else 0)
+                        full_lanes_info["when"] = "fallback"
+                        if start_info:
+                            full_lanes_info["start"] = start_info
                     # The walk found nothing, but a seeded incumbent (the uploaded
                     # city) still gets the rebased polish and the exact finish.
                     rebase_info = exact_info = None
@@ -3212,6 +3248,7 @@ class RoadsFirstSearch:
                             exact_info = self._apply_exact_finish(
                                 latest, on_improvement, hard_deadline, should_stop)
                     return {"verdict": "FAMILY_TOO_WEAK", "walk_complete": not truncated,
+                            "full_lanes": full_lanes_info,
                             "rebased_first": first_info,
                             "best_achieved": latest["achieved"], "seed_input": seed_info,
                             "rebased_polish": rebase_info, "exact_finish": exact_info,
@@ -3327,6 +3364,7 @@ class RoadsFirstSearch:
             unknowns = sum(1 for r in results.values()
                            if r[0] in ("INCONCLUSIVE", "UNDERSAMPLED"))
             return {"verdict": "DONE", "rebased_first": first_info,
+                    "full_lanes": full_lanes_info,
                     "lowest_feasible_k_probed": hi if best is not None else None,
                     "best_achieved": best, "inconclusive_levels": unknowns,
                     "walk_complete": not truncated, "deadline_hit": _should_stop(),

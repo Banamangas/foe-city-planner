@@ -23,6 +23,15 @@ text, and refuses to make a release without one: add a section
   220 roads) it found a 214-road layout in one of four test runs, where
   before it always stayed at 220. The other cities we tested ended the
   same as before, within the usual difference between two runs.
+- **Big, full cities get a layout without "Start from my city":** for
+  big cities packed with 2x3 and 3x3 road buildings, the app now also tries
+  roads made of straight lanes across the whole city, two rows of buildings
+  apart, the way many players build them. It does this first in such cities,
+  and in any city where the usual search finds nothing. In a test city of
+  154 road buildings this gave 203 roads instead of 213 in a 5-minute run.
+  The biggest, fullest cities can still need a computer with more processor
+  threads, or a longer run, to get their first layout. Other cities only
+  see a change when the usual search finds no layout.
 
 ## v1.0.3.2
 
