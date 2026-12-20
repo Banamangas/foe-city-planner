@@ -5,6 +5,15 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.0.3.1
+
+- **Saving your layout works again in the app:** in the Windows and Mac
+  app, "Save file for Forge Hammer" did nothing, so you couldn't get your
+  new layout out. It now opens the usual "Save as" window, so you choose
+  where the file goes. "File saved." only shows once the file really is
+  saved, and closing the window without saving shows nothing. The browser
+  version is unchanged.
+
 ## v1.0.3
 
 - **Big cities full of 3x3 buildings now get layouts:** the app also tries

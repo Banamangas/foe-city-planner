@@ -97,7 +97,44 @@ def test_window_is_not_exposed_to_the_page():
     api._attach(_FakeWindow())
     # pywebview exposes every public name of the js_api object to the page
     assert {n for n in dir(api) if not n.startswith("_")} == {
-        "running", "title", "message", "set_running"}
+        "running", "title", "message", "set_running", "save_file"}
+
+
+class _SaveWindow:
+    def __init__(self, picked):
+        self.picked = picked
+        self.calls = []
+
+    def create_file_dialog(self, dialog_type, directory="", save_filename=""):
+        self.calls.append((dialog_type, save_filename))
+        return self.picked
+
+
+def test_save_file_writes_where_the_player_picked(tmp_path):
+    target = tmp_path / "out.json"
+    api = shell.ShellApi()
+    win = _SaveWindow((str(target),))
+    api._window = win
+    assert api.save_file("../city-k5.json", '{"version":3}') == "saved"
+    assert target.read_text(encoding="utf-8") == '{"version":3}'
+    assert win.calls == [(30, "city-k5.json")]   # SAVE dialog, no folder parts in the name
+
+
+def test_save_file_cancelled_writes_nothing(tmp_path):
+    api = shell.ShellApi()
+    api._window = _SaveWindow(None)
+    assert api.save_file("a.json", "x") == "cancelled"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_save_file_reports_unwritable_path(tmp_path):
+    api = shell.ShellApi()
+    api._window = _SaveWindow((str(tmp_path / "missing" / "a.json"),))
+    assert api.save_file("a.json", "x") == "failed"
+
+
+def test_save_file_without_window_lets_the_page_download():
+    assert shell.ShellApi().save_file("a.json", "x") == "unavailable"
 
 
 def test_preferred_port_is_remembered(tmp_path):
