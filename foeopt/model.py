@@ -102,5 +102,9 @@ class Layout:
             occ |= b.footprint.cells()
         return occ
 
+    def two_lane_roads(self) -> dict[tuple[int, int], int]:
+        """Pass even an empty map to route() to disallow invented double roads."""
+        return {cell: level for cell, level in self.roads.items() if level >= 2}
+
     def road_needing(self) -> list[Building]:
         return [b for b in self.buildings if b.needs_road and not b.is_townhall]

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
+from foeopt.legality import check
 from foeopt.loader import load_layout
 from foeopt.model import Layout
 from foeopt.router import route, RouteError
@@ -25,18 +27,30 @@ def _cmd_view(args) -> int:
     return 0
 
 
+def _verified(candidate: Layout, source: Layout) -> bool:
+    """Only complete, verified plans can be written as successful optimizations."""
+    report = check(candidate, source)
+    if not report.ok:
+        reasons = [v["rule"] for v in report.violations] + report.unknown
+        print(f"ERROR: {report.status} layout ({', '.join(reasons)})")
+    return report.ok
+
+
 def _cmd_roads(args) -> int:
     layout = load_layout(args.city, args.helper)
     try:
-        optimized = route(layout)
+        optimized = route(layout, fixed=layout.two_lane_roads())
     except RouteError as exc:
         print(f"ERROR: {exc}")
         return 2
+    candidate = replace(layout, roads=optimized)
+    if not _verified(candidate, layout):
+        return 1
     s = stats(layout, optimized)
     print("Road optimization (buildings fixed):")
     for k, v in s.items():
         print(f"  {k}: {v}")
-    print(f"  {format_quality(Layout(layout.region, layout.buildings, layout.townhall, optimized))}")
+    print(f"  {format_quality(candidate)}")
     html = render_html(layout, optimized_roads=optimized)
     Path(args.out).write_text(html, encoding="utf-8")
     print(f"Wrote map to {args.out}")
@@ -65,16 +79,6 @@ def _cmd_layout(args) -> int:
         lns_res = lns_polish(current, repack_budget=rbudget,
                              anneal_budget=args.anneal_budget,
                              lns_budget=args.lns, seed=args.seed)
-        out_dir = Path("output") / "lns"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        stem = Path(args.city).stem
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        cmp_path = out_dir / f"{stem}-{stamp}.html"
-        cmp_path.write_text(render_comparison(lns_res.base_layout, lns_res.final.layout),
-                            encoding="utf-8")
-        print(f"  lns roads: {lns_res.final.base_roads} -> {len(lns_res.final.layout.roads)}")
-        print(f"lns: {lns_res.accepted}/{lns_res.rounds} corridor rewrites accepted | "
-              f"before/after: {cmp_path}")
         res = lns_res.final
     elif args.polish:
         flags_ignored = []
@@ -90,6 +94,21 @@ def _cmd_layout(args) -> int:
         res = repack(current, budget_seconds=rbudget, seed=args.seed,
                      safe_placements=args.safe_placements,
                      th_stub_template=args.th_stub_template)
+    # Preserve the documented partial-layout comparison and nonzero exit
+    # for repacks with unplaced buildings.
+    if not res.unplaced and not _verified(res.layout, current):
+        return 1
+    if args.lns is not None:
+        out_dir = Path("output") / "lns"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stem = Path(args.city).stem
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        cmp_path = out_dir / f"{stem}-{stamp}.html"
+        cmp_path.write_text(render_comparison(lns_res.base_layout, lns_res.final.layout),
+                            encoding="utf-8")
+        print(f"  lns roads: {lns_res.final.base_roads} -> {len(lns_res.final.layout.roads)}")
+        print(f"lns: {lns_res.accepted}/{lns_res.rounds} corridor rewrites accepted | "
+              f"before/after: {cmp_path}")
     s = stats(current, res.layout.roads)
     print("Full re-pack (Phase 2):")
     print(f"  buildings: {len(current.buildings)} | placed: "
@@ -124,6 +143,8 @@ def _cmd_improve(args) -> int:
     else:
         res = optimize(current, budget_seconds=budget)
         engine = "hill-climbing"
+    if not _verified(res.layout, current):
+        return 1
     s = stats(current, res.layout.roads)
     print(f"Road optimization ({engine}):")
     print(f"  current roads: {s['current_roads']} | optimized roads: {s['optimized_roads']}"
