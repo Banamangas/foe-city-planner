@@ -1,3 +1,4 @@
+import { AnalysisButton } from "./analysis/AnalysisButton";
 import { useEffect, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { AppVersion } from "./components/AppVersion";
@@ -59,6 +60,7 @@ export function App() {
         <h1>FoE City Planner<AppVersion /><small>advanced mode</small></h1>
         <div className="adv-tools">
           <a href="/">Simple mode</a>
+          <AnalysisButton />
           <button type="button" onClick={() => setSettingsOpen(true)}>{t("settings.open")}</button>
         </div>
       </header>

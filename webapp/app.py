@@ -12,6 +12,7 @@ import uuid
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
+from foeopt import efficiency
 import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
@@ -562,6 +563,16 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if city is None:
             return jsonify(error="not found"), 404
         return jsonify(city)
+
+    @app.get("/api/cities/<city_id>/efficiency")
+    def api_efficiency(city_id):
+        city = cache.get_city(city_id)
+        if city is None:
+            return jsonify(error="unknown_city"), 404
+        data = efficiency.active()
+        if data is None:
+            return jsonify(error="no_statistics"), 503
+        return jsonify(efficiency.project(city, data, city_catalog_defs(city["payload"])))
 
     @app.get("/api/cities/<city_id>/export")
     def api_cities_export(city_id):

@@ -198,6 +198,12 @@ def check_for_update(base_url: str = RELEASE_BASE, timeout: float = 10.0) -> str
 def start_background_check() -> threading.Thread | None:
     if os.environ.get("FOEOPT_NO_UPDATE") == "1":
         return None
-    t = threading.Thread(target=check_for_update, name="catalog-update", daemon=True)
+
+    def update():
+        from foeopt.efficiency import background_refresh
+        check_for_update()
+        background_refresh()
+
+    t = threading.Thread(target=update, name="catalog-update", daemon=True)
     t.start()
     return t

@@ -1,0 +1,160 @@
+"""Small offline statistics snapshot and exact joins for the analysis view.
+
+The geometry solver deliberately discards individual eras. Join against the
+original upload by instance ID, keeping the complete building ID (including
+its upgrade suffix). Never infer an upgrade or an era from a field named level.
+"""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import io
+import json
+import logging
+import math
+import zlib
+from functools import lru_cache
+from pathlib import Path
+
+from foeopt import catalog_store as store
+from foeopt.catalog import Catalog
+from foeopt.editing import UNPLACEABLE_TYPES
+from foeopt.playstyles import METRICS, PRESETS
+
+ERAS = (
+    "BronzeAge", "IronAge", "EarlyMiddleAge", "HighMiddleAge", "LateMiddleAge",
+    "ColonialAge", "IndustrialAge", "ProgressiveEra", "ModernEra", "PostModernEra",
+    "ContemporaryEra", "TomorrowEra", "FutureEra", "ArcticFuture", "OceanicFuture",
+    "VirtualFuture", "SpaceAgeMars", "SpaceAgeAsteroidBelt", "SpaceAgeVenus",
+    "SpaceAgeJupiterMoon", "SpaceAgeTitan", "SpaceAgeSpaceHub", "StellarAgeDiscovery",
+)
+ORDER = {era: i for i, era in enumerate(ERAS)}
+SCHEMA = 1
+ASSET = "efficiency.json.gz"
+MANIFEST = "efficiency-manifest.json"
+BUNDLED = Path(__file__).with_name("data")
+log = logging.getLogger(__name__)
+
+
+def decode(blob: bytes) -> dict:
+    """Validate the entire replacement before making it visible to the app."""
+    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as gz:
+        raw = gz.read(32 * 1024 * 1024 + 1)
+    if len(raw) > 32 * 1024 * 1024:
+        raise ValueError("Oversized statistics")
+    data = json.loads(raw)
+    if (data["schema"] != SCHEMA or data["metrics"] != list(METRICS)
+            or not isinstance(data["version"], str) or not data["version"]
+            or not isinstance(data["rows"], list) or not data["rows"]):
+        raise ValueError("Unsupported statistics")
+    seen = set()
+    for cid, era, w, h, road, limited, values in data["rows"]:
+        if (not isinstance(cid, str) or not cid or era not in ORDER or (cid, era) in seen
+                or any(type(n) is not int or not 1 <= n <= 100 for n in (w, h))
+                or type(road) is not bool or type(limited) is not bool
+                or not isinstance(values, list) or len(values) % 2
+                or len(set(values[::2])) != len(values) // 2
+                or any(type(i) is not int or not 0 <= i < len(METRICS) for i in values[::2])
+                or any(type(n) not in (float, int) or not math.isfinite(n) or abs(n) > 1e15
+                       for n in values[1::2])):
+            raise ValueError("Invalid building statistics")
+        seen.add((cid, era))
+    return data
+
+
+@lru_cache(maxsize=2)
+def _load(path: Path, mtime: int, size: int) -> dict:
+    return decode(path.read_bytes())
+
+
+def active() -> dict | None:
+    for folder in (store.cache_dir(), BUNDLED):
+        path = folder / ASSET
+        try:
+            st = path.stat()
+            return _load(path, st.st_mtime_ns, st.st_size)
+        except FileNotFoundError:
+            continue
+        except (OSError, EOFError, ValueError, TypeError, KeyError, OverflowError, zlib.error):
+            log.warning("Ignoring invalid statistics at %s", path)
+    return None
+
+
+def refresh(destination: Path | None = None) -> str:
+    """Fetch only public release assets. No private API calls or credentials."""
+    d = destination or store.cache_dir()
+    manifest = json.loads(store._get(store.RELEASE_BASE + MANIFEST, 10))
+    if manifest["schema"] != SCHEMA:
+        raise ValueError("Unsupported statistics version")
+    for path in ([d / ASSET] if destination else [d / ASSET, BUNDLED / ASSET]):
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == manifest["sha256"]:
+            if path.parent != d and (d / ASSET).exists():
+                store._write_atomic(d / ASSET, path.read_bytes())
+            return "current"
+    blob = store._get(store.RELEASE_BASE + ASSET, 20)
+    if hashlib.sha256(blob).hexdigest() != manifest["sha256"]:
+        raise ValueError("Statistics checksum mismatch")
+    new = decode(blob)
+    if new["version"] != manifest["version"] or len(new["rows"]) != manifest["count"]:
+        raise ValueError("Statistics manifest mismatch")
+    d.mkdir(parents=True, exist_ok=True)
+    store._write_atomic(d / ASSET, blob)
+    _load.cache_clear()
+    return "updated"
+
+
+def background_refresh() -> None:
+    try:
+        refresh()
+    except Exception as exc:
+        log.warning("Statistics unavailable, keeping the last local copy: %s", exc)
+
+
+def project(city: dict, data: dict, definitions: dict) -> dict:
+    """City rows retain their own era. Each eligible type gets one catalog vote."""
+    src = city["payload"]
+    current = src.get("currentEra")
+    entities = src.get("cityData") or src.get("CityMapData") or src.get("entities") or {}
+    if isinstance(entities, dict):
+        entities = entities.values()
+    ages = {str(b.get("id")): b.get("era") for b in entities if isinstance(b, dict)}
+    if not isinstance(current, str) or current not in ORDER:
+        current = None
+    cutoff = ORDER.get(current, -1)
+    needed = {b["cityentity_id"] for b in city["buildings"]}
+    geometry = Catalog(definitions)
+    exact, catalog = {}, {}
+    for row in data["rows"]:
+        cid, era = row[:2]
+        if cid in needed:
+            exact[cid, era] = row
+        if ORDER[era] > cutoff:
+            continue
+        if cid not in catalog or ORDER[era] > ORDER[catalog[cid][1]]:
+            catalog[cid] = row
+
+    def eligible(cid, row):
+        kind = geometry.entity_type(cid)
+        return (kind not in UNPLACEABLE_TYPES and kind not in ("main_building", "greatbuilding")
+                and not cid.startswith(("X_", "H_"))
+                and geometry.size(cid) == (row[2], row[3]))
+
+    rows = {}
+    for b in city["buildings"]:
+        entity = str(b["entity_id"])
+        era = ages.get(entity)
+        if not isinstance(era, str) or era not in ORDER:
+            era = None
+        row = exact.get((b["cityentity_id"], era))
+        if (b["is_townhall"] or b.get("type") == "greatbuilding"
+                or b["cityentity_id"].startswith("X_")):
+            rows[entity] = {"reason": "protected", "era": era}
+        elif era is None:
+            rows[entity] = {"reason": "missingEra", "era": None}
+        elif not row or row[2:4] != [b["width"], b["length"]]:
+            rows[entity] = {"reason": "missingStats", "era": era}
+        else:
+            rows[entity] = {"era": era, "stats": row[2:]}
+    return {"version": data["version"], "era": current, "metrics": METRICS,
+            "presets": PRESETS, "buildings": rows,
+            "reference": [r[2:] for cid, r in catalog.items() if eligible(cid, r)]}

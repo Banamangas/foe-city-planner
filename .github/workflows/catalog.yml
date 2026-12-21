@@ -147,3 +147,29 @@ jobs:
             --target "${{ github.sha }}" \
             --latest=false
           gh release upload catalog dist/catalog.json.gz dist/catalog-manifest.json --clobber
+
+      # A stats refresh can occur without a geometry change. Publish the
+      # manifest last so an interrupted upload never replaces a good cache.
+      - name: Build offline playstyle statistics
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          FOE_API_KEY: ${{ secrets.FOE_API_KEY }}
+        run: |
+          set -euo pipefail
+          args=(--out dist)
+          assets=$(gh release view catalog --json assets --jq '.assets[].name')
+          if grep -qx efficiency-manifest.json <<<"$assets" && grep -qx efficiency.json.gz <<<"$assets"; then
+            gh release download catalog -p efficiency-manifest.json -D prev
+            args+=(--previous prev/efficiency-manifest.json)
+          fi
+          if [ "${FORCE:-false}" = true ]; then args+=(--force); fi
+          python -m scripts.update_efficiency "${args[@]}"
+
+      - name: Publish compact statistics
+        if: github.ref == 'refs/heads/main' && hashFiles('dist/efficiency-manifest.json') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload catalog dist/efficiency.json.gz --clobber
+          gh release upload catalog dist/efficiency-manifest.json --clobber

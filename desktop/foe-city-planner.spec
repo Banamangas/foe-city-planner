@@ -36,6 +36,10 @@ DATAS = [
     ("desktop/selftest_city.json", "desktop"),
 ]
 
+# Local source builds may run before the first statistics release.
+if os.path.isfile(os.path.join(ROOT, "foeopt/data/efficiency.json.gz")):
+    DATAS.append(("foeopt/data/efficiency.json.gz", "foeopt/data"))
+
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 WINDOWED = IS_WIN or IS_MAC

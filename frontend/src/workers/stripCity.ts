@@ -50,6 +50,7 @@ export function stripCity(data: AnyObj): AnyObj {
     entities[id] = slimEntity(src[id]);
   }
   return {
+    ...(data.currentEra ? { currentEra: data.currentEra } : {}),
     CityMapData: data.CityMapData ?? {},
     UnlockedAreas: data.UnlockedAreas ?? [],
     CityEntities: entities,

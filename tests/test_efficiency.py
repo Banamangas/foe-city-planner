@@ -1,0 +1,152 @@
+"""Public fixtures and generated numbers only."""
+import gzip
+import json
+
+import pytest
+
+from foeopt import efficiency as eff
+from foeopt.playstyles import METRICS, PRESETS
+from scripts.update_efficiency import build, compact
+from tests.test_export_v3 import _v3
+from webapp.app import create_app
+
+
+def item(cid, era, points=12, w=6, h=4):
+    keys = {"building_id": cid, "era": era}
+    return {**keys, "analysis": {
+        **keys, "dimensions": {"width": w, "height": h}, "needs_road": True,
+        "limited": "No", "metrics": {"forge_points": points},
+        "extra": {"Red Attack": 5, "Population": -3, "unused": "do not publish"},
+        "labels": {"en": "also private"},
+    }}
+
+
+def sample():
+    return [item("W_MultiAge_WILD21A8b", era, fp) for era, fp in
+            (("IronAge", 10), ("ProgressiveEra", 20), ("ModernEra", 30))]
+
+
+def pages(rows, calls, change=False):
+    def fetch(path):
+        calls.append(path)
+        if path == "manifest":
+            return {"data_updated_at": "v1", "record_counts": {"building_eras": len(rows)}}
+        offset = int(path.split("offset=")[1])
+        return {"data_updated_at": "v2" if change and offset else "v1", "total": len(rows),
+                "count": 1, "offset": offset, "buildings": rows[offset:offset+1]}
+    return fetch
+
+
+def test_projection_and_unchanged_source(tmp_path):
+    calls = []
+    assert build(tmp_path, fetch=pages(sample(), calls))
+    assert len(calls) == 4 and "view=analysis&include_raw=false" in calls[1]
+    manifest = json.loads((tmp_path / eff.MANIFEST).read_bytes())
+    calls.clear()
+    assert not build(tmp_path, manifest, fetch=pages(sample(), calls))
+    assert calls == ["manifest"]
+    blob = (tmp_path / eff.ASSET).read_bytes()
+    assert b"publish" not in gzip.decompress(blob) and b"private" not in gzip.decompress(blob)
+    row = eff.decode(blob)["rows"][0]
+    assert row[:6] == ["W_MultiAge_WILD21A8b", "IronAge", 6, 4, True, False]
+    assert dict(zip(row[6][::2], row[6][1::2])) == {
+        METRICS.index("forge_points"): 10, METRICS.index("Red Attack"): 5,
+        METRICS.index("Population"): -3,
+    }
+
+
+@pytest.mark.parametrize("failure", ["changed", "duplicate", "nan", "empty", "no_combat"])
+def test_failed_build_produces_no_release(tmp_path, failure):
+    rows = sample()
+    if failure == "duplicate":
+        rows.append(rows[0])
+    elif failure == "nan":
+        rows[0]["analysis"]["metrics"]["forge_points"] = float("nan")
+    elif failure == "empty":
+        rows.clear()
+    elif failure == "no_combat":
+        for row in rows:
+            row["analysis"]["extra"].clear()
+    with pytest.raises(ValueError):
+        build(tmp_path, fetch=pages(rows, [], change=failure == "changed"))
+    assert not list(tmp_path.iterdir())
+
+
+def test_cache_promotion_and_checksum(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    build(source, fetch=pages(sample(), []))
+    monkeypatch.setattr(eff.store, "cache_dir", lambda: tmp_path / "user")
+    monkeypatch.setattr(eff, "BUNDLED", tmp_path / "bundle")
+    calls = []
+
+    def get(url, timeout):
+        assert url.startswith(eff.store.RELEASE_BASE)
+        calls.append(url)
+        return (source / url.rsplit("/", 1)[1]).read_bytes()
+
+    monkeypatch.setattr(eff.store, "_get", get)
+    assert eff.refresh() == "updated"
+    assert eff.active()["version"] == "v1"
+    assert eff.refresh() == "current"
+    assert len(calls) == 3
+    manifest = source / eff.MANIFEST
+    manifest.write_text(json.dumps({**json.loads(manifest.read_bytes()), "sha256": "bad"}))
+    with pytest.raises(ValueError, match="checksum"):
+        eff.refresh()
+    assert eff.active()["version"] == "v1"
+
+
+def test_api_instance_age_exact_id_cutoff_and_missing_data(monkeypatch):
+    monkeypatch.setenv("FOEOPT_NO_UPDATE", "1")
+    client = create_app(db_path=":memory:").test_client()
+    data = _v3()
+    original = data["cityData"]["2"]
+    data["cityData"]["1001"] = {**original, "id": 1001, "era": "ProgressiveEra", "level": 99}
+    data["cityData"]["1002"] = {**original, "id": 1002, "era": None}
+    city = client.post("/api/load", json=data).get_json()["city_id"]
+    path = f"/api/cities/{city}/efficiency"
+    monkeypatch.setattr(eff, "active", lambda: None)
+    assert client.get(path).status_code == 503
+    assert client.get("/api/cities/unknown/efficiency").status_code == 404
+    rows = [compact(a) for a in sample()] + [
+        compact(item("W_MultiAge_GR25A1", "BronzeAge", 999, 3, 3)),
+        compact(item("M_ArcticFuture_Military2", "ArcticFuture", 88, 6, 3)),
+        compact(item("D_HighMiddleAge_Gargoyle", "HighMiddleAge", 2, 1, 1)),
+    ]
+    monkeypatch.setattr(eff, "active", lambda: {"rows": rows, "version": "v1"})
+    out = client.get(path).get_json()
+    assert out["era"] == "ProgressiveEra"
+    assert out["buildings"]["2"]["stats"][-1][1] == 10
+    assert out["buildings"]["1001"]["stats"][-1][1] == 20
+    assert out["buildings"]["1002"]["reason"] == "missingEra"
+    assert out["buildings"]["1"]["reason"] == "protected"
+    assert out["buildings"]["3"]["reason"] == "missingStats"
+    assert out["buildings"]["4"]["stats"][-1][1] == 88
+    assert sorted(x[-1][1] for x in out["reference"] if x[0] != 3) == [2, 20]
+    assert len(out["presets"]) == 5 and len(out["metrics"]) == 48
+    assert all(p["weights"].keys() <= set(METRICS) for p in PRESETS.values())
+
+
+def test_unknown_era_does_not_leak_future_reference():
+    city = {"payload": {}, "buildings": []}
+    assert eff.project(city, {"version": "v1", "rows": [compact(sample()[0])]}, {})["reference"] == []
+
+
+def test_catalog_excludes_protected_unplaceable_and_dimension_mismatch():
+    rows = [compact(item(cid, "IronAge")) for cid in ("X_Great", "Street", "Wrong", "House")]
+    defs = {row[0]: {"width": 6, "length": 4} for row in rows}
+    defs["Street"]["type"] = "street"
+    defs["Wrong"]["length"] = 5
+    city = {"payload": {"currentEra": "IronAge"}, "buildings": []}
+    result = eff.project(city, {"version": "v1", "rows": rows}, defs)
+    assert result["reference"] == [rows[-1][2:]]
+
+
+def test_bad_cache_falls_back_to_bundle(tmp_path, monkeypatch):
+    build(tmp_path, fetch=pages(sample(), []))
+    cached = tmp_path / "cache"
+    cached.mkdir()
+    (cached / eff.ASSET).write_bytes(b"bad")
+    monkeypatch.setattr(eff.store, "cache_dir", lambda: cached)
+    monkeypatch.setattr(eff, "BUNDLED", tmp_path)
+    assert eff.active()["version"] == "v1"

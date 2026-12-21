@@ -29,6 +29,10 @@ describe("stripCity", () => {
     expect(slim.UnlockedAreas).toEqual(fat.UnlockedAreas);
   });
 
+  it("keeps the player era for catalog comparisons", () => {
+    expect(stripCity({ ...fat, currentEra: "IronAge" }).currentEra).toBe("IronAge");
+  });
+
   it("keeps only catalog fields on entities", () => {
     const e = stripCity(fat).CityEntities.E1;
     expect(e).toEqual({

@@ -1,0 +1,85 @@
+# Building efficiency
+
+Load a city and choose **Analyze city**. The map shows the original upload.
+Start with the lowest entries on the right, or select a building on the map.
+**Locate** zooms to that copy. Drag the zoomed map to pan. Expand the score
+breakdown to see how much each stat contributed.
+
+Red means low rank for the selected playstyle, yellow is near the middle and
+green is high. A low rank is a reason to take a closer look. A building may
+still be important to a chain or set. This view does not change the layout,
+apply city boosts, calculate set bonuses or allocate inventory and kits.
+
+## Reading the numbers
+
+- **Total score** adds weighted stat contributions. **Score per tile** divides
+  that total by the footprint plus half the shorter side for a building that
+  needs a road. A 3 × 5 building with road access uses 16.5 theoretical tiles.
+  A road-free one uses 15. Actual roads, temporary disconnections and lane
+  count do not change this convention.
+- **My city** ranks each scored instance against all scored instances in the
+  export. **Eligible catalog** counts each placeable full ID once at its latest
+  available era up to and including the player's era. This is a comparison
+  with potential buildings, regardless of inventory or current event availability.
+  Without a known player era, only the city comparison is available.
+- The complete ID includes the upgrade suffix. A placed building always uses
+  its own era. Changing the comparison updates percentiles and colours while
+  keeping the same score. Equal scores share their average rank. A completely
+  tied city sits at the 50th percentile.
+- Grey buildings have no score and never enter the city ranking. This includes
+  the Town Hall, Great Buildings, unknown eras and missing or mismatched stats.
+  A known building with zero points still counts. Limited-duration buildings
+  are flagged and use their listed stats.
+
+## Playstyles
+
+The five starting weight sets come from
+[FoE Buildings Database](https://github.com/Banamangas/FoE-Buildings-Database/blob/main/foe_buildings/config/scoring.py).
+**Player ranking points** uses raw values times their weights. The two
+balanced presets, Forge Points and Guild Battlegrounds scale each stat by
+100 divided by the largest absolute value for that stat in the eligible
+catalog before applying its weight. A stat with no nonzero catalog values uses
+the city maximum instead. This is the planner's scoring convention. Other
+tools may use different reference groups and bonus calculations.
+
+**Edit weights** changes the selected preset on this device. Set a weight to
+zero to ignore it. **Reset preset** followed by **Apply** restores that preset.
+The browser recalculates scores locally from one snapshot per open dialog.
+
+## Distribution and offline use
+
+The first successful **Building list** workflow on main publishes the numeric
+snapshot to the public `catalog` release. It runs daily or by manual dispatch.
+The existing `FOE_API_KEY` secret is used only by the publisher. A source
+manifest check skips the bulk read when the data has not changed. The builder
+reads sequential pages of up to 1,000 records, checks completeness and writes
+the compressed asset before its manifest.
+
+The published file contains full building IDs, eras, dimensions, road and
+duration flags and nonzero values for the 48 supported metrics. Anyone with
+the release can read those values. The workflow excludes raw API responses,
+names, credentials and city data. Review this distribution scope before merging.
+
+Desktop builds try to bundle a verified copy. The app checks GitHub for updates
+in the background and keeps the last usable copy if a download fails.
+A source installation or desktop build without a bundled copy needs one
+successful download. If statistics are missing, reopen the app online and
+select **Retry** after the download. The rest of the planner works without
+the file. `FOEOPT_NO_UPDATE=1` disables the background catalog and stats checks.
+
+## Reproducing the benchmark
+
+From the repository root with the development dependencies installed on Linux
+or macOS, run the following commands.
+
+```sh
+(cd frontend && npm ci && npm test && npm run build)
+python -m pytest -q tests/test_efficiency.py
+python -m scripts.bench_efficiency
+```
+
+The benchmark uses generated data with eight nonzero metrics per building and
+era. It measures gzip size, median decode and validation time over five runs,
+median projection and JSON encoding time over 15 runs, and 200 preset switches
+in Node after 50 warm-ups. Switch times exclude page rendering and network I/O.
+No private API or city files are required.
