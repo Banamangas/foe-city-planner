@@ -202,6 +202,8 @@ def main(argv=None):
                    help="the position model places the no-road buildings too (Phase D)")
     p.add_argument("--seed-input", action="store_true",
                    help="start from the uploaded city when it is legal")
+    p.add_argument("--trim-roads", action="store_true",
+                   help="shorten the starting and final road networks with local moves")
     p.add_argument("--scheduler", choices=["batch", "queue"], default="batch",
                    help="batch: one pool dispatch per level batch (historical); "
                         "queue: persistent workers fed across levels (backlog S1)")
@@ -298,6 +300,7 @@ def main(argv=None):
         road_witness=args.road_witness,
         fillers_in_model=args.fillers_in_model,
         seed_input=args.seed_input,
+        trim_roads=args.trim_roads,
         scheduler=args.scheduler,
         early_publish=args.early_publish,
         closure=args.closure,

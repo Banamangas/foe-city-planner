@@ -192,11 +192,12 @@ def _submit_and_capture(monkeypatch, **kwargs):
 def test_submit_threads_advanced_params_into_the_search(monkeypatch):
     captured = _submit_and_capture(
         monkeypatch, time_box=0.1, pattern_family="lane", lane_cap=9,
-        stub_priority=True, symmetry_breaking=True)
+        stub_priority=True, symmetry_breaking=True, trim_roads=True)
     assert captured["pattern_family"] == "lane"
     assert captured["lane_cap"] == 9
     assert captured["stub_priority"] is True
     assert captured["symmetry_breaking"] is True
+    assert captured["trim_roads"] is True
     assert captured["hint_layout"] is None  # warm start off => no hints
 
 
