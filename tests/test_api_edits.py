@@ -195,3 +195,50 @@ def test_optimize_without_edits_relinks_loose_pieces(client, spy):
     r2 = client.post("/api/optimize", json={"city_id": cid, "time_box": 5,
                                             "relink_chains": False})
     assert set(r2.get_json()) == {"job_id", "options"}
+
+
+def test_catalog_refresh_replaces_cached_definitions(client, city_id, monkeypatch):
+    from foeopt import loader
+
+    path = f"/api/catalog?q=unique_refresh&city_id={city_id}"
+    assert client.get(path).get_json()["results"] == []
+    updated = {**loader._bundled_catalog(),
+               "unique_refresh": {"name": "New", "type": "residential", "width": 1, "length": 1}}
+    monkeypatch.setattr(loader, "_bundled_catalog", lambda: updated)
+    assert [r["id"] for r in client.get(path).get_json()["results"]] == ["unique_refresh"]
+
+
+def test_catalog_reuses_payload_until_the_same_city_is_reloaded(client, monkeypatch):
+    from tests.test_export_v3 import _v3
+    from webapp.cache import CityCache
+
+    data = _v3()
+    saved = {"metaId": "W_MultiAge_GR25A2"}
+    data["storedBuildings"] = [saved]
+    cid = client.post("/api/load", json=data).get_json()["city_id"]
+    calls = []
+    original = CityCache.get_city
+
+    def counted(self, key):
+        calls.append(key)
+        return original(self, key)
+
+    monkeypatch.setattr(CityCache, "get_city", counted)
+    url = f"/api/catalog?city_id={cid}&q=GR25A2"
+    assert client.get(url).get_json()["results"][0]["stored"] == 1
+    assert client.get(url + "&lang=fr").get_json()["results"][0]["stored"] == 1
+    assert len(calls) <= 1
+    data["storedBuildings"].append(saved)
+    assert client.post("/api/load", json=data).get_json()["city_id"] == cid
+    assert client.get(url).get_json()["results"][0]["stored"] == 2
+
+
+def test_catalog_reuse_does_not_bleed_into_another_city(client, city_id):
+    url = f"/api/catalog?city_id={city_id}&q=house"
+    assert "HOUSE" in {r["id"] for r in client.get(url).get_json()["results"]}
+    other = _payload()
+    other["CityEntities"]["HOUSE"]["name"] = "Special dwelling"
+    cid = client.post("/api/load", json=other).get_json()["city_id"]
+    for key, name in [(city_id, "House"), (cid, "Special dwelling"), (city_id, "House")]:
+        rows = client.get(f"/api/catalog?city_id={key}&q=house").get_json()["results"]
+        assert next(row for row in rows if row["id"] == "HOUSE")["name"] == name
