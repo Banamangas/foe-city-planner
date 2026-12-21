@@ -490,7 +490,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
 
     @app.get("/api/stream/<job_id>")
     def api_stream(job_id):
-        if not jobs.exists(job_id):
+        if not jobs.open_stream(job_id):
             return jsonify(error="unknown job"), 404
 
         def layout_events():
@@ -504,11 +504,11 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                 yield from layout_events()
                 if imp is not None:
                     yield f"event: improvement\ndata: {json.dumps(imp)}\n\n"
-                else:
+                elif not jobs.is_done(job_id):
                     st = jobs.status(job_id)
                     yield f"event: heartbeat\ndata: {json.dumps(st)}\n\n"
             while True:
-                imp = jobs.pop_improvement(job_id, timeout=0.05)
+                imp = jobs.pop_improvement(job_id, timeout=0)
                 yield from layout_events()
                 if imp is None:
                     break
@@ -517,7 +517,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # stopped -- one coherent snapshot, so an error is never a bare null.
             final = jobs.snapshot(job_id)
             yield f"event: done\ndata: {json.dumps(final, default=str)}\n\n"
-        return Response(generate(), mimetype="text/event-stream")
+        response = Response(generate(), mimetype="text/event-stream")
+        response.call_on_close(lambda: jobs.close_stream(job_id))
+        return response
 
     @app.post("/api/stop/<job_id>")
     def api_stop(job_id):

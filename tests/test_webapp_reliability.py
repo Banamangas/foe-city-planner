@@ -198,3 +198,55 @@ def test_stream_sends_a_layout_event_per_kept_layout(client, monkeypatch):
     assert [e["id"] for e in events] == [0, 1]
     done = json.loads(body.split("event: done\ndata: ", 1)[1].split("\n", 1)[0])
     assert done["layouts_found"] == 2 and len(done["result"]["layouts"]) == 2
+
+
+def test_stream_pins_completed_job_until_response_closes(client, fake_search, monkeypatch):
+    jobs = client.application.extensions["foeopt_jobs"]
+    monkeypatch.setattr(jobs, "MAX_FINISHED", 2, raising=False)
+    fake_search.gate.set()
+
+    def submit():
+        jid = jobs.submit(_tiny_layout(), time_box=1.0)
+        _wait_done(jobs, jid)
+        return jid
+
+    first = submit()
+    response = client.get(f"/api/stream/{first}", buffered=False)
+    second, third, fourth = submit(), submit(), submit()
+    assert jobs.exists(first) and not jobs.exists(second)
+    assert jobs.exists(third) and jobs.exists(fourth)
+    assert "event: done" in response.get_data(as_text=True)
+    response.close()
+    assert not jobs.exists(first)
+    assert client.get(f"/api/stream/{first}").status_code == 404
+
+
+def test_runner_preserves_lane_levels_in_both_channels(monkeypatch):
+    from dataclasses import replace
+    from tests.test_collector import _city
+
+    class Search:
+        def __init__(self, layout, **kwargs):
+            self.city = layout
+
+        def run(self, on_layout, on_improvement, **kwargs):
+            on_layout(self.city, 6, 6)
+            roads = dict(self.city.roads)
+            roads.update({(x, y): 2 for x in (2, 3) for y in (0, 1)})
+            changed = replace(self.city, roads=roads)
+            on_layout(changed, 6, 6)
+            on_improvement(changed, 6, 6)
+            return {"verdict": "DONE"}
+
+    monkeypatch.setattr(runner_mod, "RoadsFirstSearch", Search)
+    city = _city(4)
+    city.roads.update({(2, 1): 1, (3, 1): 1})
+    jobs = JobManager()
+    jid = jobs.submit(city, time_box=1.0)
+    _wait_done(jobs, jid)
+    rows = jobs.result(jid)["layouts"]
+    assert len(rows) == 2
+    imp = jobs.pop_improvement(jid, timeout=0)
+    assert imp["roads"] == rows[1]["roads"]
+    assert sum(r[2] == 2 for r in imp["roads"]) == 4
+    assert "id" not in imp and "moved" not in imp
