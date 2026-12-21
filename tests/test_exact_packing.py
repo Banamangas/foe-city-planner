@@ -287,7 +287,7 @@ def test_repair_is_clamped_to_one_probe_limit():
     seen = {}
 
     def spy(layout, pat, pos, exact_repair=0.0, exact_workers=8,
-            exact_objective="count", diag=None):
+            exact_objective="count", diag=None, *, try_pattern=False):
         seen["limit"] = exact_repair
         seen["workers"] = exact_workers
         return ("OK", None, 0)

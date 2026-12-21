@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
+from foeopt.anchor_grid import AnchorGrid
 from foeopt.model import Building, Footprint, Layout, Region, contact_cells
 from foeopt.bounds import pick_k_start
 from foeopt.corpus import CorpusWriter
@@ -173,32 +174,19 @@ def _pin_paths(pinned, pins, region: set[Cell], blocked: set[Cell],
 
 
 def _trunk(region: set[Cell], th: Footprint, side: str) -> list[Cell]:
-    if side == "top":
-        line = [(x, th.y - 1) for x in range(-1000, 1000)]
-        anchor = (th.x, th.y - 1)
-    elif side == "bottom":
-        line = [(x, th.y + th.length) for x in range(-1000, 1000)]
-        anchor = (th.x, th.y + th.length)
-    elif side == "left":
-        line = [(th.x - 1, y) for y in range(-1000, 1000)]
-        anchor = (th.x - 1, th.y)
-    else:
-        line = [(th.x + th.width, y) for y in range(-1000, 1000)]
-        anchor = (th.x + th.width, th.y)
-    if anchor not in region:
+    """Contiguous row or column beside the Town Hall, in increasing order."""
+    x, y = _th_anchor_cell(th, side)
+    if (x, y) not in region:
         return []
-    idx = line.index(anchor)
-    run = [anchor]
-    for i in range(idx - 1, -1, -1):
-        if line[i] in region:
-            run.insert(0, line[i])
-        else:
-            break
-    for i in range(idx + 1, len(line)):
-        if line[i] in region:
-            run.append(line[i])
-        else:
-            break
+    dx, dy = (1, 0) if side in ("top", "bottom") else (0, 1)
+    while (x - dx, y - dy) in region:
+        x -= dx
+        y -= dy
+    run = []
+    while (x, y) in region:
+        run.append((x, y))
+        x += dx
+        y += dy
     return run
 
 
@@ -216,7 +204,7 @@ COMB_MODES = ("both", "alternate")
 def generate_patterns(region: set[Cell], tw: int, tl: int, k: int,
                       rng: random.Random, max_patterns: int,
                       th_mode: str = "coarse",
-                      modes: tuple[str, ...] | None = None) -> list[Pattern]:
+                      modes: tuple[str, ...] | None = None, *, check_budget=None) -> list[Pattern]:
     """Comb family: a trunk along one town-hall side plus perpendicular teeth.
 
     `modes` selects which branch policies to emit. "both" grows a tooth from
@@ -235,6 +223,8 @@ def generate_patterns(region: set[Cell], tw: int, tl: int, k: int,
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
     for th in th_anchor_candidates(region, tw, tl, mode=th_mode):
+        if check_budget is not None:
+            check_budget()
         th_cells = th.cells()
         reg = region
         for side in ("top", "bottom", "left", "right"):
@@ -312,7 +302,7 @@ def generate_lane_patterns(region: set[Cell], tw: int, tl: int, k: int,
                            rng: random.Random, max_patterns: int,
                            th_mode: str = "coarse",
                            max_lane_len: int | None = None,
-                           pitches: tuple[int, ...] | None = None) -> list[Pattern]:
+                           pitches: tuple[int, ...] | None = None, *, check_budget=None) -> list[Pattern]:
     """Parallel double-loaded-lane family: unlike generate_patterns's comb
     (single trunk consuming budget//2 regardless of need, short teeth), this
     grows a *minimal* trunk -- only as long as needed to connect the TH to
@@ -339,6 +329,8 @@ def generate_lane_patterns(region: set[Cell], tw: int, tl: int, k: int,
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
     for th in th_anchor_candidates(region, tw, tl, mode=th_mode):
+        if check_budget is not None:
+            check_budget()
         th_cells = th.cells()
         reg = region
         for side in ("top", "bottom", "left", "right"):
@@ -440,7 +432,7 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
                                  skew: float = NONUNIFORM_SKEW,
                                  quality_index_band: tuple[int, int] | None = None,
                                  pins: list[tuple] | None = None,
-                                 extra_gap: int | None = None
+                                 extra_gap: int | None = None, *, check_budget=None
                                  ) -> list[Pattern]:
     """Trunk-and-branch skeletons with IRREGULAR seed gaps and UNEQUAL branch
     lengths -- the comb/lane topology with its two arbitrary uniformity
@@ -474,11 +466,12 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     if extra_gap is not None and tuple(gaps) == tuple(NONUNIFORM_GAPS):
         base = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode, gaps=gaps, skew=skew,
-            quality_index_band=quality_index_band, pins=pins)
+            quality_index_band=quality_index_band, pins=pins, check_budget=check_budget)
         seen_roads = {p.roads for p in base}
         extra = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode,
-            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins)
+            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins,
+            check_budget=check_budget)
         return base + [p for p in extra if p.roads not in seen_roads]
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
@@ -492,6 +485,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     pinned: tuple = ()
     dist_cache: dict = {}
     while len(out) < max_patterns and attempts < limit:
+        if check_budget is not None and attempts % 16 == 0:
+            check_budget()
         attempts += 1
         th = rng.choice(anchors)
         th_cells = th.cells()
@@ -701,23 +696,6 @@ def _anchor_candidates(b: Building, region: set[Cell], blocked: set[Cell],
             if not (cells <= region) or (cells & blocked):
                 continue
             if any(c in roads for c in contact_cells(b, x, y)):
-                out.append((x, y))
-    return out
-
-
-def _lane_anchor_candidates(b: Building, region: set[Cell], blocked: set[Cell],
-                            lane_cells: set[Cell]) -> list[tuple[int, int]]:
-    """Anchors for a two-lane building: its contact edge must reach a candidate
-    two-lane tile cell (the tile, not the skeleton, connects it to the TH)."""
-    out = []
-    w, l = b.footprint.width, b.footprint.length
-    x0, y0, x1, y1 = _bbox(region)
-    for y in range(y0, y1 - l + 2):
-        for x in range(x0, x1 - w + 2):
-            cells = Footprint(x, y, w, l).cells()
-            if not (cells <= region) or (cells & blocked):
-                continue
-            if contact_cells(b, x, y) & lane_cells:
                 out.append((x, y))
     return out
 
@@ -944,20 +922,6 @@ def _filler_key(b: Building) -> tuple:
     return (b.footprint.width, b.footprint.length, "filler", 0)
 
 
-def _free_anchor_candidates(b: Building, region: set[Cell],
-                            blocked: set[Cell]) -> list[tuple[int, int]]:
-    """Every anchor inside the region off `blocked` (no contact needed)."""
-    out = []
-    w, l = b.footprint.width, b.footprint.length
-    x0, y0, x1, y1 = _bbox(region)
-    for y in range(y0, y1 - l + 2):
-        for x in range(x0, x1 - w + 2):
-            cells = Footprint(x, y, w, l).cells()
-            if cells <= region and not (cells & blocked):
-                out.append((x, y))
-    return out
-
-
 def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Building],
                     needed: dict | None = None, m=None, fillers=None,
                     soft: bool = False, cost: list | None = None,
@@ -996,16 +960,25 @@ def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Buildin
     if any(key[3] >= 2 for key in classes):
         tile_on: dict[Cell, list] = {}
         tile_xy: dict = {}
+        on_skeleton: dict[Cell, list] = {}
         for (tx, ty) in _lane_tiles(pattern, region):
             cells = Footprint(tx, ty, 2, 2).cells()
             u = m.NewBoolVar(f"lane_{tx}_{ty}")
             tiles.append(((tx, ty), u, cells))
+            # Off the skeleton, cover already excludes overlapping tiles.
+            # On it, a tile can upgrade a road, but never share it with a
+            # second 2x2 tile, even if this is a soft road.
+            for c in cells & pattern.roads:
+                on_skeleton.setdefault(c, []).append(u)
             for c in cells - blocked:      # tile cells off the skeleton occupy space
                 if c in soft_cells:
                     tile_on.setdefault(c, []).append(u)
                     tile_xy.setdefault(c, set()).add((tx, ty))
                 else:
                     cover.setdefault(c, []).append(u)
+        for us in on_skeleton.values():
+            if len(us) > 1:
+                m.AddAtMostOne(us)
         for c, us in tile_on.items():      # road here if needed OR under a tile
             r = m.NewBoolVar(f"r{c[0]}_{c[1]}")
             m.AddImplication(needed[c], r)
@@ -1019,15 +992,17 @@ def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Buildin
         if not tiles:
             return None
         lits[LANE_KEY] = [(xy, u) for xy, u, _ in tiles]
+    # Free space and road contact are independent: soft road cells can host
+    # buildings, and a two-lane consumer must reach a candidate tile.
+    grid = AnchorGrid(*_bbox(region))
+    free = grid.mask(region - blocked)
+    roads = grid.mask(contact_roads)
+    lane_cells = grid.mask(c for _, _, cells in tiles for c in cells)
     tile_users: dict = {}
     for key, members in classes.items():
         w, l = key[0], key[1]
         lane = key[3] >= 2
-        if lane:
-            lane_cells = set().union(*(cells for _, _, cells in tiles))
-            opts = _lane_anchor_candidates(members[0], region, blocked, lane_cells)
-        else:
-            opts = _anchor_candidates(members[0], region, blocked, contact_roads)
+        opts = grid.cells(grid.adjacent(free, lane_cells if lane else roads, members[0]))
         row = []
         for (x, y) in opts:
             touch = None
@@ -1077,7 +1052,7 @@ def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Buildin
             classes[key].append(b)
             continue
         row = []
-        for (x, y) in _free_anchor_candidates(b, region, blocked):
+        for (x, y) in grid.cells(grid.fits(free, key[0], key[1])):
             v = m.NewBoolVar(f"f{key[0]}x{key[1]}_{x}_{y}")
             row.append(((x, y), v))
             for c in Footprint(x, y, key[0], key[1]).cells():
@@ -1542,23 +1517,12 @@ def _place_fillers(grid: Grid, fillers: list[Building], cand: Layout) -> list[Bu
     Returns the ones that did not fit (empty list == success). Appends the
     placed ones to `cand.buildings`.
 
-    Two deliberate choices, both measured on 12 real FR16 failures
-    (tasks/lessons.md 2026-07-31):
-
-    **best-fit, not first-fit.** Placing each building in the TIGHTEST spot --
-    the one with most blocked neighbours -- instead of the first spot found
-    stops a large early building from cutting a usable region in half. It
-    recovered **6 of 12** otherwise-failed layouts; first-fit recovered 0 and a
-    cheaper reordering recovered 2. It costs 16x more than first-fit but that is
-    2.7ms -> 42ms on FR16 and 27ms -> 434ms on darkzig: **at most 1.45% of a
-    single 30s probe**, and it runs once per SAT.
-
-    **No early exit.** The old code returned at the first building that did not
-    fit, discarding every placement it could still have made -- measured, it
-    placed 11 of 32 where continuing places 31. Continuing costs nothing and
-    means the caller can report "placed 30 of 32" instead of a bare failure.
+    Best fit recovered 6 of 12 otherwise failed FR16 layouts. Keep going after
+    a miss so the caller can report every unplaced building. Each score is a
+    count of neighbouring cells, including repeated contact with one building.
     """
-    placed_any: list[Building] = []
+    if not fillers:
+        return []
     unplaced: list[Building] = []
     # Same size: one building type after another, most common first, so the
     # tie-break below can grow blocks of identical buildings.
@@ -1566,49 +1530,43 @@ def _place_fillers(grid: Grid, fillers: list[Building], cand: Layout) -> list[Bu
     order = sorted(fillers, key=lambda b: (-(b.footprint.width * b.footprint.length),
                                            b.footprint.width, b.footprint.length,
                                            -count[b.cityentity_id], b.cityentity_id))
-    owner: dict = {}
+    board = AnchorGrid(0, 0, grid.width - 1, grid.height - 1)
+    free = board.mask((x, y) for y in range(grid.height) for x in range(grid.width)
+                      if grid.is_available((x, y)))
+    by_type = collections.defaultdict(int)
+    by_size = collections.defaultdict(int)
+
+    def remember(b: Building) -> int:
+        cells = board.mask(b.footprint.cells())
+        by_type[b.cityentity_id] |= cells
+        by_size[b.footprint.width, b.footprint.length] |= cells
+        return cells
+
     for p in cand.buildings:
-        for c in p.footprint.cells():
-            owner[c] = p
+        remember(p)
     for b in order:
         bw, bl = b.footprint.width, b.footprint.length
-        best, best_score = None, None
-        for y in range(grid.height - bl + 1):
-            for x in range(grid.width - bw + 1):
-                if not grid.fits(x, y, bw, bl):
-                    continue
-                # tightness = how enclosed this spot is; prefer the most enclosed.
-                # Only among equally tight spots: next to a copy of the same
-                # building, then next to a building of the same size (grouping,
-                # 2026-12-20: 30 app runs on two machines, roads even, about 18%
-                # fewer buildings left without a twin on a 4x2-thread laptop).
-                tight = same = size = 0
-                for c in ([(x + dx, yy) for dx in range(bw) for yy in (y - 1, y + bl)]
-                          + [(xx, y + dy) for dy in range(bl) for xx in (x - 1, x + bw)]):
-                    if not grid.fits(c[0], c[1], 1, 1):
-                        tight += 1
-                        o = owner.get(c)
-                        if o is not None:
-                            same += o.cityentity_id == b.cityentity_id
-                            size += (o.footprint.width, o.footprint.length) == (bw, bl)
-                score = (tight, same, size)
-                if best_score is None or score > best_score:
-                    best, best_score = (x, y), score
-        if best is None:
+        best = board.fits(free, bw, bl)
+        if not best:
             unplaced.append(b)
             continue
-        grid.occupy(best[0], best[1], bw, bl)
-        nb = replace(b, footprint=Footprint(best[0], best[1], bw, bl))
+        # Most enclosed first, then neighbours of the same type, then size.
+        # The first remaining bit breaks exact ties in the old scan order.
+        border = Footprint(0, 0, bw, bl).border_cells()
+        best = board.most_contacts(best, ~free, border)
+        best = board.most_contacts(best, by_type[b.cityentity_id] & ~free, border)
+        best = board.most_contacts(best, by_size[bw, bl] & ~free, border)
+        x, y = next(board.cells(best))
+        grid.occupy(x, y, bw, bl)
+        nb = replace(b, footprint=Footprint(x, y, bw, bl))
         cand.buildings.append(nb)
-        for c in nb.footprint.cells():
-            owner[c] = nb
-        placed_any.append(b)
+        free &= ~remember(nb)
     return unplaced
 
 
 def witness_network(cand: Layout, witness, fixed: dict | None) -> dict | None:
-    """The objective's selected forest (Codex T1) as a road network for `cand`:
-    the `needed` cells at level 1 plus the fixed two-lane tile, pruned like
+    """The probe's skeleton or the objective's forest as a network for `cand`:
+    the supplied cells at level 1 plus the fixed two-lane tiles, pruned like
     route() output. None unless it is a legal network for `cand` (every cell in
     the region and off every footprint, every consumer served from the TH)."""
     if not witness:
@@ -1629,7 +1587,8 @@ def witness_network(cand: Layout, witness, fixed: dict | None) -> dict | None:
 def validate(layout_src: Layout, pattern: Pattern, positions: dict,
              exact_repair: float = 0.0, exact_workers: int = 8,
              exact_objective: str = "count",
-             diag: dict | None = None, witness=None) -> tuple[str, Layout | None, int]:
+             diag: dict | None = None, witness=None, *,
+             try_pattern: bool = False) -> tuple[str, Layout | None, int]:
     """Turn a SAT consumer placement into a full, legal layout.
 
     `diag`, if given, is filled with how the filler stage went -- `placed`,
@@ -1642,7 +1601,9 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
     that would otherwise be thrown away as SAT_FILLER_FAIL, and is hinted with
     the greedy packing so it can never do worse. See foeopt/exact_packing.py.
 
-    `witness` (Codex T1): the skeleton cells `minimize_needed` selected. When
+    `try_pattern`: before the objective runs, the original skeleton already
+    serves the placement. Pruning it can beat rebuilding routes from scratch.
+    `witness`: the skeleton cells `minimize_needed` selected. When
     their pruned network is legal and SMALLER than the greedy route, it is
     tried first and the greedy route is the fallback if its fillers fail
     (a smaller network is not always more packable). Measured 2026-11-12: the
@@ -1671,8 +1632,10 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
     # roads; with none chosen, route() refuses rather than fake a 1x1 tile.
     fixed = None
     if any(b.road_level >= 2 for b in placed if b.needs_road):
-        fixed = {c: 2 for (tx, ty) in lane_tiles_of(positions)
-                 for c in Footprint(tx, ty, 2, 2).cells()}
+        tiles = lane_tiles_of(positions)
+        fixed = {c: 2 for tx, ty in tiles for c in Footprint(tx, ty, 2, 2).cells()}
+        if len(fixed) != 4 * len(tiles):
+            return ("INVALID", None, 0)  # overlapping tiles in a saved placement
     t_route = time.monotonic()
     try:
         roads = route(cand, fixed=fixed)
@@ -1682,6 +1645,9 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
         if diag is not None:
             diag["route_s"] = time.monotonic() - t_route
     networks = [] if roads is None else [roads]
+    use_pattern = try_pattern and witness is None
+    if use_pattern:
+        witness = pattern.roads
     wnet = witness_network(cand, witness, fixed) if witness is not None else None
     if wnet is not None and (roads is None or len(wnet) < len(roads)):
         networks.insert(0, wnet)
@@ -1696,8 +1662,11 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
             return ("INVALID", None, 0)
     result = None
     for net in networks:
+        # The extra probe candidate only gets the fast packer. If it fails,
+        # keep the entire exact-repair budget for the original route.
+        quick = use_pattern and net is wnet and len(networks) > 1
         result = _finish_layout(layout_src, cand, th, placed, fillers, net,
-                                exact_repair, exact_workers, exact_objective, diag)
+                                0.0 if quick else exact_repair, exact_workers, exact_objective, diag)
         if result[0] == "OK":
             if diag is not None and witness is not None:
                 diag["witness_used"] = net is wnet
@@ -1800,7 +1769,7 @@ _WORKER_OBJECTIVE_LIMIT: float = 0.0
 # Below this many banded skeletons a level is topped up with unbanded ones.
 BAND_MIN_PATTERNS = 10
 _WORKER_MODEL: str = "item"
-_WORKER_ROAD_WITNESS: bool = False  # Codex T1: validate() also tries the objective's roads
+_WORKER_ROAD_WITNESS: bool = False  # also try the probe and objective networks
 _WORKER_FILLERS_IN_MODEL: bool = False  # Phase D: the position model places fillers too
 _WORKER_RELAXED: bool = False  # position probe maximises the buildings placed (relaxed_probe)
 # Seconds kept back for validate() after the objective solve, and the smallest
@@ -1904,7 +1873,8 @@ def _run_probe(payload: tuple) -> dict:
     vstat, vlay, achieved = validate(
         layout, pat, pos,
         exact_repair=_repair_limit(ctx),
-        exact_workers=_WORKER_PROBE_WORKERS, diag=vdiag)
+        exact_workers=_WORKER_PROBE_WORKERS, diag=vdiag,
+        try_pattern=_WORKER_ROAD_WITNESS)
     phases["validate_total"] = time.monotonic() - t_val
     for key in ("route_s", "fillers_s", "repair_s"):
         if key in vdiag:
@@ -2016,6 +1986,13 @@ def _run_probe_seq(payload: tuple) -> dict:
 LEVEL_STATUSES = ("FEASIBLE", "INFEASIBLE", "INCONCLUSIVE", "UNDERSAMPLED")
 
 
+def _sample_counts(st):
+    # The queue only needs counts once each task owns its pattern.
+    if "sample_counts" in st:
+        return st["sample_counts"]
+    return len(st["pats"]), len(st["surviving"])
+
+
 def classify_level(st: dict) -> tuple[str, int | None]:
     """Four outcomes, distinguished by WHY no layout was found.
 
@@ -2040,9 +2017,12 @@ def classify_level(st: dict) -> tuple[str, int | None]:
     """
     if st["best_achieved"] is not None:
         return ("FEASIBLE", st["best_achieved"])
-    if not st["pats"]:
+    if st.get("generation_cut"):
+        return ("UNDERSAMPLED", None)
+    generated, surviving = _sample_counts(st)
+    if not generated:
         return ("INCONCLUSIVE", None)
-    if st["order"] < len(st["surviving"]):
+    if st["order"] < surviving:
         return ("UNDERSAMPLED", None)
     return ("INCONCLUSIVE" if st["saw_nonproof_failure"] else "INFEASIBLE", None)
 
@@ -2061,9 +2041,9 @@ def _fill_coverage(state: dict, ks, coverage: dict | None) -> None:
         st = state.get(k)
         if st is None:
             continue
-        coverage[k] = {"generated": len(st["pats"]),
-                       "surviving": len(st["surviving"]),
-                       "probed": min(st["order"], len(st["surviving"]))}
+        generated, surviving = _sample_counts(st)
+        coverage[k] = {"generated": generated, "surviving": surviving,
+                       "probed": min(st["order"], surviving)}
 
 
 def new_filler_stats() -> dict:
@@ -2098,8 +2078,12 @@ def _effective_deadline(params) -> float:
             else min(params.deadline, slice_deadline))
 
 
+class _GenerationStopped(Exception):
+    """Unwind a nested pattern draw without returning a partial sample."""
+
+
 def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
-                     scorer=None, score_threshold=None) -> dict[int, dict]:
+                     scorer=None, score_threshold=None, should_stop=None) -> dict[int, dict]:
     """Generate + prefilter (+ score) every level of `ks`, in order, against
     the shared `rng`: the per-level probing state both schedulers consume."""
     th = layout.townhall.footprint
@@ -2116,10 +2100,16 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
     # N7: low-freedom composites are placed like the TH (nonuniform only).
     pins = (chain_pins(region, consumers, params.chain_anchors)
             if getattr(params, "chain_anchors", 0) and family == "nonuniform" else None)
-    state: dict[int, dict] = {}
-    for k in ks:
+    deadline = _effective_deadline(params) if hasattr(params, "deadline") else float("inf")
+
+    def check_budget():
+        if time.monotonic() >= deadline or (should_stop is not None and should_stop()):
+            raise _GenerationStopped
+
+    def generate(k):
+        check_budget()
         t_gen = time.monotonic()
-        gen_kwargs = {"th_mode": th_mode}
+        gen_kwargs = {"th_mode": th_mode, "check_budget": check_budget}
         if family == "lane":
             gen_kwargs["max_lane_len"] = getattr(params, "lane_cap", None)
             if getattr(params, "lane_pitches", None) is not None:
@@ -2150,7 +2140,9 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
             profile.add("generate", time.monotonic() - t_gen)
         t_pre = time.monotonic()
         surviving = []
-        for pat in pats:
+        for i, pat in enumerate(pats):
+            if i % 16 == 0:
+                check_budget()
             reason = prefilter(pat, region, consumers, fillers)
             if reason is not None:
                 log({"k": k, "params": pat.params, "status": "PREFILTERED",
@@ -2160,14 +2152,29 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
         if profile is not None:
             profile.add("prefilter", time.monotonic() - t_pre)
         if scorer is not None and surviving:
-            scored = [(scorer(pat), pat) for pat in surviving]
+            scored = []
+            for i, pat in enumerate(surviving):
+                if i % 16 == 0:
+                    check_budget()
+                scored.append((scorer(pat), pat))
             if score_threshold is not None:
                 scored = [sp for sp in scored if sp[0] >= score_threshold]
             scored.sort(key=lambda sp: sp[0], reverse=True)
             surviving = [pat for _, pat in scored]
-        state[k] = {"pats": pats, "surviving": surviving, "best_achieved": None,
-                    "saw_nonproof_failure": False, "order": 0}
+        check_budget()
+        return pats, surviving
 
+    state: dict[int, dict] = {}
+    cut = False
+    for k in ks:
+        pats, surviving = [], []
+        if not cut:
+            try:
+                pats, surviving = generate(k)
+            except _GenerationStopped:
+                cut = True
+        state[k] = {"pats": pats, "surviving": surviving, "best_achieved": None,
+                    "saw_nonproof_failure": False, "order": 0, "generation_cut": cut}
     return state
 
 
@@ -2281,7 +2288,11 @@ def _probe_levels_batch(layout, region, consumers, ks, rng, params, log, pool=No
         filler_stats = new_filler_stats()
     effective_deadline = _effective_deadline(params)
     state = _generate_levels(layout, region, consumers, ks, rng, params, log,
-                             scorer=scorer, score_threshold=score_threshold)
+                             scorer=scorer, score_threshold=score_threshold,
+                             should_stop=getattr(params, "should_stop", None))
+    if any(st["generation_cut"] for st in state.values()):
+        _fill_coverage(state, ks, coverage)
+        return {k: classify_level(state[k]) for k in ks}
     handle_result = _result_handler(state, params, log, on_improvement=on_improvement,
                                     corpus=corpus, filler_stats=filler_stats)
     if pool is None:
@@ -2411,7 +2422,7 @@ class RoadsFirstSearch:
                  rebase_first: float = 0.0,
                  relaxed_probe: bool = False,
                  spacing_draws: bool = False,
-                 full_lanes: bool = False):
+                 full_lanes: bool = False, trim_roads: bool = False):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2431,6 +2442,7 @@ class RoadsFirstSearch:
         # incumbent, and the end-of-run rebased polish improves whichever layout
         # is best (2026-11-13: FR24 232 -> 227, where every skeleton family fails).
         self.seed_input = seed_input
+        self.trim_roads = trim_roads
         # Q2: how the end-of-run polishes keep needed cells connected (CLOSURES).
         if closure not in CLOSURES:
             raise ValueError(f"closure must be one of {CLOSURES}")
@@ -2822,12 +2834,38 @@ class RoadsFirstSearch:
             latest.update(layout=vlay, k=k, achieved=achieved)
             if user_cb is not None:
                 user_cb(vlay, k, achieved)
+
+        def trim_latest(end):
+            # Charge both attempts to the time box. Stop between road cells,
+            # including on a user cancellation, and never replace a better plan.
+            if not self.trim_roads or latest["layout"] is None:
+                return
+            from foeopt.trim_roads import trim_roads
+
+            def stopped():
+                return time.monotonic() >= end or (should_stop is not None and should_stop())
+
+            t = time.monotonic()
+            out = trim_roads(latest["layout"], military=self.military,
+                             off_road=self.off_road, should_stop=stopped)
+            profile.add("trim_roads", time.monotonic() - t)
+            if (len(out.roads) < latest["achieved"] and
+                    legality_check(out, self.source_layout, military=self.military,
+                                   off_road=self.off_road).ok):
+                report_layout(self, out, latest["k"], len(out.roads))
+                on_improvement(out, latest["k"], len(out.roads))
+
         self.solved_networks = []
         if self.seed_input:
             _phase("seed")
         seed_info = self._seed_from_input(on_improvement) if self.seed_input else None
         first_info = None
         first_spent = 0.0
+        if self.trim_roads and latest["layout"] is not None:
+            start = time.monotonic()
+            trim_latest(start + min(0.25, self.time_box * 0.05))
+            first_spent = time.monotonic() - start
+        seed_layout = latest["layout"]
         if self.rebase_first > 0 and seed_info and seed_info.get("used"):
             from foeopt.incumbent_polish import polish_rebased
             t_first = time.monotonic()
@@ -2836,7 +2874,7 @@ class RoadsFirstSearch:
                     self, latest["layout"], latest["achieved"],
                     t_first + min(self.rebase_first, self.time_box * 0.25),
                     on_improvement, should_stop, k=latest["k"])
-            first_spent = time.monotonic() - t_first
+            first_spent += time.monotonic() - t_first
         layout = self.layout
         region = set(layout.region.cells)
         consumers = layout.road_needing()
@@ -2917,6 +2955,7 @@ class RoadsFirstSearch:
             relaxed_probe=self.relaxed_probe,
         )
         params.profile = profile
+        params.should_stop = should_stop
         params._on_layout = self._on_layout
         params._cb_errors = cb_errors
 
@@ -3122,6 +3161,15 @@ class RoadsFirstSearch:
                                        on_improvement, should_stop,
                                        starts=self.mutation_starts, init_args=init_args)
 
+        def finish():
+            if latest["layout"] is not seed_layout:
+                trim_latest(hard_deadline)
+            if self.exact_finish and latest["layout"] is not None:
+                with profile.timed("finish_exact"):
+                    return self._apply_exact_finish(latest, on_improvement, hard_deadline,
+                                                    should_stop)
+            return None
+
         full_lanes_info = None
         try:
             if (self.full_lanes and latest["layout"] is None
@@ -3235,7 +3283,7 @@ class RoadsFirstSearch:
                             full_lanes_info["start"] = start_info
                     # The walk found nothing, but a seeded incumbent (the uploaded
                     # city) still gets the rebased polish and the exact finish.
-                    rebase_info = exact_info = None
+                    rebase_info = None
                     if self.rebase_s > 0 and latest["layout"] is not None:
                         from foeopt.incumbent_polish import polish_rebased
                         with profile.timed("finish_rebased_polish"):
@@ -3243,10 +3291,7 @@ class RoadsFirstSearch:
                                 self, latest["layout"], latest["achieved"], polish_deadline,
                                 on_improvement, should_stop, k=latest["k"])
                     mutation_info = _mutation()
-                    if self.exact_finish and latest["layout"] is not None:
-                        with profile.timed("finish_exact"):
-                            exact_info = self._apply_exact_finish(
-                                latest, on_improvement, hard_deadline, should_stop)
+                    exact_info = finish()
                     return {"verdict": "FAMILY_TOO_WEAK", "walk_complete": not truncated,
                             "full_lanes": full_lanes_info,
                             "rebased_first": first_info,
@@ -3352,11 +3397,7 @@ class RoadsFirstSearch:
                     polish_info = self._apply_seed_polish(best_holder, on_improvement,
                                                           should_stop=_stop_polish,
                                                           incumbent=latest["achieved"])
-            exact_info = None
-            if self.exact_finish and latest["layout"] is not None:
-                with profile.timed("finish_exact"):
-                    exact_info = self._apply_exact_finish(latest, on_improvement,
-                                                          hard_deadline, should_stop)
+            exact_info = finish()
             if latest["achieved"] is not None:
                 best = latest["achieved"] if best is None else min(best, latest["achieved"])
             # UNDERSAMPLED counts as unknown: the level was not finished, so it

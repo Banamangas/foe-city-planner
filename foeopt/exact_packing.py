@@ -48,21 +48,11 @@ from __future__ import annotations
 import collections
 from dataclasses import replace
 
+from foeopt.anchor_grid import AnchorGrid
 from foeopt.model import Building, Footprint
 
 Cell = tuple[int, int]
 Placement = tuple[Building, int, int]
-
-
-def _positions(free: set[Cell], w: int, h: int, bw: int, bl: int) -> list[Cell]:
-    """Every anchor where a bw x bl rectangle lies wholly inside `free`."""
-    out = []
-    for y in range(h - bl + 1):
-        for x in range(w - bw + 1):
-            if all((x + dx, y + dy) in free
-                   for dx in range(bw) for dy in range(bl)):
-                out.append((x, y))
-    return out
 
 
 def exact_pack(free: set[Cell], width: int, height: int,
@@ -95,9 +85,11 @@ def exact_pack(free: set[Cell], width: int, height: int,
     cover: dict[Cell, list] = collections.defaultdict(list)
     # size class -> {position: var}
     cls_vars: dict[tuple[int, int], dict[Cell, object]] = {}
+    grid = AnchorGrid(0, 0, width - 1, height - 1)
+    available = grid.mask(free)
     for (bw, bl), group in by_size.items():
         vars_at: dict[Cell, object] = {}
-        for (x, y) in _positions(free, width, height, bw, bl):
+        for (x, y) in grid.cells(grid.fits(available, bw, bl)):
             v = model.NewBoolVar(f"p{bw}x{bl}_{x}_{y}")
             vars_at[(x, y)] = v
             for dx in range(bw):

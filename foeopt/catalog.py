@@ -11,6 +11,7 @@ def _ability_value(defn: dict, key: str) -> str | None:
 class Catalog:
     def __init__(self, defs: dict[str, dict]):
         self._defs = defs
+        self._search_terms = {}
 
     def _def(self, cityentity_id: str) -> dict:
         return self._defs.get(cityentity_id, {})
@@ -87,6 +88,15 @@ class Catalog:
         defn = self._def(cityentity_id)
         localized = (defn.get("names") or {}).get(lang) if lang else None
         return localized or defn.get("name", cityentity_id)
+
+    def search_terms(self, lang: str | None = None):
+        """Normalized ids and names for repeated incremental searches."""
+        terms = self._search_terms.get(lang)
+        if terms is None:
+            terms = tuple((cid, cid.lower(), str(self.name(cid)).lower(),
+                           str(self.name(cid, lang)).lower()) for cid in self._defs)
+            self._search_terms[lang] = terms
+        return terms
 
     def ids(self):
         return self._defs.keys()

@@ -148,7 +148,8 @@ def test_optimize_forwards_all_options_and_echoes_them(stub_city, monkeypatch):
     assert captured["lane_cap"] is None
     assert captured["stub_priority"] is True
     assert captured["k_start"] == 105
-    assert captured["workers"] == DEFAULTS["workers"]  # untouched knobs keep defaults
+    assert captured["workers"] == client.get("/api/options").get_json()["machine"]["workers"]
+    assert captured["concurrent_levels"] == DEFAULTS["concurrent_levels"]
     assert r.get_json()["options"]["patterns"] == 700
 
 
@@ -191,11 +192,12 @@ def _submit_and_capture(monkeypatch, **kwargs):
 def test_submit_threads_advanced_params_into_the_search(monkeypatch):
     captured = _submit_and_capture(
         monkeypatch, time_box=0.1, pattern_family="lane", lane_cap=9,
-        stub_priority=True, symmetry_breaking=True)
+        stub_priority=True, symmetry_breaking=True, trim_roads=True)
     assert captured["pattern_family"] == "lane"
     assert captured["lane_cap"] == 9
     assert captured["stub_priority"] is True
     assert captured["symmetry_breaking"] is True
+    assert captured["trim_roads"] is True
     assert captured["hint_layout"] is None  # warm start off => no hints
 
 

@@ -98,23 +98,54 @@ def test_lns_polish_never_worse_and_preserves_buildings():
     assert res.rounds >= res.accepted >= 0
 
 
-def test_lns_polish_is_deterministic():
-    # repack/anneal budgets pinned to 0.0 (mirrors test_repack_deterministic_given_seed:
-    # a 0.0 budget pins repack to exactly one trial and anneal to its warmup-only pass,
-    # so `base` is byte-identical across runs instead of depending on how many timed
-    # trials/moves fit in the wall-clock window). lns_budget is kept small (0.5s): the
-    # comb fixture's single defect is found and accepted in round 1, and the following
-    # 2s-capped re-anneal slice consumes the rest of the 0.5s budget outright, so the
-    # loop exits after exactly one round on both runs -- deterministic by construction,
-    # not by racing the clock across thousands of no-op corridor probes (which the
-    # unpinned repack/anneal budgets from _lns_kwargs() were observed to do: with
-    # nothing left to improve, the loop busy-spins on find_corridor/rebuild_corridor
-    # for the full lns_budget, and the exact iteration count completed in a fixed wall
-    # -clock window is inherently timing-jittered -- confirmed as an always-reproducing
-    # off-by-a-handful mismatch in `rounds`, not an occasional flake).
-    lay = _comb_layout()
-    kwargs = dict(repack_budget=0.0, anneal_budget=0.0, lns_budget=0.5, seed=0)
-    a = lns_polish(lay, **kwargs)
-    b = lns_polish(lay, **kwargs)
+def test_lns_polish_is_deterministic(monkeypatch):
+    # Real time lets two runs with the same seed try different numbers of
+    # moves. Advance both clocks by a fixed amount per budget check instead.
+    from itertools import count
+    from types import SimpleNamespace
+    from foeopt import anneal, lns
+
+    def replay():
+        ticks = count()
+        clock = SimpleNamespace(monotonic=lambda: next(ticks) / 1000)
+        monkeypatch.setattr(lns, "time", clock)
+        monkeypatch.setattr(anneal, "time", clock)
+        return lns_polish(_comb_layout(), repack_budget=0.0, anneal_budget=0.0,
+                          lns_budget=0.5, seed=0)
+
+    a, b = replay(), replay()
     assert a.final.layout.roads == b.final.layout.roads
+    assert a.final.layout.buildings == b.final.layout.buildings
     assert (a.rounds, a.accepted) == (b.rounds, b.accepted)
+    assert a.rounds >= 1
+
+
+def test_frontage_split_is_computed_only_once_per_repair(monkeypatch):
+    from foeopt import lns
+
+    calls = []
+
+    def counted(frontages):
+        calls.append(frontages)
+        return _partition(frontages)
+
+    monkeypatch.setattr(lns, "_partition", counted)
+    lay = _comb_layout()
+    rng = random.Random(0)
+    run, victims = find_corridor(lay, rng)
+    assert rebuild_corridor(lay, run, victims, rng) is not None
+    assert len(calls) == 1
+
+
+def test_partition_preserves_lowest_mask_on_ties():
+    rng = random.Random(71)
+    for n in range(13):
+        for _ in range(6):
+            values = [rng.randint(1, 8) for _ in range(n)]
+            total = sum(values)
+
+            def cost(mask):
+                left = sum(v for i, v in enumerate(values) if mask & (1 << i))
+                return max(left, total - left)
+
+            assert _partition(values) == min(range(1 << n), key=cost)

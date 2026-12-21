@@ -3,7 +3,9 @@ from __future__ import annotations
 from collections import deque
 from functools import lru_cache
 
-from foeopt.model import Building, Layout, _footprint_border
+from foeopt.legality import two_lane_connected, two_lane_tiles
+from foeopt.model import Layout, _footprint_border
+from foeopt.validate import connected_road_cells
 
 _ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
@@ -37,6 +39,7 @@ def _bfs_path(
     candidates: set[tuple[int, int]],
     starts: set[tuple[int, int]],
     targets: set[tuple[int, int]],
+    neighbours: dict | None = None,
 ) -> list[tuple[int, int]] | None:
     """Shortest path through `candidates` from any start to any target.
 
@@ -46,26 +49,32 @@ def _bfs_path(
     """
     if starts & targets:
         return []  # a target is already connected
-    seen = set(starts)
-    queue: deque[tuple[int, int]] = deque((s, None) for s in starts)
-    parent: dict[tuple[int, int], tuple[int, int] | None] = {s: None for s in starts}
+    # The free cells are constant for every consumer of this layout. Discover
+    # their neighbours lazily and preserve the original BFS tie breaking.
+    if neighbours is None:
+        neighbours = {}
+    queue = deque(starts)
+    parent = dict.fromkeys(starts)
     while queue:
-        cell, _ = queue.popleft()
-        for dx, dy in _ORTHO:
-            n = (cell[0] + dx, cell[1] + dy)
-            if n in seen or n not in candidates:
+        cell = queue.popleft()
+        adjacent = neighbours.get(cell)
+        if adjacent is None:
+            x, y = cell
+            adjacent = [(x + dx, y + dy) for dx, dy in _ORTHO
+                        if (x + dx, y + dy) in candidates]
+            neighbours[cell] = adjacent
+        for n in adjacent:
+            if n in parent:
                 continue
-            seen.add(n)
             parent[n] = cell
             if n in targets:
                 path = [n]
-                p = parent[n]
-                while p is not None and p not in starts:
-                    path.append(p)
-                    p = parent[p]
+                while parent[cell] is not None:
+                    path.append(cell)
+                    cell = parent[cell]
                 path.reverse()
                 return path
-            queue.append((n, cell))
+            queue.append(n)
     return None
 
 
@@ -158,9 +167,19 @@ def route(
     # set of free cells adjacent to the Townhall footprint").
     tree: set[tuple[int, int]] = set(th_roots)
     levels: dict[tuple[int, int], int] = {cell: 1 for cell in th_roots}
+    lane = set()
     if fixed:
-        tree |= set(fixed)
+        if not fixed.keys() <= candidates or two_lane_tiles(fixed) is None:
+            raise RouteError("fixed roads must fit the free cells and use complete tiles")
         levels.update(fixed)
+        seeded = Layout(layout.region, layout.buildings, layout.townhall, levels)
+        lane = two_lane_connected(seeded)
+        # A detached tile is still kept, but cannot supply a building until
+        # connected. Only level-2 paths can supply level-2 consumers.
+        if len(lane) == len(fixed):
+            tree |= set(fixed)
+        else:
+            tree.update(connected_road_cells(seeded))
 
     thx, thy = layout.townhall.footprint.x, layout.townhall.footprint.y
     consumers = sorted(
@@ -170,21 +189,19 @@ def route(
         ),
     )
 
+    neighbours = {}
     for b in consumers:
         if fixed is not None and b.road_level >= 2:
-            lane = [c for c in b.footprint.border_cells() if fixed.get(c, 0) >= b.road_level]
-            if not lane:
-                raise RouteError(f"no two-lane tile touches {b.name} ({b.entity_id})")
+            if b.footprint.border_cells().isdisjoint(lane):
+                raise RouteError(f"no connected two-lane tile touches {b.name} ({b.entity_id})")
             continue
         targets = b.footprint.border_cells() & candidates
         if not targets:
             raise RouteError(f"no free border cell for {b.name} ({b.entity_id})")
         # already covered by an existing connected tree cell?
-        if any(t in tree for t in targets):
-            connector = next(t for t in targets if t in tree)
-        else:
-            starts = tree
-            path = _bfs_path(candidates, starts, targets)
+        connector = next((t for t in targets if t in tree), None)
+        if connector is None:
+            path = _bfs_path(candidates, tree, targets, neighbours)
             if path is None:
                 raise RouteError(f"cannot reach {b.name} ({b.entity_id})")
             for cell in path:
@@ -193,8 +210,7 @@ def route(
             connector = path[-1]
         levels[connector] = max(levels.get(connector, 1), b.road_level)
 
-    roads = dict(levels)
-    return _prune(layout, roads, keep=set(fixed or ()))
+    return _prune(layout, levels, keep=set(fixed or ()))
 
 
 def _prune(
@@ -204,51 +220,49 @@ def _prune(
 ) -> dict[tuple[int, int], int]:
     """Remove redundant road cells, keeping every consumer connected & covered.
 
-    Building positions are fixed during pruning, so consumer borders and the
-    Townhall border are computed once. Each pass finds all articulation points
-    in one O(roads) Tarjan pass; only a non-articulation cell can be removed
-    without disconnecting another road, so we never run a per-cell connectivity
-    BFS. Same deterministic removal order and result as the prior implementation.
+    Removing a non-articulation point cannot disconnect any other reachable
+    cell. Compute reachability once and track the remaining service options
+    per building. Preserve the deterministic reverse cell deletion order.
     """
-    th_border = (
-        layout.townhall.footprint.border_cells() if layout.townhall is not None else set()
-    )
-    consumers = [
-        (b.footprint.border_cells(), b.road_level) for b in layout.road_needing()
-    ]
-
-    def connected(rd: dict[tuple[int, int], int]) -> set[tuple[int, int]]:
-        seen = {c for c in rd if c in th_border}
-        queue: deque[tuple[int, int]] = deque(seen)
-        while queue:
-            cx, cy = queue.popleft()
-            for dx, dy in _ORTHO:
-                n = (cx + dx, cy + dy)
-                if n in rd and n not in seen:
-                    seen.add(n)
-                    queue.append(n)
-        return seen
-
+    th_border = layout.townhall.footprint.border_cells() if layout.townhall else set()
     roads = dict(roads)
-    changed = True
-    while changed:
-        changed = False
-        art = _articulation_points(roads, th_border)
-        conn = connected(roads)
-        for cell in sorted(roads, reverse=True):
-            if cell in art or cell in keep:
-                continue  # removing it would disconnect another road from the Townhall
-            # Non-articulation: every other road stays connected. The cell itself
-            # disappears, so each consumer bordering it must keep another covered road.
-            ok = True
-            for border, level in consumers:
-                if cell in border and not any(
-                    c != cell and c in conn and roads.get(c, 0) >= level for c in border
-                ):
-                    ok = False
-                    break
-            if ok:
-                del roads[cell]
-                changed = True
-                break
-    return roads
+    connected = connected_road_cells(Layout(layout.region, layout.buildings,
+                                             layout.townhall, roads))
+    protected = set(keep)
+    users = {}
+    for b in layout.road_needing():
+        border = b.footprint.border_cells()
+        options = {c for c in border if c in connected and roads[c] >= b.road_level}
+        if not options:
+            # Preserve the old behaviour on a partially disconnected input.
+            protected.update(border)
+        elif len(options) == 1:
+            protected.update(options)
+        else:
+            for c in options:
+                users.setdefault(c, []).append(options)
+
+    ordered = sorted(roads.keys() - protected, reverse=True)
+    while True:
+        art = None
+        for cell in ordered:
+            if cell in protected or cell not in roads:
+                continue
+            if cell in connected:
+                x, y = cell
+                degree = int(cell in th_border) + sum(
+                    (x + dx, y + dy) in roads for dx, dy in _ORTHO)
+                # A leaf is always safe. Build the cut set only on demand.
+                if degree > 1:
+                    if art is None:
+                        art = _articulation_points(roads, th_border)
+                    if cell in art:
+                        continue
+            del roads[cell]
+            for options in users.get(cell, ()):
+                options.remove(cell)
+                if len(options) == 1:
+                    protected.update(options)
+            break
+        else:
+            return roads

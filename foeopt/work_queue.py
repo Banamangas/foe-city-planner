@@ -154,6 +154,7 @@ class LevelQueue:
         for p in self.procs:
             p.start()
         self.pending: deque[int] = deque()
+        self._next_expiry = float("inf")
         self.tasks: dict[int, tuple] = {}      # tid -> (run, pat, payload)
         self.outstanding = 0
         self.level_best: dict[int, int] = {}   # k -> best count over all runs
@@ -176,7 +177,8 @@ class LevelQueue:
         deadline = rf._effective_deadline(params)
         state = rf._generate_levels(self.layout, self.region, self.consumers, ks,
                                     self.rng, params, self.log, scorer=self.scorer,
-                                    score_threshold=self.score_threshold)
+                                    score_threshold=self.score_threshold,
+                                    should_stop=self.should_stop)
         handler = rf._result_handler(state, params, self.log,
                                      on_improvement=self.on_improvement,
                                      corpus=self.corpus, filler_stats=self.filler_stats)
@@ -195,8 +197,17 @@ class LevelQueue:
             runs[k].pending += 1
             self.pending.append(tid)
         self.stats["tasks"] += len(order)
+        if order:
+            self._next_expiry = min(self._next_expiry, deadline - rf.PROBE_MIN_S)
         for run in runs.values():
+            # latest_run and the result handler live past this batch. The tasks
+            # already hold the patterns they need, even for late SAT results.
+            st = run.st
+            st["sample_counts"] = rf._sample_counts(st)
+            del st["pats"], st["surviving"]
             self._maybe_settle(run)
+        if self.should_stop is not None and self.should_stop():
+            self.stop()
         self._top_up()
         return list(runs.values())
 
@@ -271,6 +282,7 @@ class LevelQueue:
             if p.is_alive():   # end of run only: never while the walk uses them
                 p.terminate()
                 p.join()
+        self.tasks.clear()
         self.task_q.cancel_join_thread()
         self.result_q.cancel_join_thread()
         if self.profile is not None:
@@ -303,6 +315,11 @@ class LevelQueue:
         if not self.pending:
             return
         stopped = self.stop_event.is_set()
+        # The earliest expiry can lag behind a dispatch. That only causes
+        # one extra scan. A user stop always bypasses the fast path.
+        if not stopped and now < self._next_expiry:
+            return
+        self._next_expiry = float("inf")
         keep: deque[int] = deque()
         touched = []
         for tid in self.pending:
@@ -314,6 +331,7 @@ class LevelQueue:
                 touched.append(run)
             else:
                 keep.append(tid)
+                self._next_expiry = min(self._next_expiry, run.deadline - rf.PROBE_MIN_S)
         self.pending = keep
         for run in touched:
             self._maybe_settle(run)

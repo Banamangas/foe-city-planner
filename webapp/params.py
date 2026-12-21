@@ -111,9 +111,9 @@ OPTION_SPECS: list[dict] = [
         "name": "road_witness", "cli": "--road-witness", "type": "bool",
         "default": False, "advanced": True,
         "group": "search", "label": "Keep the solver's roads",
-        "help": "After each placement objective, also try the road network the "
-                "solver itself selected, and keep it when it is smaller than the "
-                "greedy re-route and every building still fits.",
+        "help": "Try the original road network after the first fit and the solver's "
+                "chosen roads after polishing. Keep the shorter route only when "
+                "every building still fits.",
     },
     {
         "name": "relaxed_probe", "cli": "--relaxed-probe", "type": "bool",
@@ -139,6 +139,14 @@ OPTION_SPECS: list[dict] = [
         "help": "If your uploaded city is game-legal, it is the first result, and "
                 "the final polish tries to improve it on its own roads. Useful "
                 "when the search finds no layout of its own.",
+    },
+    {
+        "name": "trim_roads", "cli": "--trim-roads", "type": "bool",
+        "default": False, "advanced": True,
+        "group": "changes", "label": "Trim road ends",
+        "help": "Remove road ends and move the buildings that would lose access. "
+                "Try this on the starting city and on a new best layout before "
+                "the exact finish. Keep only a fully checked improvement.",
     },
     {
         "name": "scheduler", "cli": "--scheduler", "type": "choice",
@@ -463,7 +471,7 @@ _GROUP_OF: dict[str, str] = {
                      "rebase_iterate", "polish_top", "polish_parallel",
                      "polish_threads"), "polish"),
     **dict.fromkeys(("mutation_polish", "mutation_reserve", "mutation_reserve_min_box",
-                     "mutation_starts", "seed_polish"), "changes"),
+                     "mutation_starts", "seed_polish", "trim_roads"), "changes"),
     **dict.fromkeys(("exact_finish", "exact_finish_workers"), "finish"),
     **dict.fromkeys(("workers", "probe_workers", "concurrent_levels", "scheduler",
                      "early_publish"), "computer"),

@@ -19,9 +19,9 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from foeopt.model import Building, Layout
-from foeopt.validate import canonical_dims, rotated_buildings, unsatisfied
+from foeopt.validate import connected_road_cells
 
-LEGALITY_VERSION = 1
+LEGALITY_VERSION = 2
 _ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
 MILITARY_POLICIES = ("connect", "unconnected")
 
@@ -159,29 +159,59 @@ def check(layout: Layout, reference: Layout, military: str = "connect",
     rep = LegalityReport()
     v = rep.violations
 
-    ref_ids = sorted(b.entity_id for b in reference.buildings)
-    ids = sorted(b.entity_id for b in layout.buildings)
-    if ids != ref_ids:
+    # Candidate placements supply coordinates. Identity, street requirements
+    # and chain metadata come from the reference, even if a packing stage
+    # temporarily marked a building as road-free.
+    original = {b.entity_id: b for b in reference.buildings}
+    placed = {b.entity_id: b for b in layout.buildings}
+    if (original.keys() != placed.keys() or len(placed) != len(layout.buildings)
+            or len(original) != len(reference.buildings)):
         v.append({"rule": "inventory",
-                  "missing": sorted(set(ref_ids) - set(ids)),
-                  "extra": sorted(set(ids) - set(ref_ids)),
-                  "duplicates": len(ids) - len(set(ids))})
-    rot = rotated_buildings(layout, canonical_dims(reference))
-    if rot:
-        v.append({"rule": "rotated", "entities": [b.entity_id for b in rot]})
+                  "missing": sorted(original.keys() - placed.keys()),
+                  "extra": sorted(placed.keys() - original.keys()),
+                  "duplicates": len(layout.buildings) - len(placed)})
 
-    seen: dict[tuple[int, int], int] = {}
+    changed, rotated, halls = [], [], []
+    occupied = set()
+    area = 0
+    for b in layout.buildings:
+        fp = b.footprint
+        occupied.update(fp.cells())
+        area += fp.width * fp.length
+        if b.is_townhall:
+            halls.append(b)
+        src = original.get(b.entity_id)
+        if src is None or src is b:
+            continue
+        if (b.cityentity_id != src.cityentity_id or b.is_townhall != src.is_townhall
+                or b.chain_id != src.chain_id or b.link_positions != src.link_positions):
+            changed.append(b.entity_id)
+        if fp.width != src.footprint.width or fp.length != src.footprint.length:
+            rotated.append(b.entity_id)
+    if changed:
+        v.append({"rule": "identity", "entities": sorted(changed)})
+    if rotated:
+        v.append({"rule": "rotated", "entities": rotated})
+    if (len(halls) != 1 or layout.townhall is None
+            or layout.townhall.entity_id != halls[0].entity_id
+            or layout.townhall.footprint != halls[0].footprint):
+        v.append({"rule": "townhall"})
+
+    # Most layouts are valid. Native set operations can establish that
+    # quickly. Build per-cell diagnostics only when the fast check fails.
     overlap, outside, on_road = set(), set(), set()
     region = reference.region.cells
-    for b in layout.buildings:
-        for c in b.footprint.cells():
-            if c in seen:
-                overlap.update((seen[c], b.entity_id))
-            seen[c] = b.entity_id
-            if c not in region:
-                outside.add(b.entity_id)
-            if c in layout.roads:
-                on_road.add(b.entity_id)
+    if len(occupied) != area or not occupied <= region or not occupied.isdisjoint(layout.roads):
+        seen = {}
+        for b in layout.buildings:
+            for c in b.footprint.cells():
+                if c in seen:
+                    overlap.update((seen[c], b.entity_id))
+                seen[c] = b.entity_id
+                if c not in region:
+                    outside.add(b.entity_id)
+                if c in layout.roads:
+                    on_road.add(b.entity_id)
     for rule, ents in (("overlap", overlap), ("out_of_region", outside),
                        ("on_road", on_road)):
         if ents:
@@ -190,18 +220,31 @@ def check(layout: Layout, reference: Layout, military: str = "connect",
     if bad_road:
         v.append({"rule": "road_out_of_region", "cells": sorted(bad_road)[:20]})
 
-    level1 = [b.entity_id for b in unsatisfied(layout)
-              if b.road_level < 2 and b.entity_id not in off_road]
-    if level1:
-        v.append({"rule": "no_road", "entities": sorted(level1)})
-
-    if two_lane_tiles(layout.roads) is None:
-        v.append({"rule": "two_lane_not_2x2",
-                  "cells": sorted(c for c, l in layout.roads.items() if l >= 2)})
-    if military == "connect":
-        lane = two_lane_connected(layout)
-        bad2 = [b.entity_id for b in two_lane_buildings(layout)
-                if b.entity_id not in off_road and not (b.footprint.border_cells() & lane)]
+    unsupported = [c for c, level in layout.roads.items()
+                   if type(level) is not int or level not in (1, 2)]
+    if unsupported:
+        v.append({"rule": "road_level", "cells": sorted(unsupported)[:20]})
+    else:
+        connected = connected_road_cells(layout)
+        bad1, bad2 = [], []
+        lane = None
+        for src in reference.road_needing():
+            b = placed.get(src.entity_id)
+            if b is None or src.entity_id in off_road:
+                continue
+            if src.road_level < 2:
+                if b.footprint.border_cells().isdisjoint(connected):
+                    bad1.append(src.entity_id)
+            elif military == "connect":
+                if lane is None:
+                    lane = two_lane_connected(layout)
+                if b.footprint.border_cells().isdisjoint(lane):
+                    bad2.append(src.entity_id)
+        if bad1:
+            v.append({"rule": "no_road", "entities": sorted(bad1)})
+        if two_lane_tiles(layout.roads) is None:
+            v.append({"rule": "two_lane_not_2x2",
+                      "cells": sorted(c for c, l in layout.roads.items() if l >= 2)})
         if bad2:
             v.append({"rule": "two_lane_path", "entities": sorted(bad2)})
 

@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import glob
+import heapq
 import hashlib
 import json
 import os
 import tempfile
+import threading
 import time
 import uuid
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
+import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
 from foeopt.catalog import Catalog
@@ -142,22 +145,25 @@ def search_catalog(catalog: Catalog, q: str, limit: int = MAX_CATALOG_RESULTS,
     if not ql and not stored:
         return []
     hits = []
-    for cid in catalog.ids():
-        default = str(catalog.name(cid)).lower()
-        local = str(catalog.name(cid, lang)).lower()
-        match_default = ql in default
-        in_name = match_default or ql in local
-        in_id = ql in cid.lower()
-        if not (in_name or in_id):
+    for cid, key, default, local in catalog.search_terms(lang):
+        in_name = ql in default or ql in local
+        if not in_name and ql not in key:
             continue
+        name = local if ql in local else default
+        rank = 0 if name.startswith(ql) else 1 if in_name else 2
+        hits.append((0 if stored.get(cid) else 1, rank, len(name), name, cid))
+
+    # Order is independent of geometry, chain and road requirements. Resolve
+    # those only for the rows we return, skipping any unplaceable entries.
+    heapq.heapify(hits)
+    rows = []
+    while hits and len(rows) < limit:
+        cid = heapq.heappop(hits)[-1]
         row = _catalog_row(catalog, cid, lang)
         if row is not None:
-            name = local if ql in local else default
-            rank = 0 if name.startswith(ql) else 1 if in_name else 2
             row["stored"] = stored.get(cid, 0)
-            hits.append((0 if row["stored"] else 1, rank, len(name), name, cid, row))
-    hits.sort(key=lambda h: h[:5])
-    return [h[5] for h in hits[:limit]]
+            rows.append(row)
+    return rows
 
 
 _SESSION_MAX_BYTES = 5 * 1024 * 1024
@@ -269,8 +275,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         catalog = Catalog(city_catalog_defs(data))
         buildings = _buildings_summary(layout, catalog)
         stats = city_stats(layout)
+        estimate = road_estimate(layout)
         cache.store_city(city_id, payload, buildings,
-                         len(layout.region.cells), road_estimate(layout), name=name)
+                         len(layout.region.cells), estimate, name=name)
         if data_dir is not None:
             cache.keep_only_city(city_id)
         return {
@@ -278,7 +285,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
             "exportable": can_export(data),
             "region_cells": len(layout.region.cells),
-            "road_estimate": road_estimate(layout),
+            "road_estimate": estimate,
             # Microsecond instance screen (foeopt.bounds.screen_city): tells the
             # user up front whether this city is one the optimiser can help with,
             # instead of returning an empty result after a full time box. FR24
@@ -294,21 +301,42 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             "edits": cache.get_edits(city_id),
         }
 
-    _catalogs: dict[str, Catalog] = {}
+    # Keep one active city. A catalog update replaces the bundled object,
+    # and reloading the same city id can change its stored buildings.
+    search_lock = threading.Lock()
+    search_cache = None
 
     def _catalog_for(city: dict) -> Catalog:
-        cat = _catalogs.get(city["id"])
-        if cat is None:
-            cat = _catalogs[city["id"]] = Catalog(city_catalog_defs(city["payload"]))
-        return cat
+        return Catalog(city_catalog_defs(city["payload"]))
 
-    def _edit_city(city: dict, edits, relink_chains: bool = False) -> tuple:
+    def _search_data(city_id):
+        nonlocal search_cache
+        with search_lock:
+            bundle = loader._bundled_catalog()
+            key = (city_id, cache.revision() if city_id else None)
+            if search_cache is not None and search_cache[0] == key and search_cache[1] is bundle:
+                return search_cache[2]
+            city = cache.get_city(city_id) if city_id else None
+            if city_id and city is None:
+                return None
+            catalog = _catalog_for(city) if city else Catalog(bundle)
+            stored = {}
+            if city:
+                for e in city["payload"].get("storedBuildings") or []:
+                    if isinstance(e, dict) and e.get("metaId"):
+                        stored[e["metaId"]] = stored.get(e["metaId"], 0) + 1
+            search_cache = (key, bundle, (catalog, stored))
+            return catalog, stored
+
+    def _edit_city(city: dict, edits, relink_chains: bool = False, *, layout=None,
+                   catalog=None) -> tuple:
         """(edited layout, report) for a cached city, or raise EditError."""
         if not isinstance(edits, dict):
             raise EditError("edits must be an object {remove: [...], add: [...]}")
-        layout = load_layout_from_dict(city["payload"])
+        if layout is None:
+            layout = load_layout_from_dict(city["payload"])
         return apply_edits(layout, edits.get("remove") or [], edits.get("add") or [],
-                           catalog=_catalog_for(city), relink=edits.get("relink") or {},
+                           catalog=catalog or _catalog_for(city), relink=edits.get("relink") or {},
                            relink_loose=relink_chains)
 
     def _edit_error(exc: EditError):
@@ -407,7 +435,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         edits = data.get("edits")
         relink_chains = data.get("relink_chains", True) is not False
         layout = load_layout_from_dict(city["payload"])
-        has_loose = relink_chains and bool(loose_chain_pieces(layout, _catalog_for(city)))
+        catalog = _catalog_for(city) if relink_chains else None
+        has_loose = relink_chains and bool(loose_chain_pieces(layout, catalog))
         if not has_loose and (not edits or (isinstance(edits, dict)
                                             and not edits.get("remove")
                                             and not edits.get("add"))):
@@ -419,7 +448,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # Echo the resolved options so the client can show exactly what ran.
             return jsonify(job_id=job_id, options=options)
         try:
-            layout, report = _edit_city(city, edits or {}, relink_chains)
+            layout, report = _edit_city(city, edits or {}, relink_chains,
+                                        layout=layout, catalog=catalog)
         except EditError as exc:
             return _edit_error(exc)
         space = report["space"]
@@ -446,18 +476,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
     def api_catalog():
         """Search placeable building types: the bundled catalog plus the
         city's own definitions when `city_id` names a cached city."""
-        city_id = request.args.get("city_id")
-        stored: dict[str, int] = {}
-        if city_id:
-            city = cache.get_city(city_id)
-            if city is None:
-                return jsonify(error="city not found"), 404
-            catalog = _catalog_for(city)
-            for e in city["payload"].get("storedBuildings") or []:
-                if isinstance(e, dict) and e.get("metaId"):
-                    stored[e["metaId"]] = stored.get(e["metaId"], 0) + 1
-        else:
-            catalog = Catalog(city_catalog_defs({}))
+        context = _search_data(request.args.get("city_id"))
+        if context is None:
+            return jsonify(error="city not found"), 404
+        catalog, stored = context
         return jsonify(results=search_catalog(catalog, request.args.get("q", ""),
                                               lang=_lang(), stored=stored))
 

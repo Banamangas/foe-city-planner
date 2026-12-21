@@ -39,7 +39,7 @@ def free_space_of(record_path, city_path):
                   if not b.needs_road and not b.is_townhall}
     fillers = [b for b in lay.buildings if b.entity_id in filler_ids]
 
-    occupied = {tuple(c) for c in rec["roads"]}
+    occupied = {tuple(c[:2]) for c in rec["roads"]}
     for eid, (x, y, w, l) in rec["buildings"].items():
         if int(eid) in filler_ids:
             continue                      # fillers are what we are re-placing

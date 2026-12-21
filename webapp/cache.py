@@ -53,6 +53,11 @@ class CityCache:
             )
             self._conn.commit()
 
+    def revision(self) -> tuple[int, int]:
+        """Cheap invalidation token for local writes and other SQLite connections."""
+        with self._lock:
+            return self._conn.total_changes, self._conn.execute("PRAGMA data_version").fetchone()[0]
+
     def get_city(self, city_id: str) -> dict | None:
         with self._lock:
             row = self._conn.execute(

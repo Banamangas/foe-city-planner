@@ -150,3 +150,57 @@ def test_route_free_param_oracle_on_real_city(city_data, helper_data):
         assert route(cand, free=f) == plain      # byte-identical road dict
         matched += 1
     assert matched > 0 and errors > 0            # the corpus exercised both paths
+
+
+def test_isolated_fixed_tile_cannot_root_an_unconnected_network():
+    from foeopt.legality import check
+    hall = _th(0, 0)
+    tile = {(x, y): 2 for x in (4, 5) for y in (0, 1)}
+    city = Layout(_region(7, 2), [hall, _house(2, 6, 0)], hall)
+    city.roads = route(city, fixed=tile)
+    assert tile.items() <= city.roads.items()
+    assert check(city, city).ok
+
+
+def test_isolated_fixed_tile_cannot_supply_a_two_lane_building():
+    hall = _th(0, 0)
+    tile = {(x, y): 2 for x in (4, 5) for y in (0, 1)}
+    city = Layout(_region(7, 2), [hall, _house(2, 6, 0, level=2)], hall)
+    with pytest.raises(RouteError):
+        route(city, fixed=tile)
+
+
+def test_pruning_matches_independent_connectivity_oracle():
+    import random
+    from dataclasses import replace
+    from foeopt.router import _prune
+    from foeopt.validate import connected_road_cells
+
+    rng = random.Random(45)
+    hall = _th(0, 0)
+    for _ in range(120):
+        cells = [(x, y) for x in range(6) for y in range(6) if (x, y) != (0, 0)]
+        rng.shuffle(cells)
+        bs = [hall] + [_house(i, *p, level=rng.choice([1, 1, 2]))
+                       for i, p in enumerate(cells[:4], 2)]
+        start = {p: rng.choice([1, 1, 2]) for p in cells[4:] if rng.random() < 0.7}
+        keep = set(rng.sample(list(start), min(len(start), 2)))
+        city = Layout(_region(6, 6), bs, hall, start)
+        expected = dict(start)
+        while True:
+            connected = connected_road_cells(replace(city, roads=expected))
+            for cell in sorted(expected.keys() - keep, reverse=True):
+                remaining = {c: level for c, level in expected.items() if c != cell}
+                after = connected_road_cells(replace(city, roads=remaining))
+                if connected - {cell} != after:
+                    continue
+                if any(cell in b.footprint.border_cells() and not any(
+                        remaining[c] >= b.road_level for c in b.footprint.border_cells() & after)
+                       for b in city.road_needing()):
+                    continue
+                expected = remaining
+                break
+            else:
+                break
+        assert _prune(city, start, keep) == expected
+        assert start == city.roads

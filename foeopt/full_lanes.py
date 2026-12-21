@@ -28,6 +28,7 @@ import multiprocessing
 import random
 import time
 
+from foeopt.chains import expand
 from foeopt.model import Footprint
 
 Cell = tuple[int, int]
@@ -108,6 +109,26 @@ def _bfs_path(region, blocked, srcs, dsts):
     return None
 
 
+def _town_hall_choices(anchors: list[Footprint], lanes: set[Cell], horiz: bool,
+                       pitch: int) -> list[Footprint]:
+    """Touch a lane and cover at most one lane row, in original anchor order."""
+    # Transform the lanes once, leaving the cached footprints in city coordinates.
+    # A border never intersects its own footprint, so removing covered cells from
+    # the lanes before checking contact would make no difference.
+    xy = lanes if horiz else {(r, a) for a, r in lanes}
+    across = 1 if horiz else 0
+    choices = []
+    for th in anchors:
+        if th.border_cells().isdisjoint(xy):
+            continue
+        # Two distinct lane rows are at least pitch cells apart.
+        if (th.length if horiz else th.width) > pitch:
+            if len({c[across] for c in th.cells() & xy}) > 1:
+                continue
+        choices.append(th)
+    return choices
+
+
 def make_network(region: set[Cell], th_anchors: list[Footprint], horiz: bool, pitch: int,
                  phase: int, link_frac: float, rng: random.Random, trims=TRIMS):
     """One full-lane network as a roads_first.Pattern, or None."""
@@ -137,14 +158,7 @@ def make_network(region: set[Cell], th_anchors: list[Footprint], horiz: bool, pi
             run = []
     if not lanes:
         return None
-    ok = []
-    for th in th_anchors:
-        cells = {_t(c, horiz) for c in th.cells()}
-        if len({r for _, r in cells & lanes}) > 1:
-            continue
-        border = {_t(c, horiz) for c in th.border_cells()}
-        if border & (lanes - cells):
-            ok.append(th)
+    ok = _town_hall_choices(th_anchors, lanes, horiz, pitch)
     if not ok:
         return None
     th = rng.choice(ok)
@@ -152,6 +166,7 @@ def make_network(region: set[Cell], th_anchors: list[Footprint], horiz: bool, pi
     th_b = {_t(c, horiz) for c in th.border_cells()}
     roads = set(lanes) - th_t
     col = a0 + int(round(link_frac * (a1 - a0)))
+    offsets = sorted(range(-(a1 - a0), a1 - a0 + 1), key=abs)[:60]
     for _ in range(400):
         comps = _components(roads)
         main = set().union(*[c for c in comps if c & th_b])
@@ -160,7 +175,7 @@ def make_network(region: set[Cell], th_anchors: list[Footprint], horiz: bool, pi
             break
         best = None
         for oc in others:
-            for da in sorted(range(-(a1 - a0), a1 - a0 + 1), key=abs)[:60]:
+            for da in offsets:
                 for (a, r) in (c for c in oc if c[0] == col + da):
                     for step in (1, -1):
                         path, rr = [], r + step
@@ -208,7 +223,7 @@ def lane_city(layout) -> bool:
 
 
 def generate(layout, n: int, rng: random.Random) -> list:
-    """Up to `n` distinct full-lane networks (cheap: ~50 ms each)."""
+    """Up to `n` distinct full-lane networks."""
     from foeopt.roads_first import th_anchor_candidates
     region = set(layout.region.cells)
     dirs = directions(layout.road_needing())
@@ -333,7 +348,9 @@ def try_network(layout, pat, threads: int, end: float) -> dict:
     if vst != "OK":
         row["status"] = vst
         return row
-    rep = check(vlay, layout, military="connect")
+    # validate() expands rigid chains. Compare the same inventory and recheck
+    # every original link, including the ones hidden inside those blocks.
+    rep = check(vlay, expand(layout), military="connect")
     if rep.status != "valid":
         row["status"] = "ILLEGAL"
         return row

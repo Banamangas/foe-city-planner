@@ -121,5 +121,4 @@ def expand(layout: Layout) -> Layout:
     """Composites replaced by their members in place (same roads)."""
     if not has_composites(layout):
         return layout
-    th = layout.townhall
-    return Layout(layout.region, expand_buildings(layout.buildings), th, layout.roads)
+    return replace(layout, buildings=expand_buildings(layout.buildings))

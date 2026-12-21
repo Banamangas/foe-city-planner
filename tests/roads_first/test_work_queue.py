@@ -393,3 +393,61 @@ def test_real_solver_run_publishes_only_legal_decreasing_layouts(early):
     assert runs["queue"]["best_achieved"] == runs["batch"]["best_achieved"]
     if early:
         assert runs["queue"]["profile"]["info"]["queue"]["early_published"] > 0
+
+
+def test_queue_releases_probed_patterns_but_keeps_coverage(monkeypatch):
+    import gc
+    import weakref
+
+    seen = []
+
+    def patterns(region, w, l, k, rng, n, **kw):
+        items = [_pattern(k, i, status="UNSAT", dur=0) for i in range(n)]
+        seen.extend(weakref.ref(item) for item in items)
+        return items
+
+    monkeypatch.setattr(mod, "generate_patterns", patterns)
+    monkeypatch.setattr(mod, "prefilter", lambda pat, *args: "filtered" if pat.params["i"] == 2 else None)
+    cov = {}
+    q = _queue(_city(), _params(30), task_fn=fakes.fake_task, coverage=cov)
+    try:
+        assert q.levels([40, 41]) == {40: ("INFEASIBLE", None), 41: ("INFEASIBLE", None)}
+        assert cov == {k: {"generated": 8, "surviving": 7, "probed": 7} for k in (40, 41)}
+        gc.collect()
+        assert seen and not any(ref() is not None for ref in seen)
+    finally:
+        q.close()
+
+
+def test_stop_during_scoring_does_not_dispatch_or_claim_infeasibility(monkeypatch):
+    _fake_generation(monkeypatch, lambda *args: {"status": "UNSAT", "dur": 0}, n=60)
+    scored = []
+
+    def score(pat):
+        scored.append(pat)
+        return 0
+
+    q = _queue(_city(), _params(30), task_fn=fakes.fake_task, scorer=score,
+               should_stop=lambda: bool(scored))
+    try:
+        answers = q.levels([40, 41])
+        assert all(pair == ("UNDERSAMPLED", None) for pair in answers.values())
+        assert len(scored) < 60
+        assert q.stats["dispatched"] == 0
+    finally:
+        q.close()
+
+
+@pytest.mark.parametrize("family", ["comb", "lane", "nonuniform"])
+def test_cut_generation_is_undersampled_before_any_probe(family, monkeypatch):
+    lay = _city()
+    params = _params(60)
+    params.pattern_family = family
+    params.slice_deadline = time.monotonic() - 0.1
+    monkeypatch.setattr(mod, "_run_probe_seq", lambda *_: pytest.fail("late probe"))
+    cov = {}
+    answers = mod._probe_levels_batch(
+        lay, set(lay.region.cells), lay.road_needing(), [20, 24],
+        __import__("random").Random(0), params, lambda row: None, coverage=cov)
+    assert answers == {k: ("UNDERSAMPLED", None) for k in (20, 24)}
+    assert all(v["probed"] == 0 for v in cov.values())

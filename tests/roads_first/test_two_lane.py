@@ -91,3 +91,59 @@ def test_exact_route_keeps_fixed_tiles():
     assert res.optimal and res.count == 4 and all(res.roads[c] == 2 for c in tile)
     lay2.roads = res.roads
     assert check(lay2, lay2).status == "valid"
+
+
+def _overlap_city():
+    th = _b(1, 0, 2, 6, 2, needs=False, th=True)
+    bs = [_b(2, 1, 0, 1, 1, level=2), _b(3, 5, 0, 1, 1, level=2)]
+    region = Region(frozenset((x, y) for x in range(6) for y in range(4)))
+    return Layout(region, [th, *bs], th, {}), Pattern(
+        th.footprint, frozenset({(3, 0), (3, 1)}), {})
+
+
+@pytest.mark.parametrize("soft", [False, True])
+def test_two_tiles_cannot_share_even_a_skeleton_cell(soft):
+    """Tile anchors (2,0) and (3,0) overlap *only* on the road skeleton.
+    A pair that merely abuts at its edges must remain feasible."""
+    from ortools.sat.python import cp_model
+
+    lay, pat = _overlap_city()
+    for x, allowed in ((2, False), (1, True)):
+        m = cp_model.CpModel()
+        needed = rf._needed_vars(m, pat) if soft else None
+        _, lits, _ = rf._position_model(pat, set(lay.region.cells), lay.road_needing(),
+                                        needed=needed, m=m, soft=soft)
+        anchors = dict(lits[rf.LANE_KEY])
+        m.Add(anchors[x, 0] == 1)
+        m.Add(anchors[3, 0] == 1)
+        status = cp_model.CpSolver().Solve(m)
+        assert status == (cp_model.OPTIMAL if allowed else cp_model.INFEASIBLE)
+
+
+def test_validate_rejects_overlapping_tiles_in_a_saved_placement():
+    lay, pat = _overlap_city()
+    pos = {2: (1, 0, 1, 1), 3: (5, 0, 1, 1),
+           "lane2:0": (2, 0, 2, 2), "lane2:1": (3, 0, 2, 2)}
+    assert validate(lay, pat, pos) == ("INVALID", None, 0)
+
+
+def test_cli_saves_levels_for_an_independent_check(monkeypatch, tmp_path):
+    import json
+    from scripts import exp_roads_first as cli
+    from scripts.verify_layout_file import verify
+
+    lay, _ = _overlap_city()
+    lay.roads = {(x, y): 2 for x in (2, 3) for y in (0, 1)}
+    lay.buildings[-1].footprint = Footprint(4, 0, 1, 1)
+    assert check(lay, lay).ok
+
+    def fake_run(self, on_improvement, **kwargs):
+        on_improvement(lay, 4, 4)
+        return {"results": {}}
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "load_layout", lambda filename: lay)
+    monkeypatch.setattr(cli.RoadsFirstSearch, "run", fake_run)
+    cli.main(["example.json"])
+    rec = json.loads((tmp_path / "output/roads-first/best-k4-a4.json").read_text())
+    assert verify(lay, rec)["ok"]
