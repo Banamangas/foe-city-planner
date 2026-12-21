@@ -11,12 +11,12 @@ import time
 from dataclasses import dataclass, replace
 
 from foeopt.anneal import anneal
+from foeopt.legality import check
 from foeopt.model import Building, Footprint, Layout
 from foeopt.packer import PackResult
 from foeopt.polish import polish
 from foeopt.quality import road_cell_load
 from foeopt.router import RouteError, route
-from foeopt.validate import is_valid
 
 _ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
 Cell = tuple[int, int]
@@ -172,7 +172,9 @@ def rebuild_corridor(layout: Layout, run_cells: list[Cell], victims: list[Buildi
     occupied: set[Cell] = set()
     for b in keep:
         occupied |= b.footprint.cells()
+    fixed = layout.two_lane_roads()
     free = set(layout.region.cells) - occupied
+    free.difference_update(fixed)
     core: set[Cell] = set(run_cells)
     for v in victims:
         core |= v.footprint.cells()
@@ -208,17 +210,15 @@ def rebuild_corridor(layout: Layout, run_cells: list[Cell], victims: list[Buildi
         cand = Layout(layout.region, keep + rows_a + rows_b + filled,
                       layout.townhall, {})
         try:
-            cand.roads = route(cand)
+            cand.roads = route(cand, fixed=fixed)
         except RouteError:
-            continue
-        if not is_valid(cand):
             continue
         # A lane that merely routes is not necessarily an improvement (a lane
         # far from the Townhall can cost more to connect than the double-load
         # saves). Evaluate every candidate lane and keep the fewest-roads one
         # instead of stopping at the first that happens to validate -- ties are
         # broken by the rng-shuffled scan order for diversity across repairs.
-        if best is None or len(cand.roads) < len(best.roads):
+        if (best is None or len(cand.roads) < len(best.roads)) and check(cand, layout).ok:
             best = cand
     return best
 
@@ -243,8 +243,8 @@ def lns_polish(layout: Layout, *, repack_budget: float, anneal_budget: float,
     short re-anneal slice (fixed 2s, carved out of the remaining lns_budget)
     lets single-building moves clean up around the rewrite; the refined
     layout replaces `best` only if it re-routes to a valid, no-worse result --
-    anneal() already never returns worse than its input, so this is a
-    belt-and-braces check, not load-bearing.
+    anneal() scores road access alone, so check the tile and chain rules
+    before accepting any refinement.
 
     Invariants (never-worse anchoring, as in anneal/polish): the result's
     `unplaced` is exactly the post-polish base's `unplaced` (LNS only moves
@@ -255,6 +255,10 @@ def lns_polish(layout: Layout, *, repack_budget: float, anneal_budget: float,
     """
     base = polish(layout, repack_budget=repack_budget,
                   anneal_budget=anneal_budget, seed=seed)
+    # Legacy repacking can lose a chain link or replace a 2x2 tile with
+    # a single cell. Prefer the verified input to an illegal starting point.
+    if not base.unplaced and not check(base.layout, layout).ok and check(layout, layout).ok:
+        base = PackResult(layout=layout, unplaced=[], trials=base.trials)
     rng = random.Random(seed)
     best = base.layout
     rounds = accepted = 0
@@ -277,10 +281,10 @@ def lns_polish(layout: Layout, *, repack_budget: float, anneal_budget: float,
             routed = Layout(best.region, refined.layout.buildings,
                             refined.layout.townhall, {})
             try:
-                routed.roads = route(routed)
+                routed.roads = route(routed, fixed=best.two_lane_roads())
             except RouteError:
                 continue
-            if is_valid(routed) and len(routed.roads) <= len(best.roads):
+            if len(routed.roads) <= len(best.roads) and check(routed, best).ok:
                 best = routed
     final = PackResult(layout=best, unplaced=base.unplaced, trials=base.trials,
                        base_roads=len(base.layout.roads))
