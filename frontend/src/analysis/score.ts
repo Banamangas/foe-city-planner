@@ -1,0 +1,113 @@
+import type { BuildingView } from "../types";
+
+// Non-zero stats are alternating metric indices and values. The enclosing
+// snapshot carries the column names and weights in the same version.
+export type Stats = [width: number, height: number, road: boolean, limited: boolean, values: number[]];
+export type Weights = Record<string, number>;
+export type Snapshot = {
+  version: string;
+  era: string | null;
+  metrics: string[];
+  presets: Record<string, { mode: "classic" | "normalised"; weights: Weights }>;
+  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string }>;
+  reference: Stats[];
+};
+
+export type Metric = "efficiency" | "total";
+export type Scope = "city" | "catalog";
+export type Contribution = { name: string; value: number; points: number };
+export type Row = {
+  building: BuildingView; id: string; era: string | null; stats?: Stats;
+  reason?: string; area: number; total: number; efficiency: number;
+  parts: Contribution[]; percentile: number | null;
+};
+
+// The theoretical share is independent of the current layout and of whether
+// a player has temporarily disconnected this building.
+export function effectiveArea([w, h, road]: Stats) {
+  return w * h + (road ? Math.min(w, h) / 2 : 0);
+}
+
+function peaks(source: Stats[], names: string[]) {
+  const peak = names.map(() => 0);
+  for (const [, , , , values] of source) {
+    for (let j = 0; j < values.length; j += 2) {
+      const i = values[j];
+      peak[i] = Math.max(peak[i], Math.abs(values[j + 1]));
+    }
+  }
+  return peak;
+}
+
+function weighted(stats: Stats, factors: number[], names: string[], parts?: Contribution[]) {
+  let total = 0;
+  const values = stats[4];
+  for (let j = 0; j < values.length; j += 2) {
+    const index = values[j], value = values[j + 1], points = factors[index] * value;
+    total += points;
+    if (parts && points) parts.push({ name: names[index], value, points });
+  }
+  return total;
+}
+
+/** Mid-rank for ties, 50 for a uniform population, and endpoints for outliers. */
+export function percentile(sorted: number[], score: number): number {
+  if (!sorted.length) return 50;
+  if (score < sorted[0]) return 0;
+  if (score > sorted[sorted.length - 1]) return 100;
+  if (sorted.length === 1) return 50;
+  function bound(includeEqual: boolean) {
+    let lo = 0, hi = sorted.length;
+    while (lo < hi) {
+      const m = (lo + hi) >>> 1;
+      if (sorted[m] < score || (includeEqual && sorted[m] === score)) lo = m + 1;
+      else hi = m;
+    }
+    return lo;
+  }
+  return (bound(false) + bound(true) - 1) * 50 / (sorted.length - 1);
+}
+
+export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
+                     weights: Weights, metric: Metric, scope: Scope) {
+  // A single common scale makes buildings from different eras comparable.
+  // Switching the comparison group changes colours, never the point values.
+  const factors = data.metrics.map(k => weights[k] ?? 0);
+  if (data.presets[preset].mode === "normalised") {
+    const city = peaks(Object.values(data.buildings).flatMap(b => b.stats ? [b.stats] : []), data.metrics);
+    const catalog = peaks(data.reference, data.metrics);
+    // An older variant can still produce something absent from all newer ones.
+    factors.forEach((weight, i) => {
+      const peak = catalog[i] || city[i];
+      factors[i] = peak ? weight * 100 / peak : 0;
+    });
+  }
+  const rows: Row[] = buildings.map(building => {
+    const id = String(building.id);
+    const item = data.buildings[id];
+    const stats = item?.stats;
+    const parts: Contribution[] = [];
+    const total = stats ? weighted(stats, factors, data.metrics, parts) : 0;
+    const area = stats ? effectiveArea(stats) : 0;
+    parts.sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
+    return { building, id, era: item?.era ?? null, area, total, stats, parts,
+      efficiency: area ? total / area : 0, percentile: null,
+      reason: stats ? undefined : item?.reason ?? "missingStats" };
+  });
+  const scored = rows.filter(r => r.stats);
+  const population = scope === "catalog" && data.reference.length
+    ? data.reference.map(s => weighted(s, factors, data.metrics) / (metric === "total" ? 1 : effectiveArea(s)))
+    : scored.map(r => r[metric]);
+  population.sort((a, b) => a - b);
+  for (const row of scored) row.percentile = percentile(population, row[metric]);
+  rows.sort((a, b) => Number(!!b.stats) - Number(!!a.stats) || a[metric] - b[metric]);
+  return { rows, count: scored.length, population: population.length };
+}
+
+const stops = [[216, 72, 60], [243, 145, 66], [250, 216, 102], [143, 201, 111], [30, 163, 109]];
+export function heat(value: number | null) {
+  if (value === null) return "#819099";
+  const pos = value / 25, i = Math.min(3, Math.floor(pos));
+  const channels = stops[i].map((v, j) => Math.round(v + (stops[i + 1][j] - v) * (pos - i)));
+  return "rgb(" + channels.join(",") + ")";
+}

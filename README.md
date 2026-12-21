@@ -10,8 +10,8 @@ for you: it finds layouts with fewer roads, where every building that needs a
 road is still connected to the Town Hall.
 
 It runs on your own computer. Your city never leaves it, and there are no
-accounts, telemetry or uploads. The app downloads only two things: the public
-list of game buildings, and building pictures from the game's public servers.
+accounts, telemetry or uploads. The app downloads the public building
+list and statistics from GitHub and pictures from the game's public servers.
 A picture is fetched the first time it is shown and then kept on your computer;
 only the picture itself is asked for, never your city or your name. You can
 turn pictures off in the app's Settings, and then nothing is downloaded for them.
@@ -33,6 +33,11 @@ turn pictures off in the app's Settings, and then nothing is downloaded for them
    coloured by building type with the roads that changed, how many buildings
    each layout moves, and building pictures.
 7. **Saves the layout you pick** as a file you load back into Forge Hammer.
+
+After loading a city, select **Analyze city** to see a [building efficiency
+map](docs/efficiency.md). Choose a playstyle and compare buildings with the
+rest of your city or with eligible types through your era. The analysis
+leaves your city and planned edits unchanged.
 
 Every layout passes a full check against the game's rules before you see it.
 Buildings never rotate, and nothing is lost or left disconnected.

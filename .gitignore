@@ -42,3 +42,7 @@ city-user-data.json
 build/
 dist-desktop/
 desktop/_build.py
+
+# Generated statistics for release builds
+foeopt/data/efficiency.json.gz
+dist/efficiency*

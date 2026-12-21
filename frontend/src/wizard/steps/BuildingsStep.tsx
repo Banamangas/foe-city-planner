@@ -1,3 +1,4 @@
+import { AnalysisButton } from "../../analysis/AnalysisButton";
 import { BuildingPicture } from "../../components/BuildingPicture";
 import { useEffect, useState } from "react";
 import { apiPreviewEdits } from "../../api";
@@ -58,6 +59,7 @@ export function BuildingsStep() {
         <div className="map-box"><CityMap labels={labels} editable tr={t} /></div>
         <aside className="changes-panel">
           <h3>{t("buildings.changes")}</h3>
+          <AnalysisButton />
           <p>{t("buildings.removed", { n: removed })}</p>
           <p>{t("buildings.added", { n: added })}</p>
           <ul className="added-list">
