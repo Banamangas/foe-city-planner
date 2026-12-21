@@ -34,6 +34,27 @@ text, and refuses to make a release without one: add a section
   computer. Other cities only see a change when the usual search finds no
   layout.
 
+- **Faster search:** the app now checks each road network about a third
+  faster (on six player cities, 26 s instead of 41 s for the same work,
+  with the same networks found), so a run gets through more networks in
+  the same time. It also never places two double-road squares on top of
+  each other.
+- **New option "Trim road ends"** (advanced settings, off by default): it
+  removes dead-end roads and moves the buildings that would lose their road,
+  on your starting city and on the best layout found. In our 5-minute test
+  runs it did not lower the final road count, which is why it stays off.
+- **Safer results:** every layout is now checked against your own city
+  (building types, which buildings need a road, the Town Hall), and a road
+  that is not joined to the Town Hall can no longer count as serving a
+  building. We never saw these cases in test runs; the checks make sure a
+  layout like that can never be shown as game-legal.
+- **Stop reacts sooner** while the app is drawing road networks, and
+  finished runs no longer keep their data in memory.
+- **Faster building search** when you add buildings to your city, and the
+  list now picks up building updates without restarting the app.
+- **Run summary matches the map:** the road count in the final summary is
+  always the one of the last layout you were shown.
+
 ## v1.0.3.2
 
 - **Bug report info in Settings:** Settings now has a "For bug reports"
