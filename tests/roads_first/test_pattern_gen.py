@@ -1,8 +1,19 @@
 import random
+from foeopt.model import Footprint
 from foeopt.roads_first import (
     LANE_PITCHES, Pattern, generate_patterns, generate_lane_patterns, prefilter,
-    th_anchor_candidates, _check_pattern,
+    th_anchor_candidates, _check_pattern, _trunk,
 )
+
+
+def test_trunk_stays_on_the_contiguous_run_even_far_from_the_origin():
+    th = Footprint(1000, -1000, 3, 4)
+    region = {(x, y) for x in range(995, 1006) for y in range(-1005, -991)}
+    region -= {(997, -1001), (1003, -1001), (999, -1000), (1003, -998)}
+    assert _trunk(region, th, "top") == [(x, -1001) for x in range(998, 1003)]
+    assert _trunk(region, th, "bottom") == [(x, -996) for x in range(995, 1006)]
+    assert _trunk(region, th, "left") == []
+    assert _trunk(region, th, "right") == [(1003, y) for y in range(-1000, -998)]
 
 
 def test_pattern_is_frozen_dataclass():

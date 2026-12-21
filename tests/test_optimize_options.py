@@ -148,7 +148,8 @@ def test_optimize_forwards_all_options_and_echoes_them(stub_city, monkeypatch):
     assert captured["lane_cap"] is None
     assert captured["stub_priority"] is True
     assert captured["k_start"] == 105
-    assert captured["workers"] == DEFAULTS["workers"]  # untouched knobs keep defaults
+    assert captured["workers"] == client.get("/api/options").get_json()["machine"]["workers"]
+    assert captured["concurrent_levels"] == DEFAULTS["concurrent_levels"]
     assert r.get_json()["options"]["patterns"] == 700
 
 

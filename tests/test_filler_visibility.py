@@ -64,14 +64,13 @@ def test_run_result_carries_the_summary_key():
     assert '"filler_failures"' in src
 
 
-def test_the_walk_actually_accumulates_filler_failures(monkeypatch):
+def test_the_walk_actually_accumulates_filler_failures(monkeypatch, fr16_geometry):
     """The link that stochastic search cannot be relied on to exercise: a
     SAT_FILLER_FAIL probe row must land in the run's tally, not be dropped."""
     from types import SimpleNamespace
     import foeopt.roads_first as rf
-    from foeopt.loader import load_layout
 
-    lay = load_layout('CityMap-Born-FR16-2026-07-07.json')
+    lay = fr16_geometry
     region = set(lay.region.cells)
     consumers = lay.road_needing()
 

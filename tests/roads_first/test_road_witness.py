@@ -2,6 +2,7 @@
 import pytest
 
 import foeopt.roads_first as rf
+from foeopt.legality import check
 from foeopt.model import Building, Footprint, Layout, Region
 from foeopt.roads_first import Pattern, minimize_needed, validate, witness_network
 from foeopt.validate import is_valid
@@ -53,6 +54,36 @@ def test_witness_survives_a_worse_greedy_reroute(monkeypatch):
     st, out, n = validate(lay, pat, pos, witness=frozenset({(2, 2)}), diag=diag)
     assert (st, n, out.roads) == ("OK", 1, {(2, 2): 1})
     assert diag["witness_used"] and diag["greedy_roads"] == 2 and diag["witness_roads"] == 1
+
+
+def test_probe_can_keep_the_shorter_network_before_polish(monkeypatch):
+    lay, pat, _ = _world()
+    pos = {10: (5, 1, 1, 1), 11: (5, 3, 1, 1)}
+    monkeypatch.setattr(rf, "probe", lambda *a, **k: ("SAT", pos))
+    for name in vars(rf):
+        if name.startswith("_WORKER_"):
+            monkeypatch.setattr(rf, name, getattr(rf, name))
+    for flag, expected in ((False, 5), (True, 4)):
+        rf._worker_init(lay, 5, 1, False, model="position", road_witness=flag)
+        result = rf._run_probe((pat, len(pat.roads), 0))
+        assert result["status"] == "SAT"
+        assert result["achieved"] == expected
+        assert check(result["layout"], lay).ok
+
+
+def test_extra_network_does_not_spend_a_second_repair_budget(monkeypatch):
+    lay, pat, pos = _world([_b(20, 12, 5, needs=False)])
+    _worse_greedy(monkeypatch)
+    calls = []
+
+    def no_fit(free, w, h, fillers, seconds, **kw):
+        calls.append(seconds)
+        return [], fillers
+
+    monkeypatch.setattr(rf, "exact_pack", no_fit)
+    st, out, _ = validate(lay, pat, pos, exact_repair=3, try_pattern=True)
+    assert st == "SAT_FILLER_FAIL" and out is None
+    assert calls == [3]
 
 
 def test_witness_is_pruned_and_illegal_witnesses_are_ignored(monkeypatch):
@@ -114,8 +145,9 @@ def test_worker_passes_the_witness_only_when_enabled(monkeypatch):
         diag.update(witness=frozenset({(2, 2)}), objective=1)
         return pos
 
-    def fake_validate(layout, p, ps, exact_repair=0, exact_workers=1, diag=None, witness=None):
-        seen.append(witness)
+    def fake_validate(layout, p, ps, exact_repair=0, exact_workers=1, diag=None,
+                      witness=None, try_pattern=False):
+        seen.append((try_pattern, witness))
         return ("OK", layout, 1)
 
     monkeypatch.setattr(rf, "minimize_needed", fake_min)
@@ -124,7 +156,7 @@ def test_worker_passes_the_witness_only_when_enabled(monkeypatch):
         seen.clear()
         rf._run_probe_seq((pat, 3, lay, 30.0, 1, False, None, False, None, 0.0, 10.0,
                            None, "position", flag))
-        assert seen == [None, frozenset({(2, 2)}) if flag else None]
+        assert seen == [(flag, None), (False, frozenset({(2, 2)}) if flag else None)]
 
 
 def test_search_threads_road_witness_to_params(monkeypatch):
