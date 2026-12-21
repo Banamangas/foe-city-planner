@@ -10,7 +10,7 @@ from foeopt.model import Layout
 from foeopt.stats import city_stats
 from foeopt.roads_first import RoadsFirstSearch
 from foeopt.grouping import group_same_type
-from webapp.collector import LayoutCollector, layout_to_dict
+from webapp.collector import LayoutCollector, layout_key, layout_to_dict
 from webapp.trace import RunTrace
 
 
@@ -50,6 +50,9 @@ class JobManager:
     # Admission control: every run already uses workers x probe_workers solver
     # threads, so a second concurrent run would only halve both. One at a time.
     MAX_ACTIVE = 1
+    # Saved layouts live in SQLite. Retain the last few in-memory runs for
+    # reconnects, and keep an open response alive until the browser closes it.
+    MAX_FINISHED = 8
 
     def __init__(self) -> None:
         self._jobs: dict[str, dict] = {}
@@ -125,6 +128,7 @@ class JobManager:
                 "stop_event": stop_event,
                 "improvements": improvements,
                 "layouts": layouts,
+                "streams": 0,
             }
 
         last_legality: dict = {}
@@ -132,14 +136,13 @@ class JobManager:
                                   extra=edit_info)
 
         grouped: dict = {}
+        last_offer = None
 
         def tidy(lay):
             # Identical buildings side by side: same spots, same roads, only
             # which building stands where changes (foeopt/grouping.py). Cached,
             # since the best layouts reach both callbacks.
-            key = (frozenset(lay.roads),
-                   frozenset((b.entity_id, b.footprint.x, b.footprint.y)
-                             for b in lay.buildings))
+            key = layout_key(lay)
             if key not in grouped:
                 if len(grouped) > 64:
                     grouped.clear()
@@ -157,29 +160,37 @@ class JobManager:
             return grouped[key]
 
         def on_layout(lay, k, achieved):
+            nonlocal last_offer
             # Every validated layout the search finds, not only improvements;
             # each kept one is streamed as a "layout" event.
             if collector.would_keep(lay):
                 lay = tidy(lay)
             entry = collector.offer(lay, k, achieved)
             state["layouts_found"] = collector.count
+            last_offer = (lay, entry)
             if entry is not None:
                 layouts.put(entry)
 
         def on_improvement(best_layout, k, achieved):
             best_layout = tidy(best_layout)
-            # Every published layout carries its full game-legality verdict
-            # (two-lane tiles, chain links, inventory...) and the policy used.
-            leg = check_legality(best_layout, layout, military=military,
-                                 off_road=off_road).as_dict()
-            leg["military"] = military
+            # The search normally offers the same checked object to both
+            # callbacks. Reuse its serialized payload. Seeds arrive alone.
+            entry = last_offer[1] if last_offer and last_offer[0] is best_layout else None
+            if entry is not None and entry["k"] == k and entry["achieved"] == achieved:
+                imp = {name: value for name, value in entry.items() if name not in ("id", "moved")}
+            else:
+                leg = check_legality(best_layout, layout, military=military,
+                                     off_road=off_road).as_dict()
+                if leg["status"] == "invalid" or achieved != len(best_layout.roads):
+                    return
+                leg["military"] = military
+                imp = {"k": k, "achieved": achieved, "legality": leg,
+                       "stats": city_stats(best_layout, reference=layout),
+                       **layout_to_dict(best_layout)}
+                if edit_info:
+                    imp.update(edit_info)
             last_legality.clear()
-            last_legality.update(leg)
-            imp = {"k": k, "achieved": achieved, "legality": leg,
-                   "stats": city_stats(best_layout, reference=layout),
-                   **layout_to_dict(best_layout)}
-            if edit_info:
-                imp.update(edit_info)
+            last_legality.update(imp["legality"])
             trace.improvement(imp["stats"]["roads"])
             improvements.put(imp)
 
@@ -265,6 +276,9 @@ class JobManager:
                 self._finish(state, "done", result=res)
             except Exception as exc:
                 self._finish(state, "error", error=f"{type(exc).__name__}: {exc}")
+            finally:
+                # Wake a stream waiting for a possible next improvement.
+                improvements.put(None)
 
         threading.Thread(target=worker, daemon=True).start()
         return job_id
@@ -275,6 +289,28 @@ class JobManager:
         never 'done' with a result still missing."""
         with self._lock:
             state.update(result=result, error=error, end=time.monotonic(), state=final)
+            self._trim_finished()
+
+    def _trim_finished(self) -> None:
+        """Called with the lock held. Admission order is completion order."""
+        finished = [jid for jid, job in self._jobs.items()
+                    if job["state"]["state"] != "running"]
+        for jid in finished[:-self.MAX_FINISHED]:
+            if not self._jobs[jid]["streams"]:
+                del self._jobs[jid]
+
+    def open_stream(self, job_id: str) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return False
+            job["streams"] += 1
+            return True
+
+    def close_stream(self, job_id: str) -> None:
+        with self._lock:
+            self._jobs[job_id]["streams"] -= 1
+            self._trim_finished()
 
     def snapshot(self, job_id: str) -> dict | None:
         """One coherent view of a job, or None if unknown."""
@@ -321,8 +357,9 @@ class JobManager:
         return None if snap is None else snap["result"]
 
     def is_done(self, job_id: str) -> bool:
-        snap = self.snapshot(job_id)
-        return snap is None or snap["state"] in ("done", "error")
+        with self._lock:
+            job = self._jobs.get(job_id)
+            return job is None or job["state"]["state"] != "running"
 
     def exists(self, job_id: str) -> bool:
         with self._lock:
@@ -351,4 +388,5 @@ class JobManager:
             job = self._jobs.get(job_id)
         if job is None:
             return 0.0
-        return time.monotonic() - job["state"]["start"]
+        state = job["state"]
+        return (state["end"] if state["end"] is not None else time.monotonic()) - state["start"]

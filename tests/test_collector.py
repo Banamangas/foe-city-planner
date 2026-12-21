@@ -94,3 +94,25 @@ def test_would_keep_matches_offer_on_road_count():
     c.offer(_city(5), 5, 5)
     assert not c.would_keep(_city(5)) and not c.would_keep(_city(6))
     assert c.would_keep(_city(4))
+
+
+def test_lane_levels_are_part_of_layout_identity():
+    from dataclasses import replace
+    layout = _city(4)
+    for x in (2, 3):
+        layout.roads[x, 1] = 1
+    lane = dict(layout.roads)
+    lane.update({(x, y): 2 for x in (2, 3) for y in (0, 1)})
+    c = _collector()
+    assert c.offer(layout, 6, 6) is not None
+    assert c.offer(replace(layout, roads=lane), 6, 6) is not None
+    assert c.count == 2
+
+
+def test_bad_tile_and_wrong_count_cannot_hide_a_later_valid_offer():
+    c = _collector()
+    bad = _city(4)
+    bad.roads[2, 0] = 2
+    assert c.offer(bad, 4, 4) is None
+    assert c.offer(_city(4), 4, 3) is None
+    assert c.offer(_city(4), 4, 4) is not None

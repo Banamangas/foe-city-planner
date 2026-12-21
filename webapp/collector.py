@@ -27,6 +27,13 @@ def layout_to_dict(layout: Layout) -> dict:
     }
 
 
+def layout_key(layout: Layout):
+    """Distinguish both road levels and building geometry, regardless of order."""
+    return (frozenset(layout.roads.items()),
+            frozenset((b.entity_id, b.footprint, b.needs_road, b.road_level)
+                      for b in layout.buildings))
+
+
 class LayoutCollector:
     """Keeps the `cap` legal, distinct layouts with the fewest roads.
 
@@ -44,28 +51,22 @@ class LayoutCollector:
         self.cap = cap
         self.extra = extra
         self.count = 0
-        self._kept: list[dict] = []
-        self._seen: set = set()
-
-    @staticmethod
-    def _key(layout: Layout):
-        return (frozenset(layout.roads),
-                frozenset((b.entity_id, b.footprint.x, b.footprint.y)
-                          for b in layout.buildings))
+        # Once evicted, a layout can never beat the new worst road count.
+        # Only the keys of currently retained entries need to stay in memory.
+        self._kept: dict[tuple, dict] = {}
 
     def would_keep(self, layout: Layout) -> bool:
         """Cheap pre-check: False when `offer` would surely drop this layout
         on its road count (store full of layouts at least as good)."""
-        return not (len(self._kept) >= self.cap
-                    and len(layout.roads) >= self._worst()[0])
+        return (len(self._kept) < self.cap
+                or len(layout.roads) < self._kept[self._worst()]["achieved"])
 
     def offer(self, layout: Layout, k: int | None, achieved: int) -> dict | None:
-        if not self.would_keep(layout):
+        if achieved != len(layout.roads) or not self.would_keep(layout):
             return None
-        key = self._key(layout)
-        if key in self._seen:
+        key = layout_key(layout)
+        if key in self._kept:
             return None
-        self._seen.add(key)
         leg = check_legality(layout, self.reference, military=self.military,
                              off_road=self.off_road).as_dict()
         if leg["status"] != "valid":
@@ -78,14 +79,13 @@ class LayoutCollector:
                  **(self.extra or {})}
         self.count += 1
         if len(self._kept) >= self.cap:
-            self._kept.remove(self._worst()[1])
-        self._kept.append(entry)
+            del self._kept[self._worst()]
+        self._kept[key] = entry
         return entry
 
-    def _worst(self) -> tuple[int, dict]:
-        """(roads, entry) of the kept layout evicted first: most roads, latest found."""
-        e = max(self._kept, key=lambda e: (len(e["roads"]), e["id"]))
-        return len(e["roads"]), e
+    def _worst(self) -> tuple:
+        """Key evicted first, by most roads and then latest admission."""
+        return max(self._kept, key=lambda key: (self._kept[key]["achieved"], self._kept[key]["id"]))
 
     def entries(self) -> list[dict]:
-        return sorted(self._kept, key=lambda e: (len(e["roads"]), e["id"]))
+        return sorted(self._kept.values(), key=lambda e: (len(e["roads"]), e["id"]))
