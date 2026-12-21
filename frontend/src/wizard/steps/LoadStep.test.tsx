@@ -247,6 +247,7 @@ describe("LoadStep continue card", () => {
     useCityStore.setState({ city: { city_id: "c2", buildings: [] } as any });
     useWizardStore.getState().setResume({ ...saved });
     render(<LoadStep />);
+    expect(screen.queryByRole("button", { name: "Analyze city" })).toBeNull();
     expect(screen.queryByText("Continue where you left off")).toBeNull();
   });
 });

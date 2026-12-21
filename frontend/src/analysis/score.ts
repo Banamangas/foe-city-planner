@@ -101,7 +101,10 @@ export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
   population.sort((a, b) => a - b);
   for (const row of scored) row.percentile = percentile(population, row[metric]);
   rows.sort((a, b) => Number(!!b.stats) - Number(!!a.stats) || a[metric] - b[metric]);
-  return { rows, count: scored.length, population: population.length };
+  // Build once per ranking. Panning, hovering and marking removals can
+  // then look up individual colours without searching or reranking rows.
+  const byId = new Map(rows.map(row => [row.id, { row, color: heat(row.percentile) }]));
+  return { rows, byId, count: scored.length, population: population.length };
 }
 
 const stops = [[216, 72, 60], [243, 145, 66], [250, 216, 102], [143, 201, 111], [30, 163, 109]];
@@ -111,3 +114,5 @@ export function heat(value: number | null) {
   const channels = stops[i].map((v, j) => Math.round(v + (stops[i + 1][j] - v) * (pos - i)));
   return "rgb(" + channels.join(",") + ")";
 }
+
+export const heatGradient = "linear-gradient(90deg, " + stops.map(rgb => "rgb(" + rgb.join(",") + ")").join(",") + ")";

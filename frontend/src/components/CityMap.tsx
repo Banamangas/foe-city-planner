@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { ScoreControls, ScoreStatus } from "../analysis/ScoreControls";
+import type { AnalysisState } from "../analysis/useAnalysis";
+import { heat, heatGradient } from "../analysis/score";
+import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
 import type { BuildingView } from "../types";
@@ -9,6 +13,7 @@ import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "
 /** Extra map words, by key; the wizard passes its translator, the advanced page uses English. */
 export const MAP_TEXT_EN: Record<string, string> = {
   "map.colorBy": "Colours", "map.colorRoad": "Road need", "map.colorType": "Building type",
+  "map.restore": "Restore",
   "map.showChanges": "Road changes", "map.showMoved": "Moved buildings",
   "map.road": "road", "map.roadRemoved": "road removed", "map.roadAdded": "new road", "map.roadKept": "road kept",
   "map.movedMark": "moved", "map.sameSpot": "same place", "map.twoLane": "needs a two-lane road",
@@ -18,7 +23,7 @@ export const MAP_TEXT_EN: Record<string, string> = {
   "cat.culture": "Culture and decorations", "cat.military": "Military", "cat.other": "Other",
 };
 
-type ColorMode = "road" | "type";
+type ColorMode = "road" | "type" | "score";
 
 const ROAD_KEPT = "#d6d0c2";
 const ROAD_ADDED = "#2e9b55";
@@ -43,12 +48,13 @@ export function mapLabels(partial?: Partial<CityMapLabels>): CityMapLabels {
 export const clickTogglesRemoval = (editable: boolean, showOpt: boolean): boolean =>
   editable && !showOpt;
 
-export function CityMap({ labels, editable = true, tr }: {
-  labels?: Partial<CityMapLabels>; editable?: boolean; tr?: (key: string) => string;
+export function CityMap({ labels, editable = true, tr, analysis }: {
+  analysis?: AnalysisState;
+  labels?: Partial<CityMapLabels>; editable?: boolean; tr?: (key: string, vars?: Record<string, string | number>) => string;
 } = {}) {
   const L = mapLabels(labels);
-  const T = (k: string) => (tr ? tr(k) : MAP_TEXT_EN[k] ?? k);
-  const [colorMode, setColorMode] = useState<ColorMode>("road");
+  const T = (k: string, vars?: Record<string, string | number>) => tr ? tr(k, vars) : MAP_TEXT_EN[k] ?? k;
+  const [choice, setColorMode] = useState<ColorMode>("road");
   const [showChanges, setShowChanges] = useState(true);
   const [showMoved, setShowMoved] = useState(false);
   const city = useCityStore((s) => s.city);
@@ -69,10 +75,34 @@ export function CityMap({ labels, editable = true, tr }: {
 
   const view = city?.map_view ?? null;
   const showOpt = viewMode === "optimized" && optimized !== null;
+  const canScore = editable && !showOpt && !!analysis;
+  const colorMode = choice === "score" && !canScore ? "road" : choice;
+  const scores = colorMode === "score" ? analysis?.result : undefined;
+  const tipScore = tip && scores?.byId.get(String(tip.b.id))?.row;
+  const left = tip && tip.x > size.w / 2;
+  const above = tip && tip.y > size.h / 2;
   const summaryById = useCityStore((s) => s.summaryById);
   // The current-city entry of a building (type, road level), also for optimized views.
-  const viewById = new Map((view?.buildings ?? []).map((b) => [String(b.id), b]));
+  const viewById = useMemo(() => new Map((view?.buildings ?? []).map(b => [String(b.id), b])), [view]);
   const meta = (b: BuildingView) => viewById.get(String(b.id)) ?? summaryById.get(String(b.id));
+
+  // Paint, tooltips and hit testing must agree when a chain slides into a
+  // removed patch's slot. Reuse the projection while hovering and zooming.
+  const shown = useMemo(() => {
+    if (showOpt && optimized) return {
+      buildings: optimized.buildings as (BuildingView & { off?: boolean; moved?: boolean })[],
+      freed: [], hidden: [],
+    };
+    if (!view) return { buildings: [], freed: [], hidden: [] };
+    const projection = editedView(view.buildings, edits, editReport, view.cell);
+    // A shifted chain can cover the removed patch completely. Give that
+    // patch a separate restore action instead of stealing the visible click.
+    const visible = new Set(projection.buildings.map(b => Number(b.id)));
+    const hidden = edits.remove.filter(id => !visible.has(id));
+    return { ...projection, hidden };
+  }, [showOpt, optimized, view, edits, editReport]);
+
+  useEffect(() => { setTip(null); }, [shown, colorMode, t]);
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -124,12 +154,6 @@ export function CityMap({ labels, editable = true, tr }: {
       if (r.level >= 2) ctx.strokeRect(r.x + cell / 4, r.y + cell / 4, cell / 2, cell / 2);
     }
 
-    // Plan E: in the current view, removed buildings (and patches a removed
-    // main sends to store) stay visible, faded and hatched; a removed patch's
-    // tail is drawn where it slides to, and the cells that free up are hatched.
-    const shown = showOpt && optimized
-      ? { buildings: optimized.buildings as (BuildingView & { off?: boolean; moved?: boolean })[], freed: [] }
-      : editedView(view.buildings, edits, editReport, cell);
     const hatch = (x: number, y: number, w: number, h: number) => {
       ctx.save();
       ctx.beginPath();
@@ -150,9 +174,11 @@ export function CityMap({ labels, editable = true, tr }: {
     ctx.strokeStyle = p.border;
     for (const b of shown.buildings) {
       ctx.globalAlpha = b.off ? 0.25 : 1;
-      ctx.fillStyle = colorMode === "type"
-        ? CATEGORY_COLORS[categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)]
-        : b.townhall ? p.townhall : b.needs_road ? p.road_building : p.plain_building;
+      ctx.fillStyle = colorMode === "score"
+        ? scores?.byId.get(String(b.id))?.color ?? heat(null)
+        : colorMode === "type"
+          ? CATEGORY_COLORS[categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)]
+          : b.townhall ? p.townhall : b.needs_road ? p.road_building : p.plain_building;
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.globalAlpha = 1;
       if (b.moved) {
@@ -189,7 +215,7 @@ export function CityMap({ labels, editable = true, tr }: {
       ctx.stroke();
       ctx.restore();
     }
-  }, [view, t, size, optimized, showOpt, edits, editReport, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, t, size, optimized, showOpt, shown, scores, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -222,7 +248,7 @@ export function CityMap({ labels, editable = true, tr }: {
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) return;
     const rect = canvasRef.current!.getBoundingClientRect();
     const { gx, gy } = screenToGrid(e.clientX - rect.left, e.clientY - rect.top, t, view.cell, view.origin);
-    const b = buildingAt(gx, gy, view.buildings, view.origin, view.cell);
+    const b = buildingAt(gx, gy, shown.buildings, view.origin, view.cell);
     if (b && b.id !== undefined && !b.townhall) {
       setEdits(toggleRemove(edits, Number(b.id), city.buildings));
     }
@@ -240,8 +266,7 @@ export function CityMap({ labels, editable = true, tr }: {
     const rect = canvasRef.current!.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     const { gx, gy } = screenToGrid(sx, sy, t, view.cell, view.origin);
-    const buildings = showOpt && optimized ? optimized.buildings : view.buildings;
-    const b = buildingAt(gx, gy, buildings, view.origin, view.cell);
+    const b = buildingAt(gx, gy, shown.buildings, view.origin, view.cell);
     setTip(b ? { x: sx, y: sy, b } : null);
   };
 
@@ -251,9 +276,8 @@ export function CityMap({ labels, editable = true, tr }: {
     const lvl = b.road_level ?? (meta(b) as BuildingView | undefined)?.road_level ?? 1;
     return lvl >= 2 ? T("map.twoLane") : L.needsRoad;
   };
-  const shownBuildings = showOpt && optimized ? optimized.buildings : view?.buildings ?? [];
-  const present = new Set(shownBuildings.map((b) =>
-    categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)));
+  const present = new Set(colorMode === "type" ? shown.buildings.map((b) =>
+    categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)) : []);
 
   return (
     <div className="citymap">
@@ -269,11 +293,16 @@ export function CityMap({ labels, editable = true, tr }: {
         <button onClick={fit}>{L.fit}</button>
         <label className="map-opt">
           {T("map.colorBy")}{" "}
-          <select value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)}>
+          <select value={colorMode} onChange={e => {
+            if (e.target.value === "score") analysis?.load();
+            setColorMode(e.target.value as ColorMode);
+          }}>
             <option value="road">{T("map.colorRoad")}</option>
             <option value="type">{T("map.colorType")}</option>
+            {canScore && <option value="score">{T("ea.playstyle")}</option>}
           </select>
         </label>
+        {scores && <div className="map-scoring"><ScoreControls scores={scores} /></div>}
         {showOpt && (
           <>
             <label className="map-opt">
@@ -287,6 +316,8 @@ export function CityMap({ labels, editable = true, tr }: {
           </>
         )}
       </div>
+      {colorMode === "score" && analysis && !scores && <ScoreStatus analysis={analysis} />}
+      {scores?.count === 0 && <div className="score-status" role="status">{T("ea.noneScored")}</div>}
       <div className="citymap-canvas-wrap" ref={wrapRef}>
         <canvas
           ref={canvasRef}
@@ -298,12 +329,22 @@ export function CityMap({ labels, editable = true, tr }: {
           onMouseMove={onMouseMove}
         />
         {tip && (
-          <div className="citymap-tip" style={{ left: tip.x + 12, top: tip.y + 12 }}>
+          <div className="citymap-tip" style={{
+            left: tip.x + (left ? -12 : 12), top: tip.y + (above ? -12 : 12),
+            transform: `translate(${left ? "-100%" : "0"}, ${above ? "-100%" : "0"})`,
+          }}>
             <BuildingPicture cityentityId={tip.b.cityentity_id ?? meta(tip.b)?.cityentity_id} size={96} />
             <strong>{tip.b.name}</strong> ({tip.b.size})
             <br />
             {T(`cat.${categoryOf(tip.b.cityentity_id ?? meta(tip.b)?.cityentity_id, tip.b.type ?? meta(tip.b)?.type, tip.b.townhall)}`)}
             {tip.b.townhall ? "" : ` · ${roadNeed(tip.b)}`}
+            {scores && analysis && <div className="map-score">
+              <span className="swatch" style={{ background: heat(tipScore?.percentile ?? null) }} />
+              {tipScore && tipScore.percentile !== null
+                ? <>{T("ea." + scores.metric)} <strong>{analysis.fmt(tipScore[scores.metric])}</strong>
+                    {" · "}{T("ea.rank", { n: Math.round(tipScore.percentile) })}</>
+                : T("ea.unrated")}
+            </div>}
             {showOpt && optimized && tip.b.id !== undefined
               ? ` · ${movedNow.has(String(tip.b.id)) ? T("map.movedMark") : T("map.sameSpot")}` : ""}
             {!showOpt && tip.b.id !== undefined && edits.remove.includes(Number(tip.b.id)) ? ` · ${L.removedClickToKeep}` : ""}
@@ -312,7 +353,12 @@ export function CityMap({ labels, editable = true, tr }: {
       </div>
       {view && (
         <ul className="map-legend" aria-label={T("map.legend")}>
-          {colorMode === "type"
+          {colorMode === "score" ? (
+            <>
+              <li>{T("ea.low")}<span className="map-gradient" style={{ background: heatGradient }} />{T("ea.high")}</li>
+              <li><span className="swatch" style={{ background: heat(null) }} />{T("ea.unrated")}</li>
+            </>
+          ) : colorMode === "type"
             ? CATEGORIES.filter((c) => present.has(c)).map((c) => (
                 <li key={c}><span className="swatch" style={{ background: CATEGORY_COLORS[c] }} />{T(`cat.${c}`)}</li>
               ))
@@ -335,6 +381,12 @@ export function CityMap({ labels, editable = true, tr }: {
           {showOpt && showMoved && <li><span className="swatch outline" style={{ borderColor: MOVED_OUTLINE }} />{T("map.movedMark")}</li>}
         </ul>
       )}
+      {editable && city && shown.hidden.map(id => (
+        <button type="button" className="map-restore" key={id}
+          onClick={() => setEdits(toggleRemove(edits, id, city.buildings))}>
+          {T("map.restore")} {viewById.get(String(id))?.name ?? id}
+        </button>
+      ))}
     </div>
   );
 }

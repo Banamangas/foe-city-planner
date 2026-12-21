@@ -1,3 +1,4 @@
+import { useAnalysis } from "./analysis/useAnalysis";
 import { AnalysisButton } from "./analysis/AnalysisButton";
 import { useEffect, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
@@ -51,6 +52,7 @@ function Overview() {
 export function App() {
   const t = useT();
   const city = useCityStore((s) => s.city);
+  const analysis = useAnalysis(city);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const loadSettings = useSettingsStore((s) => s.load);
   useEffect(() => { void loadSettings(); }, [loadSettings]);
@@ -60,7 +62,7 @@ export function App() {
         <h1>FoE City Planner<AppVersion /><small>advanced mode</small></h1>
         <div className="adv-tools">
           <a href="/">Simple mode</a>
-          <AnalysisButton />
+          <AnalysisButton analysis={analysis} />
           <button type="button" onClick={() => setSettingsOpen(true)}>{t("settings.open")}</button>
         </div>
       </header>
@@ -69,7 +71,7 @@ export function App() {
         <main className="main">
           {city ? (
             <>
-              <div className="map-card"><CityMap tr={t} /></div>
+              <div className="map-card"><CityMap analysis={analysis} tr={t} /></div>
               <div className="insight-row">
                 <RunInsight />
                 <Overview />

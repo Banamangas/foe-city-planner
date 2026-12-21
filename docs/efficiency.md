@@ -1,7 +1,17 @@
 # Building efficiency
 
-Load a city and choose **Analyze city**. The map shows the original upload.
-Start with the lowest entries on the right, or select a building on the map.
+On step 2, **Buildings**, select **Colours → Playstyle** above the map.
+Choose a preset, comparison group and ranking metric. Hover over a building
+to see its score and percentile. Click to mark it for removal and click
+again to keep it. Hatching marks removals. If a chain slides into a removed
+piece’s slot, use **Restore** below the map to bring that piece back.
+
+Choose **Analyze city** for the larger view and weight editor. The map and
+dialog share the same controls and colours. Scores use the original upload
+so marking removals never changes the reference group. The same controls
+are available on the current city in advanced mode.
+
+In the full analysis, start with the lowest entries on the right, or select a building on the map.
 **Locate** zooms to that copy. Drag the zoomed map to pan. Expand the score
 breakdown to see how much each stat contributed.
 
@@ -44,7 +54,7 @@ tools may use different reference groups and bonus calculations.
 
 **Edit weights** changes the selected preset on this device. Set a weight to
 zero to ignore it. **Reset preset** followed by **Apply** restores that preset.
-The browser recalculates scores locally from one snapshot per open dialog.
+The browser recalculates scores locally from one snapshot shared by both views during the editing step.
 
 ## Distribution and offline use
 
@@ -81,5 +91,5 @@ python -m scripts.bench_efficiency
 The benchmark uses generated data with eight nonzero metrics per building and
 era. It measures gzip size, median decode and validation time over five runs,
 median projection and JSON encoding time over 15 runs, and 200 preset switches
-in Node after 50 warm-ups. Switch times exclude page rendering and network I/O.
+including the map colour lookup table in Node after 50 warm-ups. Switch times exclude page rendering and network I/O.
 No private API or city files are required.

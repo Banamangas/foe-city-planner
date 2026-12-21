@@ -1,26 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useT, useWizardStore } from "../wizard/wizardStore";
-import type { LoadResponse } from "../types";
+import { useT } from "../wizard/wizardStore";
+import type { AnalysisState, Scores } from "./useAnalysis";
+import { ScoreControls, ScoreStatus } from "./ScoreControls";
 import { HeatMap } from "./HeatMap";
-import { heat, rank, type Metric, type Row, type Scope, type Snapshot, type Weights } from "./score";
+import { heat, heatGradient, type Row, type Weights } from "./score";
 import "./analysis.css";
-
-const storageKey = "foeopt.efficiency.v1";
-const initialPreset = "well_rounded_farmer";
-
-function preferences(data: Snapshot) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-    if (saved && Object.hasOwn(data.presets, saved.preset) && saved.custom &&
-        Object.keys(saved.custom).every(p => Object.hasOwn(data.presets, p)
-          && Object.entries(saved.custom[p]).every(([k, v]) =>
-            data.metrics.includes(k) && typeof v === "number" && v >= 0 && v <= 10000))) {
-      return { preset: String(saved.preset), custom: saved.custom as Record<string, Weights> };
-    }
-  } catch { /* Local storage may be disabled. */ }
-  return { preset: initialPreset, custom: {} as Record<string, Weights> };
-}
 
 function Details({ row, fmt }: { row: Row; fmt: (n: number) => string }) {
   const t = useT();
@@ -53,28 +38,15 @@ function Details({ row, fmt }: { row: Row; fmt: (n: number) => string }) {
   </section>;
 }
 
-function Workspace({ city, data }: { city: LoadResponse; data: Snapshot }) {
+function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] }) {
   const t = useT();
-  const lang = useWizardStore(s => s.lang);
-  const fmt = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }).format, [lang]);
-  const [{ preset, custom }, setPrefs] = useState(() => preferences(data));
-  const [scope, setScope] = useState<Scope>(data.reference.length ? "catalog" : "city");
-  const [metric, setMetric] = useState<Metric>("efficiency");
+  const { city, data, preset, custom, weights, scope, metric, rows, count, population, change } = scores;
   const [selected, setSelected] = useState<string>();
   const [query, setQuery] = useState("");
   const [descending, setDescending] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Weights>({});
   const list = useRef<HTMLDivElement>(null);
-  const weights = custom[preset] ?? data.presets[preset].weights;
-  const { rows, count, population } = useMemo(() => rank(city.map_view.buildings, data, preset, weights, metric, scope),
-    [city, data, preset, weights, metric, scope]);
-
-  useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify({ preset, custom })); }
-    catch { /* Keep the active weights in memory in private browsing. */ }
-  }, [preset, custom]);
-
   const filter = query.trim().toLowerCase();
   const matches = filter ? rows.filter(r => r.building.name.toLowerCase().includes(filter)) : rows;
   const visible = descending ? [...matches.filter(r => r.stats).reverse(), ...matches.filter(r => !r.stats)] : matches;
@@ -92,27 +64,8 @@ function Workspace({ city, data }: { city: LoadResponse; data: Snapshot }) {
 
   return <>
     <div className="ea-controls">
-      <label>{t("ea.playstyle")}
-        <select value={preset} onChange={e => {
-          setPrefs({ preset: e.target.value, custom }); setEditing(false); setSelected(undefined);
-        }}>
-          {Object.keys(data.presets).map(p => <option key={p} value={p}>
-            {t("ea.preset." + p)}{custom[p] ? " *" : ""}
-          </option>)}
-        </select>
-      </label>
-      <label>{t("ea.compare")}
-        <select value={scope} onChange={e => setScope(e.target.value as Scope)}>
-          <option value="city">{t("ea.city")}</option>
-          <option value="catalog" disabled={!data.reference.length}>{t("ea.catalog")}</option>
-        </select>
-      </label>
-      <label>{t("ea.measure")}
-        <select value={metric} onChange={e => { setSelected(undefined); setMetric(e.target.value as Metric); }}>
-          <option value="efficiency">{t("ea.efficiency")}</option>
-          <option value="total">{t("ea.total")}</option>
-        </select>
-      </label>
+      <ScoreControls scores={scores} onPreset={() => { setEditing(false); setSelected(undefined); }}
+        onMetric={() => setSelected(undefined)} />
       <button aria-pressed={editing} onClick={() => { setDraft(weights); setEditing(!editing); }}>
         {editing ? t("ea.cancel") : t("ea.weights")}
       </button>
@@ -127,14 +80,14 @@ function Workspace({ city, data }: { city: LoadResponse; data: Snapshot }) {
         </div>
         <HeatMap view={city.map_view} rows={rows} selected={current} metric={metric} onSelect={inspect} fmt={fmt} />
         <div className="ea-legend">
-          {t("ea.low")}<i />{t("ea.high")}<span className="ea-dot" style={{ background: heat(null) }} />{t("ea.unrated")}
+          {t("ea.low")}<i style={{ background: heatGradient }} />{t("ea.high")}<span className="ea-dot" style={{ background: heat(null) }} />{t("ea.unrated")}
         </div>
       </section>
       {editing ? <form className="ea-panel" onSubmit={event => {
         event.preventDefault();
         const next = { ...custom, [preset]: draft };
         if (data.metrics.every(k => (draft[k] ?? 0) === (data.presets[preset].weights[k] ?? 0))) delete next[preset];
-        setPrefs({ preset, custom: next }); setEditing(false); setSelected(undefined);
+        change({ custom: next }); setEditing(false); setSelected(undefined);
       }}>
         <h3>{t("ea.weights")}</h3>
         <p>{t("ea.weightHint")}</p>
@@ -177,39 +130,20 @@ function Workspace({ city, data }: { city: LoadResponse; data: Snapshot }) {
   </>;
 }
 
-export default function Analysis({ city, close }: { city: LoadResponse; close: () => void }) {
+export default function Analysis({ analysis, close }: { analysis: AnalysisState; close: () => void }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [data, setData] = useState<Snapshot>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
     return () => node.close();
   }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    setError("");
-    fetch("/api/cities/" + encodeURIComponent(city.city_id) + "/efficiency", { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error(response.status === 503 ? "ea.unavailable" : "ea.failed");
-        const snapshot: Snapshot = await response.json();
-        if (!controller.signal.aborted) setData(snapshot);
-      }).catch(e => {
-        if (!controller.signal.aborted) setError(e.message === "ea.unavailable" ? e.message : "ea.failed");
-      });
-    return () => controller.abort();
-  }, [city.city_id, attempt]);
-
   return createPortal(<dialog className="ea" ref={dialog} onCancel={close} aria-labelledby="ea-title">
     <header>
       <div><h2 id="ea-title">{t("ea.title")}</h2><span>{t("ea.intro")}</span></div>
       <button onClick={close}>{t("ea.close")} ×</button>
     </header>
-    {data ? <Workspace city={city} data={data} /> : <div className="ea-empty" role="status">
-      <p>{t(error || "ea.loading")}</p>
-      {error && <button onClick={() => setAttempt(n => n + 1)}>{t("ea.retry")}</button>}
-    </div>}
+    {analysis.result ? <Workspace scores={analysis.result} fmt={analysis.fmt} />
+      : <div className="ea-empty"><ScoreStatus analysis={analysis} /></div>}
   </dialog>, document.body);
 }

@@ -17,6 +17,7 @@ try {
     const elapsed = performance.now() - start;
     assert.equal(result.count, 400);
     assert.equal(result.population, 1100);
+    assert.equal(result.byId.size, buildings.length);
     assert(result.rows.every(row => Number.isFinite(row.percentile)));
     if (i >= 50) timings.push(elapsed);
   }

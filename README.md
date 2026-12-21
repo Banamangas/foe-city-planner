@@ -34,8 +34,9 @@ turn pictures off in the app's Settings, and then nothing is downloaded for them
    each layout moves, and building pictures.
 7. **Saves the layout you pick** as a file you load back into Forge Hammer.
 
-After loading a city, select **Analyze city** to see a [building efficiency
-map](docs/efficiency.md). Choose a playstyle and compare buildings with the
+On step 2, choose **Colours → Playstyle** to colour the removal map by score.
+Select **Analyze city** for the [full efficiency map](docs/efficiency.md)
+and weight editor. Compare buildings with the
 rest of your city or with eligible types through your era. The analysis
 leaves your city and planned edits unchanged.
 

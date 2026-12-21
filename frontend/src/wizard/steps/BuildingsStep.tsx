@@ -1,3 +1,4 @@
+import { useAnalysis } from "../../analysis/useAnalysis";
 import { AnalysisButton } from "../../analysis/AnalysisButton";
 import { BuildingPicture } from "../../components/BuildingPicture";
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ export function BuildingsStep() {
   const t = useT();
   const go = useWizardStore((s) => s.go);
   const city = useCityStore((s) => s.city);
+  const analysis = useAnalysis(city);
   const edits = useCityStore((s) => s.edits);
   const setEdits = useCityStore((s) => s.setEdits);
   const editReport = useCityStore((s) => s.editReport);
@@ -56,10 +58,10 @@ export function BuildingsStep() {
       <h2>{t("step.buildings")}</h2>
       <p>{t("buildings.intro")}</p>
       <div className="buildings-layout">
-        <div className="map-box"><CityMap labels={labels} editable tr={t} /></div>
+        <div className="map-box"><CityMap analysis={analysis} labels={labels} editable tr={t} /></div>
         <aside className="changes-panel">
           <h3>{t("buildings.changes")}</h3>
-          <AnalysisButton />
+          <AnalysisButton analysis={analysis} />
           <p>{t("buildings.removed", { n: removed })}</p>
           <p>{t("buildings.added", { n: added })}</p>
           <ul className="added-list">
