@@ -5,7 +5,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from foeopt.legality import check
+from foeopt.legality import check, needed_two_lane_roads
 from foeopt.loader import load_layout
 from foeopt.model import Layout
 from foeopt.router import route, RouteError
@@ -39,7 +39,7 @@ def _verified(candidate: Layout, source: Layout) -> bool:
 def _cmd_roads(args) -> int:
     layout = load_layout(args.city, args.helper)
     try:
-        optimized = route(layout, fixed=layout.two_lane_roads())
+        optimized = route(layout, fixed=needed_two_lane_roads(layout))
     except RouteError as exc:
         print(f"ERROR: {exc}")
         return 2

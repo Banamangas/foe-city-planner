@@ -132,6 +132,10 @@ class JobManager:
             }
 
         last_legality: dict = {}
+        # What the user was actually shown. A dropped improvement (illegal, or
+        # a count that does not match its roads) never reaches the stream, so
+        # the final report must not quote its count either.
+        published: dict = {"achieved": None, "dropped": 0}
         collector = LayoutCollector(layout, military=military, off_road=off_road,
                                   extra=edit_info)
 
@@ -182,6 +186,7 @@ class JobManager:
                 leg = check_legality(best_layout, layout, military=military,
                                      off_road=off_road).as_dict()
                 if leg["status"] == "invalid" or achieved != len(best_layout.roads):
+                    published["dropped"] += 1
                     return
                 leg["military"] = military
                 imp = {"k": k, "achieved": achieved, "legality": leg,
@@ -191,6 +196,7 @@ class JobManager:
                     imp.update(edit_info)
             last_legality.clear()
             last_legality.update(imp["legality"])
+            published["achieved"] = imp["achieved"]
             trace.improvement(imp["stats"]["roads"])
             improvements.put(imp)
 
@@ -271,6 +277,12 @@ class JobManager:
                 res["layouts"] = collector.entries()
                 if last_legality:
                     res["legality"] = dict(last_legality)
+                if published["dropped"]:
+                    # Keep the report in step with the last published layout:
+                    # its road count and its legality verdict describe the same map.
+                    res["search_best_achieved"] = res.get("best_achieved")
+                    res["best_achieved"] = published["achieved"]
+                    res["dropped_improvements"] = published["dropped"]
                 if edit_info:
                     res["edits"] = edit_info
                 self._finish(state, "done", result=res)

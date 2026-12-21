@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, replace
 
 from foeopt.anneal import anneal
-from foeopt.legality import check
+from foeopt.legality import check, needed_two_lane_roads
 from foeopt.model import Building, Footprint, Layout
 from foeopt.packer import PackResult
 from foeopt.polish import polish
@@ -172,7 +172,7 @@ def rebuild_corridor(layout: Layout, run_cells: list[Cell], victims: list[Buildi
     occupied: set[Cell] = set()
     for b in keep:
         occupied |= b.footprint.cells()
-    fixed = layout.two_lane_roads()
+    fixed = needed_two_lane_roads(layout)
     free = set(layout.region.cells) - occupied
     free.difference_update(fixed)
     core: set[Cell] = set(run_cells)
@@ -281,7 +281,7 @@ def lns_polish(layout: Layout, *, repack_budget: float, anneal_budget: float,
             routed = Layout(best.region, refined.layout.buildings,
                             refined.layout.townhall, {})
             try:
-                routed.roads = route(routed, fixed=best.two_lane_roads())
+                routed.roads = route(routed, fixed=needed_two_lane_roads(best))
             except RouteError:
                 continue
             if len(routed.roads) <= len(best.roads) and check(routed, best).ok:

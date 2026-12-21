@@ -100,3 +100,53 @@ def test_roads_cli_keeps_a_shorter_legal_input(tmp_path, monkeypatch):
     assert cli.main(["roads", "shared.json", "-o", str(tmp_path / "roads.html"),
                      "--diff", str(diff)]) == 0
     assert json.loads(diff.read_text()) == {"add": [], "remove": []}
+
+
+def _needed_city(spare=True, military=True):
+    from foeopt.model import Building, Footprint, Layout, Region
+
+    def b(eid, x, y, level=1, th=False):
+        return Building(eid, "B", "generic_building", Footprint(x, y, 1, 1),
+                        needs_road=True, road_level=level, is_townhall=th,
+                        set_id=None, chain_id=None, name="B")
+    hall = b(1, 0, 0, th=True)
+    roads = {(x, y): 2 for x in (1, 2) for y in (0, 1)}          # tile next to the TH
+    if spare:
+        roads.update({(x, y): 2 for x in (1, 2) for y in (2, 3)})  # spare branch
+    house = b(2, 3, 0, level=2 if military else 1)
+    region = Region(frozenset((x, y) for x in range(5) for y in range(4)))
+    return Layout(region, [hall, house], hall, roads)
+
+
+def test_spare_double_tile_is_released():
+    from foeopt.legality import needed_two_lane_roads
+    city = _needed_city()
+    assert needed_two_lane_roads(city) == {(x, y): 2 for x in (1, 2) for y in (0, 1)}
+
+
+def test_no_two_lane_building_needs_no_double_road():
+    from foeopt.legality import needed_two_lane_roads
+    assert needed_two_lane_roads(_needed_city(military=False)) == {}
+
+
+def test_broken_input_keeps_every_double_road():
+    from foeopt.legality import needed_two_lane_roads
+    city = _needed_city()
+    detached = replace(city, roads={c: l for c, l in city.roads.items() if c[1] >= 2})
+    assert needed_two_lane_roads(detached) == detached.roads
+
+
+def test_roads_cli_drops_unneeded_double_roads(tmp_path, monkeypatch):
+    city = _needed_city(military=False)
+    monkeypatch.setattr(cli, "load_layout", lambda *args: city)
+    diff = tmp_path / "roads.json"
+    assert cli.main(["roads", "c.json", "-o", str(tmp_path / "r.html"),
+                     "--diff", str(diff)]) == 0
+    delta = json.loads(diff.read_text())
+    roads = city.roads.copy()
+    for c in delta["remove"]:
+        del roads[c["x"], c["y"]]
+    for c in delta["add"]:
+        roads[c["x"], c["y"]] = c["level"]
+    assert len(roads) < len(city.roads)
+    assert check(replace(city, roads=roads), city).ok
