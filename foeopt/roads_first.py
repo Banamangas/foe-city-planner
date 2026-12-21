@@ -204,7 +204,7 @@ COMB_MODES = ("both", "alternate")
 def generate_patterns(region: set[Cell], tw: int, tl: int, k: int,
                       rng: random.Random, max_patterns: int,
                       th_mode: str = "coarse",
-                      modes: tuple[str, ...] | None = None) -> list[Pattern]:
+                      modes: tuple[str, ...] | None = None, *, check_budget=None) -> list[Pattern]:
     """Comb family: a trunk along one town-hall side plus perpendicular teeth.
 
     `modes` selects which branch policies to emit. "both" grows a tooth from
@@ -223,6 +223,8 @@ def generate_patterns(region: set[Cell], tw: int, tl: int, k: int,
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
     for th in th_anchor_candidates(region, tw, tl, mode=th_mode):
+        if check_budget is not None:
+            check_budget()
         th_cells = th.cells()
         reg = region
         for side in ("top", "bottom", "left", "right"):
@@ -300,7 +302,7 @@ def generate_lane_patterns(region: set[Cell], tw: int, tl: int, k: int,
                            rng: random.Random, max_patterns: int,
                            th_mode: str = "coarse",
                            max_lane_len: int | None = None,
-                           pitches: tuple[int, ...] | None = None) -> list[Pattern]:
+                           pitches: tuple[int, ...] | None = None, *, check_budget=None) -> list[Pattern]:
     """Parallel double-loaded-lane family: unlike generate_patterns's comb
     (single trunk consuming budget//2 regardless of need, short teeth), this
     grows a *minimal* trunk -- only as long as needed to connect the TH to
@@ -327,6 +329,8 @@ def generate_lane_patterns(region: set[Cell], tw: int, tl: int, k: int,
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
     for th in th_anchor_candidates(region, tw, tl, mode=th_mode):
+        if check_budget is not None:
+            check_budget()
         th_cells = th.cells()
         reg = region
         for side in ("top", "bottom", "left", "right"):
@@ -428,7 +432,7 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
                                  skew: float = NONUNIFORM_SKEW,
                                  quality_index_band: tuple[int, int] | None = None,
                                  pins: list[tuple] | None = None,
-                                 extra_gap: int | None = None
+                                 extra_gap: int | None = None, *, check_budget=None
                                  ) -> list[Pattern]:
     """Trunk-and-branch skeletons with IRREGULAR seed gaps and UNEQUAL branch
     lengths -- the comb/lane topology with its two arbitrary uniformity
@@ -462,11 +466,12 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     if extra_gap is not None and tuple(gaps) == tuple(NONUNIFORM_GAPS):
         base = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode, gaps=gaps, skew=skew,
-            quality_index_band=quality_index_band, pins=pins)
+            quality_index_band=quality_index_band, pins=pins, check_budget=check_budget)
         seen_roads = {p.roads for p in base}
         extra = generate_nonuniform_patterns(
             region, tw, tl, k, rng, max_patterns, th_mode=th_mode,
-            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins)
+            gaps=(extra_gap, extra_gap), skew=skew, quality_index_band=None, pins=pins,
+            check_budget=check_budget)
         return base + [p for p in extra if p.roads not in seen_roads]
     out: list[Pattern] = []
     seen: set[frozenset[Cell]] = set()
@@ -480,6 +485,8 @@ def generate_nonuniform_patterns(region: set[Cell], tw: int, tl: int, k: int,
     pinned: tuple = ()
     dist_cache: dict = {}
     while len(out) < max_patterns and attempts < limit:
+        if check_budget is not None and attempts % 16 == 0:
+            check_budget()
         attempts += 1
         th = rng.choice(anchors)
         th_cells = th.cells()
@@ -1979,6 +1986,13 @@ def _run_probe_seq(payload: tuple) -> dict:
 LEVEL_STATUSES = ("FEASIBLE", "INFEASIBLE", "INCONCLUSIVE", "UNDERSAMPLED")
 
 
+def _sample_counts(st):
+    # The queue only needs counts once each task owns its pattern.
+    if "sample_counts" in st:
+        return st["sample_counts"]
+    return len(st["pats"]), len(st["surviving"])
+
+
 def classify_level(st: dict) -> tuple[str, int | None]:
     """Four outcomes, distinguished by WHY no layout was found.
 
@@ -2003,9 +2017,12 @@ def classify_level(st: dict) -> tuple[str, int | None]:
     """
     if st["best_achieved"] is not None:
         return ("FEASIBLE", st["best_achieved"])
-    if not st["pats"]:
+    if st.get("generation_cut"):
+        return ("UNDERSAMPLED", None)
+    generated, surviving = _sample_counts(st)
+    if not generated:
         return ("INCONCLUSIVE", None)
-    if st["order"] < len(st["surviving"]):
+    if st["order"] < surviving:
         return ("UNDERSAMPLED", None)
     return ("INCONCLUSIVE" if st["saw_nonproof_failure"] else "INFEASIBLE", None)
 
@@ -2024,9 +2041,9 @@ def _fill_coverage(state: dict, ks, coverage: dict | None) -> None:
         st = state.get(k)
         if st is None:
             continue
-        coverage[k] = {"generated": len(st["pats"]),
-                       "surviving": len(st["surviving"]),
-                       "probed": min(st["order"], len(st["surviving"]))}
+        generated, surviving = _sample_counts(st)
+        coverage[k] = {"generated": generated, "surviving": surviving,
+                       "probed": min(st["order"], surviving)}
 
 
 def new_filler_stats() -> dict:
@@ -2061,8 +2078,12 @@ def _effective_deadline(params) -> float:
             else min(params.deadline, slice_deadline))
 
 
+class _GenerationStopped(Exception):
+    """Unwind a nested pattern draw without returning a partial sample."""
+
+
 def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
-                     scorer=None, score_threshold=None) -> dict[int, dict]:
+                     scorer=None, score_threshold=None, should_stop=None) -> dict[int, dict]:
     """Generate + prefilter (+ score) every level of `ks`, in order, against
     the shared `rng`: the per-level probing state both schedulers consume."""
     th = layout.townhall.footprint
@@ -2079,10 +2100,16 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
     # N7: low-freedom composites are placed like the TH (nonuniform only).
     pins = (chain_pins(region, consumers, params.chain_anchors)
             if getattr(params, "chain_anchors", 0) and family == "nonuniform" else None)
-    state: dict[int, dict] = {}
-    for k in ks:
+    deadline = _effective_deadline(params) if hasattr(params, "deadline") else float("inf")
+
+    def check_budget():
+        if time.monotonic() >= deadline or (should_stop is not None and should_stop()):
+            raise _GenerationStopped
+
+    def generate(k):
+        check_budget()
         t_gen = time.monotonic()
-        gen_kwargs = {"th_mode": th_mode}
+        gen_kwargs = {"th_mode": th_mode, "check_budget": check_budget}
         if family == "lane":
             gen_kwargs["max_lane_len"] = getattr(params, "lane_cap", None)
             if getattr(params, "lane_pitches", None) is not None:
@@ -2113,7 +2140,9 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
             profile.add("generate", time.monotonic() - t_gen)
         t_pre = time.monotonic()
         surviving = []
-        for pat in pats:
+        for i, pat in enumerate(pats):
+            if i % 16 == 0:
+                check_budget()
             reason = prefilter(pat, region, consumers, fillers)
             if reason is not None:
                 log({"k": k, "params": pat.params, "status": "PREFILTERED",
@@ -2123,14 +2152,29 @@ def _generate_levels(layout, region, consumers, ks, rng, params, log, *,
         if profile is not None:
             profile.add("prefilter", time.monotonic() - t_pre)
         if scorer is not None and surviving:
-            scored = [(scorer(pat), pat) for pat in surviving]
+            scored = []
+            for i, pat in enumerate(surviving):
+                if i % 16 == 0:
+                    check_budget()
+                scored.append((scorer(pat), pat))
             if score_threshold is not None:
                 scored = [sp for sp in scored if sp[0] >= score_threshold]
             scored.sort(key=lambda sp: sp[0], reverse=True)
             surviving = [pat for _, pat in scored]
-        state[k] = {"pats": pats, "surviving": surviving, "best_achieved": None,
-                    "saw_nonproof_failure": False, "order": 0}
+        check_budget()
+        return pats, surviving
 
+    state: dict[int, dict] = {}
+    cut = False
+    for k in ks:
+        pats, surviving = [], []
+        if not cut:
+            try:
+                pats, surviving = generate(k)
+            except _GenerationStopped:
+                cut = True
+        state[k] = {"pats": pats, "surviving": surviving, "best_achieved": None,
+                    "saw_nonproof_failure": False, "order": 0, "generation_cut": cut}
     return state
 
 
@@ -2244,7 +2288,11 @@ def _probe_levels_batch(layout, region, consumers, ks, rng, params, log, pool=No
         filler_stats = new_filler_stats()
     effective_deadline = _effective_deadline(params)
     state = _generate_levels(layout, region, consumers, ks, rng, params, log,
-                             scorer=scorer, score_threshold=score_threshold)
+                             scorer=scorer, score_threshold=score_threshold,
+                             should_stop=getattr(params, "should_stop", None))
+    if any(st["generation_cut"] for st in state.values()):
+        _fill_coverage(state, ks, coverage)
+        return {k: classify_level(state[k]) for k in ks}
     handle_result = _result_handler(state, params, log, on_improvement=on_improvement,
                                     corpus=corpus, filler_stats=filler_stats)
     if pool is None:
@@ -2907,6 +2955,7 @@ class RoadsFirstSearch:
             relaxed_probe=self.relaxed_probe,
         )
         params.profile = profile
+        params.should_stop = should_stop
         params._on_layout = self._on_layout
         params._cb_errors = cb_errors
 
