@@ -137,3 +137,35 @@ def test_off_road_exempts_a_two_lane_building_from_its_path():
     roads.update({(x, y): 2 for x in (6, 7) for y in (0, 1)})
     lay = _lay([th, mil], roads)
     assert check(lay, lay, off_road=frozenset({2})).status == "valid"
+
+
+def test_connectivity_comes_from_reference_even_when_candidate_clears_road_need():
+    ref = _chain_city()
+    th, statue, *rest = ref.buildings
+    out = _lay([th, replace(statue, needs_road=False), *rest], {})
+    assert check(out, ref).violations == [{"rule": "no_road", "entities": [10]}]
+    assert check(out, ref, off_road=frozenset({10})).ok
+
+
+def test_candidate_cannot_downgrade_required_lane_level():
+    ref = _military_city((3, 4))
+    hall, military = ref.buildings
+    out = _lay([hall, replace(military, road_level=1)], {c: 1 for c in ref.roads})
+    assert check(out, ref).violations == [{"rule": "two_lane_path", "entities": [2]}]
+    assert check(out, ref, military="unconnected").ok
+
+
+def test_identity_and_town_hall_must_agree_with_inventory():
+    ref = _chain_city()
+    hall, statue, *rest = ref.buildings
+    wrong = _lay([hall, replace(statue, cityentity_id="replacement"), *rest], ref.roads)
+    assert not check(wrong, ref).ok
+    stale = replace(ref, townhall=replace(hall, footprint=Footprint(0, 5, 4, 4)))
+    assert not check(stale, ref).ok
+
+
+@pytest.mark.parametrize("level", [0, -1, 3])
+def test_unknown_street_level_is_not_a_valid_road(level):
+    ref = _chain_city()
+    out = replace(ref, roads={**ref.roads, (19, 11): level})
+    assert not check(out, ref).ok
