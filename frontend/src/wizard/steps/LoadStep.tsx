@@ -1,4 +1,3 @@
-import { AnalysisButton } from "../../analysis/AnalysisButton";
 import { useRef, useState } from "react";
 import { apiLoadResult, apiSessionDelete } from "../../api";
 import { useCityStore } from "../../stores/cityStore";
@@ -220,7 +219,6 @@ export function LoadStep() {
       {city && !problem && !busy && (
         <>
           <p className="loaded">{t("load.loaded", { n: city.buildings.length })}</p>
-          <AnalysisButton />
           {checks && (checks.unconnected.length > 0 || checks.loose_chain_pieces.length > 0) && (
             <ChecksPanel
               checks={checks}

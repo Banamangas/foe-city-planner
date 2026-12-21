@@ -1,0 +1,44 @@
+.citymap .map-scoring {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  flex: 1 0 100%;
+  gap: 6px 12px;
+}
+.citymap .score-control {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  color: #355447;
+  font-size: 12px;
+  font-weight: 600;
+}
+.citymap .map-scoring select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #aebeb4;
+  border-radius: 5px;
+  background: white;
+  padding: 5px 6px;
+  color: #173c2b;
+  font: 14px system-ui, sans-serif;
+}
+.citymap .score-status, .map-restore {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.citymap .map-gradient {
+  width: 108px;
+  height: 10px;
+  margin: 0 7px;
+  border-radius: 5px;
+}
+.citymap .map-score { margin-top: 5px; }
+.citymap .map-score .swatch { vertical-align: -1px; }
+.citymap .citymap-canvas-wrap .citymap-tip {
+  white-space: normal;
+  width: max-content;
+  max-width: min(295px, 46%);
+  overflow-wrap: anywhere;
+}

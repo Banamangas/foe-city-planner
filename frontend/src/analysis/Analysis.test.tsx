@@ -1,20 +1,32 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { LoadResponse } from "../types";
+import type { EditReport, LoadResponse } from "../types";
 import { useWizardStore } from "../wizard/wizardStore";
+import { useEffect } from "react";
+import { useCityStore } from "../stores/cityStore";
+import { BuildingsStep } from "../wizard/steps/BuildingsStep";
 import Analysis from "./Analysis";
+import { useAnalysis } from "./useAnalysis";
 import { heat, type Snapshot, type Stats } from "./score";
 
 const city = {
   city_id: "example",
+  buildings: [0, 1, 2].map(entity_id => ({ entity_id, is_townhall: entity_id === 2 })),
   map_view: {
-    width: 120, height: 80, cell: 10, current_roads: [], region: [[0, 0]],
+    width: 120, height: 80, cell: 10, current_roads: [], region: [[0, 0], [50, 10]], origin: [0, 0],
+    palette: { background: "white", region: "tan", border: "black", plain_building: "blue" },
     buildings: ["Farm", "Forge", "Unknown"].map((name, id) => ({
-      name, id, x: id * 20, y: 0, w: 20, h: 20, size: "2×2",
+      name, id, townhall: id === 2, x: id * 20, y: 0, w: 20, h: 20, size: "2×2",
     })),
   },
 } as unknown as LoadResponse;
+function OpenAnalysis() {
+  const analysis = useAnalysis(city);
+  useEffect(() => { analysis.load(); }, []);
+  return <Analysis analysis={analysis} close={() => {}} />;
+}
+
 const farm: Stats = [2, 2, false, false, [0, 1, 1, 5]];
 const forge: Stats = [2, 2, false, false, [0, 4]];
 const data: Snapshot = {
@@ -43,6 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useCityStore.getState().reset();
   localStorage.clear();
   request.mockReset();
   vi.unstubAllGlobals();
@@ -51,7 +64,7 @@ afterEach(() => {
 
 it("reranks the original city locally and explains unscored tiles", async () => {
   const before = JSON.stringify(city);
-  render(<Analysis city={city} close={() => {}} />);
+  render(<OpenAnalysis />);
   await screen.findByText("2 of 3 buildings scored");
   expect(tile(2).getAttribute("fill")).toBe(heat(null));
   fireEvent.change(screen.getByLabelText("Compare with"), { target: { value: "city" } });
@@ -70,7 +83,7 @@ it("reranks the original city locally and explains unscored tiles", async () => 
 });
 
 it("persists changed weights and restores defaults", async () => {
-  render(<Analysis city={city} close={() => {}} />);
+  render(<OpenAnalysis />);
   fireEvent.click(await screen.findByText("Edit weights"));
   fireEvent.change(screen.getByLabelText("FPs"), { target: { value: "2.5" } });
   fireEvent.click(screen.getByText("Apply"));
@@ -86,9 +99,102 @@ it("persists changed weights and restores defaults", async () => {
 it("can retry in French when the first local snapshot is still downloading", async () => {
   useWizardStore.getState().setLang("fr");
   request.mockResolvedValueOnce({ ok: false, status: 503 });
-  render(<Analysis city={city} close={() => {}} />);
+  render(<OpenAnalysis />);
   fireEvent.click(await screen.findByText("Réessayer"));
   await screen.findByText("Modifier les poids");
   screen.getByRole("dialog", { name: "Efficacité des bâtiments" });
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+// Exercise the actual editor, including the canvas paint commands and hit
+// testing. Only the drawing surface and network are simulated in jsdom.
+function editor() {
+  const tiles = new Map<number, { color: string; alpha: number }>();
+  const context = {
+    fillStyle: "", globalAlpha: 1,
+    fillRect(x: number, _y: number, w: number) {
+      if (w === 20) tiles.set(x, { color: this.fillStyle, alpha: this.globalAlpha });
+    },
+    setTransform() {}, strokeRect() {}, save() {}, restore() {}, stroke() {},
+    beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {},
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  useCityStore.getState().setCity(city);
+  const { container } = render(<BuildingsStep />);
+  const canvas = container.querySelector("canvas")!;
+  // The initial 900×640 canvas fits a 6×2 region with a 20px margin.
+  function click(x: number) {
+    fireEvent.mouseDown(canvas, { clientX: x, clientY: 320 });
+    fireEvent.mouseUp(canvas, { clientX: x, clientY: 320 });
+  }
+  return { canvas, tiles, click };
+}
+
+it("paints the same ranks as the dialog and lets players remove and restore the exact instance", async () => {
+  const { canvas, tiles, click } = editor();
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Colours"), { target: { value: "score" } });
+  fireEvent.change(await screen.findByLabelText("Compare with"), { target: { value: "city" } });
+  expect(tiles.get(0)?.color).toBe(heat(0));
+  expect(tiles.get(20)?.color).toBe(heat(100));
+  expect(tiles.get(40)?.color).toBe(heat(null));
+  fireEvent.change(screen.getByLabelText("Playstyle"), { target: { value: "player_ranking_points" } });
+  expect(tiles.get(0)?.color).toBe(heat(100));
+  fireEvent.mouseMove(canvas, { clientX: 450, clientY: 320 });
+  screen.getByText(/Percentile 0/);
+  click(450);
+  expect(useCityStore.getState().edits.remove).toEqual([1]);
+  expect(tiles.get(20)).toEqual({ color: heat(0), alpha: 0.25 });
+  click(740); // Town Hall
+  expect(useCityStore.getState().edits.remove).toEqual([1]);
+  click(450);
+  expect(useCityStore.getState().edits.remove).toEqual([]);
+  expect(tiles.get(20)?.alpha).toBe(1);
+
+  fireEvent.click(screen.getByText("Analyze city"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect((dialog.getByLabelText("Playstyle") as HTMLSelectElement).value).toBe("player_ranking_points");
+  expect(tile(0).getAttribute("fill")).toBe(tiles.get(0)?.color);
+  dialog.getByText("Compared with 2 city buildings");
+  fireEvent.click(dialog.getByText("Edit weights"));
+  fireEvent.change(dialog.getByLabelText("FPs"), { target: { value: "10" } });
+  fireEvent.click(dialog.getByText("Apply"));
+  fireEvent.click(dialog.getByText(/Close/));
+  expect(tiles.get(0)?.color).toBe(heat(0));
+  screen.getByText("Player ranking points *");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("targets the visible chain piece and keeps the hidden piece restorable", async () => {
+  const { canvas, click } = editor();
+  fireEvent.change(screen.getByLabelText("Colours"), { target: { value: "score" } });
+  await screen.findByLabelText("Playstyle");
+  click(160);
+  act(() => useCityStore.getState().setEditReport({
+    removed: [0], cascades: [], space: { fits_without_roads: true },
+    reattached: [{ removed: 0, moved: [1], ok: true, offset: [-2, 0] }],
+  } as unknown as EditReport));
+  fireEvent.mouseMove(canvas, { clientX: 160, clientY: 320 });
+  screen.getByText("Forge");
+  screen.getByText("Restore Farm");
+  click(450); // now vacant
+  expect(useCityStore.getState().edits.remove).toEqual([0]);
+  click(160); // now Forge
+  expect(useCityStore.getState().edits.remove).toEqual([0, 1]);
+  click(450); // undo second removal
+  fireEvent.click(screen.getByText("Restore Farm"));
+  expect(useCityStore.getState().edits.remove).toEqual([]);
+});
+
+it("retries a missing snapshot in French and leaves normal colours available", async () => {
+  useWizardStore.getState().setLang("fr");
+  request.mockResolvedValueOnce({ ok: false, status: 503 });
+  const { tiles } = editor();
+  fireEvent.change(screen.getByLabelText("Couleurs"), { target: { value: "score" } });
+  fireEvent.click(await screen.findByText("Réessayer"));
+  await screen.findByLabelText("Style de jeu");
+  fireEvent.change(screen.getByLabelText("Couleurs"), { target: { value: "road" } });
+  expect(tiles.get(0)?.color).toBe("blue");
   expect(request).toHaveBeenCalledTimes(2);
 });

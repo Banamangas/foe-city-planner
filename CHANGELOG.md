@@ -5,6 +5,28 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.0
+
+- **Find buildings that suit your playstyle.** In step 2, choose **Analyze
+  city** to open a large map and a list ranked from lowest score to highest.
+  Pick one of five presets or adjust 48 weights. Select a building to see
+  which stats contributed to its score. Your weights stay on your device.
+- **Compare buildings fairly across eras.** Choose your own city or the
+  buildings available through your era. Each copy uses its own era and
+  upgrade stage. Rank by total score or score per tile. A building that
+  needs a road adds half its shorter side to the area used for scoring.
+- **Choose removals on the map.** Under **Colours**, select **Playstyle**.
+  Red means low, yellow means middle rank and green means high. Grey buildings
+  are unrated. Hover for the score and percentile, then click to mark a
+  building for removal. Click again to keep it. The map and full analysis
+  share your settings and keep the original city as the comparison baseline.
+- **Select the right chain piece.** After a chain shifts, clicks and
+  tooltips follow the visible piece. Use **Restore** below the map to
+  bring back a removed piece whose space has been filled.
+- **Analyze offline** once the building statistics are on your device.
+  The planner checks for updates in the background and keeps the last
+  usable copy. The new controls are available in English and French.
+
 ## v1.0.4
 
 - **Identical buildings side by side:** layouts now put copies of the

@@ -43,7 +43,7 @@ dialog.ea {
 .ea-zoom button:nth-child(-n+2) { font-size: 18px; }
 .ea-tip { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); background: #061c1bf2; color: white; padding: 8px 14px; border-radius: 8px; max-width: 95%; pointer-events: none; }
 .ea-legend { justify-content: center; padding: 10px 8px 14px; font-size: 12px; gap: 7px; }
-.ea-legend i { width: min(30%, 185px); height: 9px; border-radius: 5px; background: linear-gradient(90deg, #d8483c, #f39142, #fad866, #8fc96f, #1ea36d); }
+.ea-legend i { width: min(30%, 185px); height: 9px; border-radius: 5px; }
 .ea-legend .ea-dot { margin-left: 12px; }
 .ea-dot { flex-shrink: 0; height: 12px; width: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px #0001; }
 .ea-panel { background: #fff; border: 1px solid #d6e0d8; gap: 10px; padding: 14px; }
