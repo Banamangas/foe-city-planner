@@ -66,34 +66,32 @@ def find_corridor(layout: Layout, rng: random.Random, *,
         for c in b.footprint.cells():
             cell_owner[c] = b
 
-    def victims_of(cells: list[Cell]) -> list[Building]:
-        found: dict[int, Building] = {}
-        for (cx, cy) in cells:
-            for dx, dy in _ORTHO:
-                b = cell_owner.get((cx + dx, cy + dy))
-                if b is not None:
-                    found[b.entity_id] = b
-        return [found[k] for k in sorted(found)]
-
-    while run:
-        vs = victims_of(run)
-        if len(vs) <= max_buildings:
-            return (run, vs) if vs else None
-        run = run[:-1]                         # drop the BFS-farthest cell
-    return None
+    # Victim count is monotone over BFS prefixes. Stop at the first
+    # overflow instead of rescanning every shorter prefix from scratch.
+    victims = {}
+    for i, (cx, cy) in enumerate(run):
+        adjacent = {}
+        for dx, dy in _ORTHO:
+            b = cell_owner.get((cx + dx, cy + dy))
+            if b is not None and b.entity_id not in victims:
+                adjacent[b.entity_id] = b
+        if len(victims) + len(adjacent) > max_buildings:
+            run = run[:i]
+            break
+        victims.update(adjacent)
+    return (run, [victims[k] for k in sorted(victims)]) if victims else None
 
 
 def _partition(frontages: list[int]) -> int:
-    """Exact two-side split minimizing the longer side's total frontage.
-    n <= 12 (destroy cap), so 2^n enumeration is trivial."""
+    """Minimum longer frontage, with the original smallest-mask tie-break."""
     total = sum(frontages)
-    best_mask, best_key = 0, None
-    for mask in range(1 << len(frontages)):
-        s = sum(f for i, f in enumerate(frontages) if mask >> i & 1)
-        key = max(s, total - s)
-        if best_key is None or key < best_key:
-            best_mask, best_key = mask, key
-    return best_mask
+    # The first mask reaching each sum is minimal. Any new mask uses a
+    # higher bit than every previously recorded mask.
+    masks = {0: 0}
+    for i, width in enumerate(frontages):
+        for size, mask in tuple(masks.items()):
+            masks.setdefault(size + width, mask | (1 << i))
+    return min((max(size, total - size), mask) for size, mask in masks.items())[1]
 
 
 def _lane_candidates(area: set[Cell]) -> list[list[Cell]]:
@@ -139,9 +137,8 @@ def _place_row(members: list[Building], lane: list[Cell], side: int,
             by = ly + cursor
         fp = Footprint(bx, by, w, l)
         cells = fp.cells()
-        frontage = {(lx + i, ly) if horiz else (lx, ly + i)
-                    for i in range(cursor, cursor + along)}
-        if cells <= (free - used) and frontage <= set(lane):
+        # _lane_candidates returns contiguous segments ordered from their start.
+        if cursor + along <= len(lane) and cells <= free and cells.isdisjoint(used):
             placed.append(replace(b, footprint=fp))
             used |= cells
             cursor += along
@@ -185,16 +182,13 @@ def rebuild_corridor(layout: Layout, run_cells: list[Cell], victims: list[Buildi
     rng.shuffle(lanes)                      # tie-break order only, see below
     consumers = [v for v in victims if v.needs_road]
     fillers = [v for v in victims if not v.needs_road]
+    # The split depends only on the victims, never on a candidate lane.
+    mask = _partition([min(b.footprint.width, b.footprint.length) for b in consumers])
+    side_a = [b for i, b in enumerate(consumers) if mask >> i & 1]
+    side_b = [b for i, b in enumerate(consumers) if not mask >> i & 1]
     best: Layout | None = None
     for lane in lanes:
         horiz = len(lane) > 1 and lane[1][1] == lane[0][1]
-        if consumers:
-            mask = _partition([min(b.footprint.width, b.footprint.length)
-                               for b in consumers])
-            side_a = [b for i, b in enumerate(consumers) if mask >> i & 1]
-            side_b = [b for i, b in enumerate(consumers) if not mask >> i & 1]
-        else:
-            side_a, side_b = [], []
         lane_free = free - set(lane)           # buildings must not cover the lane
         rows_a = _place_row(side_a, lane, -1, lane_free, horiz)
         if rows_a is None:
@@ -208,7 +202,7 @@ def rebuild_corridor(layout: Layout, run_cells: list[Cell], victims: list[Buildi
         used: set[Cell] = set(used_a)
         for b in rows_b:
             used |= b.footprint.cells()
-        filled = _place_fillers(fillers, free - used - set(lane))
+        filled = _place_fillers(fillers, lane_free - used)
         if filled is None:
             continue
         cand = Layout(layout.region, keep + rows_a + rows_b + filled,
@@ -255,8 +249,9 @@ def lns_polish(layout: Layout, *, repack_budget: float, anneal_budget: float,
     Invariants (never-worse anchoring, as in anneal/polish): the result's
     `unplaced` is exactly the post-polish base's `unplaced` (LNS only moves
     already-placed buildings), `len(final.layout.roads) <= len(base_layout.roads)`,
-    and the whole run is deterministic for a fixed seed (one `random.Random(seed)`
-    drives every corridor pick, repair, and re-anneal seed draw).
+    and a single seed drives the picks, repairs and re-anneal seed draws.
+    Reproducibility requires the same number of trials, moves and rounds.
+    Wall-clock budgets alone can allow different amounts of work.
     """
     base = polish(layout, repack_budget=repack_budget,
                   anneal_budget=anneal_budget, seed=seed)
