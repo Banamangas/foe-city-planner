@@ -250,3 +250,52 @@ def test_runner_preserves_lane_levels_in_both_channels(monkeypatch):
     assert imp["roads"] == rows[1]["roads"]
     assert sum(r[2] == 2 for r in imp["roads"]) == 4
     assert "id" not in imp and "moved" not in imp
+
+
+def test_final_report_matches_last_published_layout_when_one_is_dropped(monkeypatch):
+    from dataclasses import replace
+    from tests.test_collector import _city
+
+    class Search:
+        def __init__(self, layout, **kwargs):
+            self.city = layout
+
+        def run(self, on_layout, on_improvement, **kwargs):
+            on_improvement(self.city, 6, len(self.city.roads))
+            # A smaller "improvement" with no roads at all: illegal, so it is
+            # never streamed, and the report must not quote its count.
+            on_improvement(replace(self.city, roads={}), 0, 0)
+            return {"verdict": "DONE", "best_achieved": 0}
+
+    monkeypatch.setattr(runner_mod, "RoadsFirstSearch", Search)
+    city = _city(4)
+    jobs = JobManager()
+    jid = jobs.submit(city, time_box=1.0)
+    _wait_done(jobs, jid)
+    res = jobs.result(jid)
+    imp = jobs.pop_improvement(jid, timeout=0)
+    assert jobs.pop_improvement(jid, timeout=0) is None
+    assert res["best_achieved"] == imp["achieved"] == len(city.roads)
+    assert res["legality"]["status"] == imp["legality"]["status"] == "valid"
+    assert res["search_best_achieved"] == 0 and res["dropped_improvements"] == 1
+
+
+def test_final_report_is_untouched_when_nothing_is_dropped(monkeypatch):
+    from tests.test_collector import _city
+
+    class Search:
+        def __init__(self, layout, **kwargs):
+            self.city = layout
+
+        def run(self, on_layout, on_improvement, **kwargs):
+            on_improvement(self.city, 6, len(self.city.roads))
+            return {"verdict": "DONE", "best_achieved": len(self.city.roads)}
+
+    monkeypatch.setattr(runner_mod, "RoadsFirstSearch", Search)
+    city = _city(4)
+    jobs = JobManager()
+    jid = jobs.submit(city, time_box=1.0)
+    _wait_done(jobs, jid)
+    res = jobs.result(jid)
+    assert res["best_achieved"] == len(city.roads)
+    assert "search_best_achieved" not in res and "dropped_improvements" not in res

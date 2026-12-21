@@ -82,6 +82,47 @@ def two_lane_connected(layout: Layout) -> set[tuple[int, int]]:
     return seen
 
 
+def needed_two_lane_roads(layout: Layout) -> dict[tuple[int, int], int]:
+    """The layout's double roads that a two-lane building still needs.
+
+    Rerouting keeps these fixed so it never invents or breaks a 2x2 tile. A
+    tile no two-lane building depends on (none left in the city, or a spare
+    branch) is released: the router may then reuse its cells as single roads
+    or drop them. Whole tiles are released one at a time, last first, while
+    every two-lane building stays on a double road joined to the Town Hall.
+    When the input already breaks that rule, every double road is kept, so
+    the caller's own checks report the problem unchanged."""
+    lane = {c: lvl for c, lvl in layout.roads.items() if lvl >= 2}
+    if not lane:
+        return {}
+    needers = [b.footprint.border_cells() for b in two_lane_buildings(layout)]
+    if not needers:
+        return {}
+    tiles = two_lane_tiles(lane)
+    if tiles is None:
+        return lane
+
+    def served(cells: dict) -> bool:
+        reach = two_lane_connected(Layout(layout.region, layout.buildings,
+                                          layout.townhall, cells))
+        return all(not border.isdisjoint(reach) for border in needers)
+
+    if not served(lane):
+        return lane
+    changed = True
+    while changed:
+        changed = False
+        for tx, ty in sorted(tiles, reverse=True):
+            sq = {(tx, ty), (tx + 1, ty), (tx, ty + 1), (tx + 1, ty + 1)}
+            if not sq <= lane.keys():
+                continue
+            trial = {c: lvl for c, lvl in lane.items() if c not in sq}
+            if served(trial):
+                lane = trial
+                changed = True
+    return lane
+
+
 def chain_links(layout: Layout) -> set[tuple[int, int]]:
     """Active chain links (from_entity, to_entity): `to` occupies exactly one of
     `from`'s linkPositions rectangles and shares its chain_id."""
