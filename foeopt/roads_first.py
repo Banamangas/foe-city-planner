@@ -2374,7 +2374,7 @@ class RoadsFirstSearch:
                  rebase_first: float = 0.0,
                  relaxed_probe: bool = False,
                  spacing_draws: bool = False,
-                 full_lanes: bool = False):
+                 full_lanes: bool = False, trim_roads: bool = False):
         # Linked chains are placed as rigid composites so their links survive
         # (user-confirmed rule, 2026-11-11); every emitted layout is expanded
         # back to real buildings inside validate().
@@ -2394,6 +2394,7 @@ class RoadsFirstSearch:
         # incumbent, and the end-of-run rebased polish improves whichever layout
         # is best (2026-11-13: FR24 232 -> 227, where every skeleton family fails).
         self.seed_input = seed_input
+        self.trim_roads = trim_roads
         # Q2: how the end-of-run polishes keep needed cells connected (CLOSURES).
         if closure not in CLOSURES:
             raise ValueError(f"closure must be one of {CLOSURES}")
@@ -2785,12 +2786,38 @@ class RoadsFirstSearch:
             latest.update(layout=vlay, k=k, achieved=achieved)
             if user_cb is not None:
                 user_cb(vlay, k, achieved)
+
+        def trim_latest(end):
+            # Charge both attempts to the time box. Stop between road cells,
+            # including on a user cancellation, and never replace a better plan.
+            if not self.trim_roads or latest["layout"] is None:
+                return
+            from foeopt.trim_roads import trim_roads
+
+            def stopped():
+                return time.monotonic() >= end or (should_stop is not None and should_stop())
+
+            t = time.monotonic()
+            out = trim_roads(latest["layout"], military=self.military,
+                             off_road=self.off_road, should_stop=stopped)
+            profile.add("trim_roads", time.monotonic() - t)
+            if (len(out.roads) < latest["achieved"] and
+                    legality_check(out, self.source_layout, military=self.military,
+                                   off_road=self.off_road).ok):
+                report_layout(self, out, latest["k"], len(out.roads))
+                on_improvement(out, latest["k"], len(out.roads))
+
         self.solved_networks = []
         if self.seed_input:
             _phase("seed")
         seed_info = self._seed_from_input(on_improvement) if self.seed_input else None
         first_info = None
         first_spent = 0.0
+        if self.trim_roads and latest["layout"] is not None:
+            start = time.monotonic()
+            trim_latest(start + min(0.25, self.time_box * 0.05))
+            first_spent = time.monotonic() - start
+        seed_layout = latest["layout"]
         if self.rebase_first > 0 and seed_info and seed_info.get("used"):
             from foeopt.incumbent_polish import polish_rebased
             t_first = time.monotonic()
@@ -2799,7 +2826,7 @@ class RoadsFirstSearch:
                     self, latest["layout"], latest["achieved"],
                     t_first + min(self.rebase_first, self.time_box * 0.25),
                     on_improvement, should_stop, k=latest["k"])
-            first_spent = time.monotonic() - t_first
+            first_spent += time.monotonic() - t_first
         layout = self.layout
         region = set(layout.region.cells)
         consumers = layout.road_needing()
@@ -3085,6 +3112,15 @@ class RoadsFirstSearch:
                                        on_improvement, should_stop,
                                        starts=self.mutation_starts, init_args=init_args)
 
+        def finish():
+            if latest["layout"] is not seed_layout:
+                trim_latest(hard_deadline)
+            if self.exact_finish and latest["layout"] is not None:
+                with profile.timed("finish_exact"):
+                    return self._apply_exact_finish(latest, on_improvement, hard_deadline,
+                                                    should_stop)
+            return None
+
         full_lanes_info = None
         try:
             if (self.full_lanes and latest["layout"] is None
@@ -3198,7 +3234,7 @@ class RoadsFirstSearch:
                             full_lanes_info["start"] = start_info
                     # The walk found nothing, but a seeded incumbent (the uploaded
                     # city) still gets the rebased polish and the exact finish.
-                    rebase_info = exact_info = None
+                    rebase_info = None
                     if self.rebase_s > 0 and latest["layout"] is not None:
                         from foeopt.incumbent_polish import polish_rebased
                         with profile.timed("finish_rebased_polish"):
@@ -3206,10 +3242,7 @@ class RoadsFirstSearch:
                                 self, latest["layout"], latest["achieved"], polish_deadline,
                                 on_improvement, should_stop, k=latest["k"])
                     mutation_info = _mutation()
-                    if self.exact_finish and latest["layout"] is not None:
-                        with profile.timed("finish_exact"):
-                            exact_info = self._apply_exact_finish(
-                                latest, on_improvement, hard_deadline, should_stop)
+                    exact_info = finish()
                     return {"verdict": "FAMILY_TOO_WEAK", "walk_complete": not truncated,
                             "full_lanes": full_lanes_info,
                             "rebased_first": first_info,
@@ -3315,11 +3348,7 @@ class RoadsFirstSearch:
                     polish_info = self._apply_seed_polish(best_holder, on_improvement,
                                                           should_stop=_stop_polish,
                                                           incumbent=latest["achieved"])
-            exact_info = None
-            if self.exact_finish and latest["layout"] is not None:
-                with profile.timed("finish_exact"):
-                    exact_info = self._apply_exact_finish(latest, on_improvement,
-                                                          hard_deadline, should_stop)
+            exact_info = finish()
             if latest["achieved"] is not None:
                 best = latest["achieved"] if best is None else min(best, latest["achieved"])
             # UNDERSAMPLED counts as unknown: the level was not finished, so it

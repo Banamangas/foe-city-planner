@@ -75,6 +75,27 @@ Check any saved layout against its city with the full legality check:
 
     uv run python scripts/verify_layout_file.py my-city.json output/layout.json
 
+### Trim road ends
+
+On the advanced page enable **Start from my city** and **Trim road ends** to
+try a quick improvement before the main search. From the command line use
+
+    uv run python scripts/exp_roads_first.py my-city.json --seed-input --trim-roads --time-box 120
+
+The pass removes road ends and tries to relocate buildings that would lose
+access. It can swap decorations or move a few neighbours. It keeps two-lane
+tiles and chains in place and accepts a change only if the road count falls
+and the complete layout passes validation. A new best layout gets another
+attempt before the exact finish if time remains. Trimming is off by default.
+
+To measure just this pass on a single export or a folder of city exports, run
+
+    uv run python -m scripts.bench_trim_roads /path/to/cities
+
+This scans JSON files recursively. Use a folder containing only city exports.
+The benchmark checks the saved layouts under `output/trim-roads/` and prints
+aggregate counts. Keep those files private as they contain entity IDs.
+
 ## Web app (developer and advanced page)
 
 The app is a Flask server (`webapp/`) plus a React + TypeScript frontend built
