@@ -82,3 +82,21 @@ def test_unknown_legality_is_not_a_verified_export(tmp_path, monkeypatch):
     out = tmp_path / "out.html"
     assert cli.main(["roads", "mixed.json", "-o", str(out)]) == 1
     assert not out.exists()
+
+
+def test_roads_cli_keeps_a_shorter_legal_input(tmp_path, monkeypatch):
+    # The single shared tile at (1, 1) serves both buildings. Greedy routing
+    # instead connects each one separately at (0, 0) and (0, 2).
+    from foeopt.model import Footprint
+
+    base, _, houses = mixed_city()
+    hall = replace(base.townhall, footprint=Footprint(0, 1, 1, 1))
+    users = [replace(b, footprint=Footprint(1, y, 1, 1))
+             for b, y in zip(houses, (0, 2))]
+    city = replace(base, buildings=[hall, *users], townhall=hall, roads={(1, 1): 1})
+    assert check(city, city).ok
+    monkeypatch.setattr(cli, "load_layout", lambda *args: city)
+    diff = tmp_path / "roads.json"
+    assert cli.main(["roads", "shared.json", "-o", str(tmp_path / "roads.html"),
+                     "--diff", str(diff)]) == 0
+    assert json.loads(diff.read_text()) == {"add": [], "remove": []}

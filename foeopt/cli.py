@@ -44,7 +44,11 @@ def _cmd_roads(args) -> int:
         print(f"ERROR: {exc}")
         return 2
     candidate = replace(layout, roads=optimized)
-    if not _verified(candidate, layout):
+    # A greedy reroute can use more roads, or move them for no gain.
+    # An unverified input cannot be used as the fallback.
+    if len(optimized) >= len(layout.roads) and check(layout, layout).ok:
+        candidate, optimized = layout, layout.roads
+    elif not _verified(candidate, layout):
         return 1
     s = stats(layout, optimized)
     print("Road optimization (buildings fixed):")
