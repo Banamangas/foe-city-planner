@@ -26,6 +26,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from foeopt.loader import load_layout
 from foeopt.model import Layout
+from webapp.collector import layout_to_dict
 from foeopt.roads_first import (
     Pattern, generate_patterns, prefilter, probe, validate,
     _check_pattern, RoadsFirstSearch, _pattern_generator,
@@ -196,7 +197,7 @@ def main(argv=None):
     p.add_argument("--rebase-s", type=float, default=0.0,
                    help="seconds of the polish window for rebased polish (0 = off)")
     p.add_argument("--road-witness", action="store_true",
-                   help="also try the objective's own roads in validate (Codex T1)")
+                   help="also try the pruned probe network and the objective's chosen roads")
     p.add_argument("--fillers-in-model", action="store_true",
                    help="the position model places the no-road buildings too (Phase D)")
     p.add_argument("--seed-input", action="store_true",
@@ -261,11 +262,7 @@ def main(argv=None):
     def on_improvement(vlay, k, achieved):
         stem = f"best-k{k}-a{achieved}"
         (out_dir / f"{stem}.json").write_text(json.dumps({
-            "k": k, "achieved": achieved,
-            "roads": sorted(vlay.roads),
-            "buildings": {b.entity_id: [b.footprint.x, b.footprint.y,
-                                        b.footprint.width, b.footprint.length]
-                          for b in vlay.buildings}}, indent=1), encoding="utf-8")
+            "k": k, "achieved": achieved, **layout_to_dict(vlay)}, indent=1), encoding="utf-8")
         try:
             from foeopt.viz import render_html
             (out_dir / f"{stem}.html").write_text(render_html(vlay), encoding="utf-8")

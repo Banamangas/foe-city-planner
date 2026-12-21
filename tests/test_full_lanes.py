@@ -9,9 +9,10 @@ import time
 import pytest
 
 from foeopt import full_lanes as fl
+from foeopt.chains import compose
 from foeopt.legality import check
 from foeopt.model import Building, Footprint, Layout, Region
-from foeopt.roads_first import RoadsFirstSearch, th_anchor_candidates
+from foeopt.roads_first import Pattern, RoadsFirstSearch, th_anchor_candidates
 
 
 def _b(eid, w, l, *, needs=True):
@@ -80,6 +81,25 @@ def test_generation_is_deterministic():
     assert a == b
 
 
+@pytest.mark.parametrize("horiz", [True, False])
+@pytest.mark.parametrize("pitch", [3, 5, 7, 9])
+def test_town_hall_choices_match_cell_by_cell_rule(horiz, pitch):
+    """Keep the original order as well as the set: rng.choice depends on both."""
+    region = {(x, y) for x in range(2, 20) for y in range(4, 25)} - {(5, 10)}
+    anchors = th_anchor_candidates(region, 6, 7, mode="full")
+    rng = random.Random(575)
+    for phase in range(pitch):
+        lanes = {fl._t(c, horiz) for c in sorted(region)
+                 if fl._t(c, horiz)[1] % pitch == phase and rng.random() < 0.6}
+        expected = []
+        for th in anchors:
+            cells = {fl._t(c, horiz) for c in th.cells()}
+            border = {fl._t(c, horiz) for c in th.border_cells()}
+            if len({r for _, r in cells & lanes}) <= 1 and border & (lanes - cells):
+                expected.append(th)
+        assert fl._town_hall_choices(anchors, lanes, horiz, pitch) == expected
+
+
 @pytest.mark.slow
 def test_a_fitting_network_gives_a_legal_layout():
     lay = _city()
@@ -93,6 +113,26 @@ def test_a_fitting_network_gives_a_legal_layout():
     assert check(ok["layout"], lay, military="connect").status == "valid"
     placed = {b.entity_id for b in ok["layout"].buildings}
     assert placed == {b.entity_id for b in lay.buildings}
+
+
+def test_full_lanes_check_the_real_chain_members():
+    lay = _city(12, 9, mix=(((2, 3), 1),), decorations=(((2, 3), 1),))
+    th, head, link = lay.buildings
+    head.chain_id = link.chain_id = "chain"
+    head.link_positions = ((2, 0, 3, 2),)
+    head.footprint = Footprint(4, 1, 2, 3)
+    link.footprint = Footprint(6, 1, 2, 3)
+    lay.roads = {(4, 0): 1}
+    pat = Pattern(th.footprint, frozenset(lay.roads), {})
+    assert check(lay, lay).ok
+    packed = compose(lay)
+    assert len(packed.buildings) == 2
+    row = fl.try_network(packed, pat, 1, time.time() + 3)
+    assert row["status"] == "OK"
+    assert check(row["layout"], lay).ok
+    # Expanding a chain must not turn missing metadata into a successful check.
+    packed.catalog_known = False
+    assert fl.try_network(packed, pat, 1, time.time() + 3)["status"] == "ILLEGAL"
 
 
 @pytest.mark.slow

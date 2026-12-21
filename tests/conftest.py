@@ -25,6 +25,16 @@ def repo_root() -> Path:
     return REPO_ROOT
 
 
+@pytest.fixture(scope="session")
+def fr16_geometry():
+    """Region and Town Hall for generator tests that need no player metadata."""
+    from foeopt.loader import load_layout
+    from scripts.unknown_probes.rebuild_city import load
+
+    path = REPO_ROOT / "CityMap-Born-FR16-2026-07-07.json"
+    return load_layout(str(path)) if path.exists() else load("fr16")[0]
+
+
 def _load(name: str):
     return json.loads(require_data(name).read_text())
 

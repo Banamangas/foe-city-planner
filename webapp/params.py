@@ -111,9 +111,9 @@ OPTION_SPECS: list[dict] = [
         "name": "road_witness", "cli": "--road-witness", "type": "bool",
         "default": False, "advanced": True,
         "group": "search", "label": "Keep the solver's roads",
-        "help": "After each placement objective, also try the road network the "
-                "solver itself selected, and keep it when it is smaller than the "
-                "greedy re-route and every building still fits.",
+        "help": "Try the original road network after the first fit and the solver's "
+                "chosen roads after polishing. Keep the shorter route only when "
+                "every building still fits.",
     },
     {
         "name": "relaxed_probe", "cli": "--relaxed-probe", "type": "bool",

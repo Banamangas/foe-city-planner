@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
+from foeopt.anchor_grid import AnchorGrid
 from foeopt.model import Building, Footprint, Layout, Region, contact_cells
 from foeopt.bounds import pick_k_start
 from foeopt.corpus import CorpusWriter
@@ -173,32 +174,19 @@ def _pin_paths(pinned, pins, region: set[Cell], blocked: set[Cell],
 
 
 def _trunk(region: set[Cell], th: Footprint, side: str) -> list[Cell]:
-    if side == "top":
-        line = [(x, th.y - 1) for x in range(-1000, 1000)]
-        anchor = (th.x, th.y - 1)
-    elif side == "bottom":
-        line = [(x, th.y + th.length) for x in range(-1000, 1000)]
-        anchor = (th.x, th.y + th.length)
-    elif side == "left":
-        line = [(th.x - 1, y) for y in range(-1000, 1000)]
-        anchor = (th.x - 1, th.y)
-    else:
-        line = [(th.x + th.width, y) for y in range(-1000, 1000)]
-        anchor = (th.x + th.width, th.y)
-    if anchor not in region:
+    """Contiguous row or column beside the Town Hall, in increasing order."""
+    x, y = _th_anchor_cell(th, side)
+    if (x, y) not in region:
         return []
-    idx = line.index(anchor)
-    run = [anchor]
-    for i in range(idx - 1, -1, -1):
-        if line[i] in region:
-            run.insert(0, line[i])
-        else:
-            break
-    for i in range(idx + 1, len(line)):
-        if line[i] in region:
-            run.append(line[i])
-        else:
-            break
+    dx, dy = (1, 0) if side in ("top", "bottom") else (0, 1)
+    while (x - dx, y - dy) in region:
+        x -= dx
+        y -= dy
+    run = []
+    while (x, y) in region:
+        run.append((x, y))
+        x += dx
+        y += dy
     return run
 
 
@@ -705,23 +693,6 @@ def _anchor_candidates(b: Building, region: set[Cell], blocked: set[Cell],
     return out
 
 
-def _lane_anchor_candidates(b: Building, region: set[Cell], blocked: set[Cell],
-                            lane_cells: set[Cell]) -> list[tuple[int, int]]:
-    """Anchors for a two-lane building: its contact edge must reach a candidate
-    two-lane tile cell (the tile, not the skeleton, connects it to the TH)."""
-    out = []
-    w, l = b.footprint.width, b.footprint.length
-    x0, y0, x1, y1 = _bbox(region)
-    for y in range(y0, y1 - l + 2):
-        for x in range(x0, x1 - w + 2):
-            cells = Footprint(x, y, w, l).cells()
-            if not (cells <= region) or (cells & blocked):
-                continue
-            if contact_cells(b, x, y) & lane_cells:
-                out.append((x, y))
-    return out
-
-
 def _add_symmetry_breaking(m, cand, xs, ys) -> None:
     """Buildings sharing a footprint size are interchangeable in this model
     (_anchor_candidates only looks at width/length), so the solver otherwise
@@ -944,20 +915,6 @@ def _filler_key(b: Building) -> tuple:
     return (b.footprint.width, b.footprint.length, "filler", 0)
 
 
-def _free_anchor_candidates(b: Building, region: set[Cell],
-                            blocked: set[Cell]) -> list[tuple[int, int]]:
-    """Every anchor inside the region off `blocked` (no contact needed)."""
-    out = []
-    w, l = b.footprint.width, b.footprint.length
-    x0, y0, x1, y1 = _bbox(region)
-    for y in range(y0, y1 - l + 2):
-        for x in range(x0, x1 - w + 2):
-            cells = Footprint(x, y, w, l).cells()
-            if cells <= region and not (cells & blocked):
-                out.append((x, y))
-    return out
-
-
 def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Building],
                     needed: dict | None = None, m=None, fillers=None,
                     soft: bool = False, cost: list | None = None,
@@ -996,16 +953,25 @@ def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Buildin
     if any(key[3] >= 2 for key in classes):
         tile_on: dict[Cell, list] = {}
         tile_xy: dict = {}
+        on_skeleton: dict[Cell, list] = {}
         for (tx, ty) in _lane_tiles(pattern, region):
             cells = Footprint(tx, ty, 2, 2).cells()
             u = m.NewBoolVar(f"lane_{tx}_{ty}")
             tiles.append(((tx, ty), u, cells))
+            # Off the skeleton, cover already excludes overlapping tiles.
+            # On it, a tile can upgrade a road, but never share it with a
+            # second 2x2 tile, even if this is a soft road.
+            for c in cells & pattern.roads:
+                on_skeleton.setdefault(c, []).append(u)
             for c in cells - blocked:      # tile cells off the skeleton occupy space
                 if c in soft_cells:
                     tile_on.setdefault(c, []).append(u)
                     tile_xy.setdefault(c, set()).add((tx, ty))
                 else:
                     cover.setdefault(c, []).append(u)
+        for us in on_skeleton.values():
+            if len(us) > 1:
+                m.AddAtMostOne(us)
         for c, us in tile_on.items():      # road here if needed OR under a tile
             r = m.NewBoolVar(f"r{c[0]}_{c[1]}")
             m.AddImplication(needed[c], r)
@@ -1019,15 +985,17 @@ def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Buildin
         if not tiles:
             return None
         lits[LANE_KEY] = [(xy, u) for xy, u, _ in tiles]
+    # Free space and road contact are independent: soft road cells can host
+    # buildings, and a two-lane consumer must reach a candidate tile.
+    grid = AnchorGrid(*_bbox(region))
+    free = grid.mask(region - blocked)
+    roads = grid.mask(contact_roads)
+    lane_cells = grid.mask(c for _, _, cells in tiles for c in cells)
     tile_users: dict = {}
     for key, members in classes.items():
         w, l = key[0], key[1]
         lane = key[3] >= 2
-        if lane:
-            lane_cells = set().union(*(cells for _, _, cells in tiles))
-            opts = _lane_anchor_candidates(members[0], region, blocked, lane_cells)
-        else:
-            opts = _anchor_candidates(members[0], region, blocked, contact_roads)
+        opts = grid.cells(grid.adjacent(free, lane_cells if lane else roads, members[0]))
         row = []
         for (x, y) in opts:
             touch = None
@@ -1077,7 +1045,7 @@ def _position_model(pattern: Pattern, region: set[Cell], consumers: list[Buildin
             classes[key].append(b)
             continue
         row = []
-        for (x, y) in _free_anchor_candidates(b, region, blocked):
+        for (x, y) in grid.cells(grid.fits(free, key[0], key[1])):
             v = m.NewBoolVar(f"f{key[0]}x{key[1]}_{x}_{y}")
             row.append(((x, y), v))
             for c in Footprint(x, y, key[0], key[1]).cells():
@@ -1542,23 +1510,12 @@ def _place_fillers(grid: Grid, fillers: list[Building], cand: Layout) -> list[Bu
     Returns the ones that did not fit (empty list == success). Appends the
     placed ones to `cand.buildings`.
 
-    Two deliberate choices, both measured on 12 real FR16 failures
-    (tasks/lessons.md 2026-07-31):
-
-    **best-fit, not first-fit.** Placing each building in the TIGHTEST spot --
-    the one with most blocked neighbours -- instead of the first spot found
-    stops a large early building from cutting a usable region in half. It
-    recovered **6 of 12** otherwise-failed layouts; first-fit recovered 0 and a
-    cheaper reordering recovered 2. It costs 16x more than first-fit but that is
-    2.7ms -> 42ms on FR16 and 27ms -> 434ms on darkzig: **at most 1.45% of a
-    single 30s probe**, and it runs once per SAT.
-
-    **No early exit.** The old code returned at the first building that did not
-    fit, discarding every placement it could still have made -- measured, it
-    placed 11 of 32 where continuing places 31. Continuing costs nothing and
-    means the caller can report "placed 30 of 32" instead of a bare failure.
+    Best fit recovered 6 of 12 otherwise failed FR16 layouts. Keep going after
+    a miss so the caller can report every unplaced building. Each score is a
+    count of neighbouring cells, including repeated contact with one building.
     """
-    placed_any: list[Building] = []
+    if not fillers:
+        return []
     unplaced: list[Building] = []
     # Same size: one building type after another, most common first, so the
     # tie-break below can grow blocks of identical buildings.
@@ -1566,49 +1523,43 @@ def _place_fillers(grid: Grid, fillers: list[Building], cand: Layout) -> list[Bu
     order = sorted(fillers, key=lambda b: (-(b.footprint.width * b.footprint.length),
                                            b.footprint.width, b.footprint.length,
                                            -count[b.cityentity_id], b.cityentity_id))
-    owner: dict = {}
+    board = AnchorGrid(0, 0, grid.width - 1, grid.height - 1)
+    free = board.mask((x, y) for y in range(grid.height) for x in range(grid.width)
+                      if grid.is_available((x, y)))
+    by_type = collections.defaultdict(int)
+    by_size = collections.defaultdict(int)
+
+    def remember(b: Building) -> int:
+        cells = board.mask(b.footprint.cells())
+        by_type[b.cityentity_id] |= cells
+        by_size[b.footprint.width, b.footprint.length] |= cells
+        return cells
+
     for p in cand.buildings:
-        for c in p.footprint.cells():
-            owner[c] = p
+        remember(p)
     for b in order:
         bw, bl = b.footprint.width, b.footprint.length
-        best, best_score = None, None
-        for y in range(grid.height - bl + 1):
-            for x in range(grid.width - bw + 1):
-                if not grid.fits(x, y, bw, bl):
-                    continue
-                # tightness = how enclosed this spot is; prefer the most enclosed.
-                # Only among equally tight spots: next to a copy of the same
-                # building, then next to a building of the same size (grouping,
-                # 2026-12-20: 30 app runs on two machines, roads even, about 18%
-                # fewer buildings left without a twin on a 4x2-thread laptop).
-                tight = same = size = 0
-                for c in ([(x + dx, yy) for dx in range(bw) for yy in (y - 1, y + bl)]
-                          + [(xx, y + dy) for dy in range(bl) for xx in (x - 1, x + bw)]):
-                    if not grid.fits(c[0], c[1], 1, 1):
-                        tight += 1
-                        o = owner.get(c)
-                        if o is not None:
-                            same += o.cityentity_id == b.cityentity_id
-                            size += (o.footprint.width, o.footprint.length) == (bw, bl)
-                score = (tight, same, size)
-                if best_score is None or score > best_score:
-                    best, best_score = (x, y), score
-        if best is None:
+        best = board.fits(free, bw, bl)
+        if not best:
             unplaced.append(b)
             continue
-        grid.occupy(best[0], best[1], bw, bl)
-        nb = replace(b, footprint=Footprint(best[0], best[1], bw, bl))
+        # Most enclosed first, then neighbours of the same type, then size.
+        # The first remaining bit breaks exact ties in the old scan order.
+        border = Footprint(0, 0, bw, bl).border_cells()
+        best = board.most_contacts(best, ~free, border)
+        best = board.most_contacts(best, by_type[b.cityentity_id] & ~free, border)
+        best = board.most_contacts(best, by_size[bw, bl] & ~free, border)
+        x, y = next(board.cells(best))
+        grid.occupy(x, y, bw, bl)
+        nb = replace(b, footprint=Footprint(x, y, bw, bl))
         cand.buildings.append(nb)
-        for c in nb.footprint.cells():
-            owner[c] = nb
-        placed_any.append(b)
+        free &= ~remember(nb)
     return unplaced
 
 
 def witness_network(cand: Layout, witness, fixed: dict | None) -> dict | None:
-    """The objective's selected forest (Codex T1) as a road network for `cand`:
-    the `needed` cells at level 1 plus the fixed two-lane tile, pruned like
+    """The probe's skeleton or the objective's forest as a network for `cand`:
+    the supplied cells at level 1 plus the fixed two-lane tiles, pruned like
     route() output. None unless it is a legal network for `cand` (every cell in
     the region and off every footprint, every consumer served from the TH)."""
     if not witness:
@@ -1629,7 +1580,8 @@ def witness_network(cand: Layout, witness, fixed: dict | None) -> dict | None:
 def validate(layout_src: Layout, pattern: Pattern, positions: dict,
              exact_repair: float = 0.0, exact_workers: int = 8,
              exact_objective: str = "count",
-             diag: dict | None = None, witness=None) -> tuple[str, Layout | None, int]:
+             diag: dict | None = None, witness=None, *,
+             try_pattern: bool = False) -> tuple[str, Layout | None, int]:
     """Turn a SAT consumer placement into a full, legal layout.
 
     `diag`, if given, is filled with how the filler stage went -- `placed`,
@@ -1642,7 +1594,9 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
     that would otherwise be thrown away as SAT_FILLER_FAIL, and is hinted with
     the greedy packing so it can never do worse. See foeopt/exact_packing.py.
 
-    `witness` (Codex T1): the skeleton cells `minimize_needed` selected. When
+    `try_pattern`: before the objective runs, the original skeleton already
+    serves the placement. Pruning it can beat rebuilding routes from scratch.
+    `witness`: the skeleton cells `minimize_needed` selected. When
     their pruned network is legal and SMALLER than the greedy route, it is
     tried first and the greedy route is the fallback if its fillers fail
     (a smaller network is not always more packable). Measured 2026-11-12: the
@@ -1671,8 +1625,10 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
     # roads; with none chosen, route() refuses rather than fake a 1x1 tile.
     fixed = None
     if any(b.road_level >= 2 for b in placed if b.needs_road):
-        fixed = {c: 2 for (tx, ty) in lane_tiles_of(positions)
-                 for c in Footprint(tx, ty, 2, 2).cells()}
+        tiles = lane_tiles_of(positions)
+        fixed = {c: 2 for tx, ty in tiles for c in Footprint(tx, ty, 2, 2).cells()}
+        if len(fixed) != 4 * len(tiles):
+            return ("INVALID", None, 0)  # overlapping tiles in a saved placement
     t_route = time.monotonic()
     try:
         roads = route(cand, fixed=fixed)
@@ -1682,6 +1638,9 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
         if diag is not None:
             diag["route_s"] = time.monotonic() - t_route
     networks = [] if roads is None else [roads]
+    use_pattern = try_pattern and witness is None
+    if use_pattern:
+        witness = pattern.roads
     wnet = witness_network(cand, witness, fixed) if witness is not None else None
     if wnet is not None and (roads is None or len(wnet) < len(roads)):
         networks.insert(0, wnet)
@@ -1696,8 +1655,11 @@ def validate(layout_src: Layout, pattern: Pattern, positions: dict,
             return ("INVALID", None, 0)
     result = None
     for net in networks:
+        # The extra probe candidate only gets the fast packer. If it fails,
+        # keep the entire exact-repair budget for the original route.
+        quick = use_pattern and net is wnet and len(networks) > 1
         result = _finish_layout(layout_src, cand, th, placed, fillers, net,
-                                exact_repair, exact_workers, exact_objective, diag)
+                                0.0 if quick else exact_repair, exact_workers, exact_objective, diag)
         if result[0] == "OK":
             if diag is not None and witness is not None:
                 diag["witness_used"] = net is wnet
@@ -1800,7 +1762,7 @@ _WORKER_OBJECTIVE_LIMIT: float = 0.0
 # Below this many banded skeletons a level is topped up with unbanded ones.
 BAND_MIN_PATTERNS = 10
 _WORKER_MODEL: str = "item"
-_WORKER_ROAD_WITNESS: bool = False  # Codex T1: validate() also tries the objective's roads
+_WORKER_ROAD_WITNESS: bool = False  # also try the probe and objective networks
 _WORKER_FILLERS_IN_MODEL: bool = False  # Phase D: the position model places fillers too
 _WORKER_RELAXED: bool = False  # position probe maximises the buildings placed (relaxed_probe)
 # Seconds kept back for validate() after the objective solve, and the smallest
@@ -1904,7 +1866,8 @@ def _run_probe(payload: tuple) -> dict:
     vstat, vlay, achieved = validate(
         layout, pat, pos,
         exact_repair=_repair_limit(ctx),
-        exact_workers=_WORKER_PROBE_WORKERS, diag=vdiag)
+        exact_workers=_WORKER_PROBE_WORKERS, diag=vdiag,
+        try_pattern=_WORKER_ROAD_WITNESS)
     phases["validate_total"] = time.monotonic() - t_val
     for key in ("route_s", "fillers_s", "repair_s"):
         if key in vdiag:

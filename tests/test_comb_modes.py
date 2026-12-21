@@ -11,14 +11,12 @@ import random
 
 import pytest
 
-from foeopt.loader import load_layout
 from foeopt.roads_first import COMB_MODES, RoadsFirstSearch, generate_patterns
 
 
 @pytest.fixture(scope="module")
-def city():
-    lay = load_layout('CityMap-Born-FR16-2026-07-07.json')
-    return set(lay.region.cells), lay.townhall.footprint
+def city(fr16_geometry):
+    return set(fr16_geometry.region.cells), fr16_geometry.townhall.footprint
 
 
 def gen(city, modes, k=96, n=500):
