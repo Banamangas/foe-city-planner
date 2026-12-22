@@ -110,3 +110,6 @@ list job, see [docs/building-list.md](docs/building-list.md).
 
 Your own city files contain player names and ids. The usual file names are
 already ignored by git; keep any others out of commits too.
+
+See the [implementation plan through v2.0](tasks/roadmap-to-2.0.md) for
+milestones, open tasks, regression checks and benchmark requirements.

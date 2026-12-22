@@ -1,0 +1,209 @@
+# FoE City Planner implementation plan through v2.0
+
+Updated 2026-12-22 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
+
+**Goal for v2.0** — A player can import a city, describe what they own, choose a playstyle, compare feasible changes, and export a layout they can actually build. Every recommendation must account for space, roads, population, ownership and competing kit uses. The current road optimizer stays usable without an inventory.
+
+## Live checklist
+
+This file tracks product delivery. Keep optimizer experiments and prior decisions in [the engineering log](todo.md). The sequence from v1.1.3 through v2.0 is a proposal. Split a release if its checks are not ready. Do not silently drop a requirement to meet a version number.
+
+| Release | Outcome | State | Depends on |
+| --- | --- | --- | --- |
+| [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
+| v1.1.2 | Chains, offline upgrade and one-piece comparison | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) open, tested | Refresh statistics after merge |
+| v1.1.3 | Regression checks and trustworthy square counts | Next | Current edit report |
+| v1.2.0 | Exact bulk edits with population validation | Planned | v1.1.3 and population evidence |
+| v1.3.0 | Score the whole edited city, connected groups and verified sets | Planned | Validated edit preview |
+| v1.4.0 | Local inventory import and owned comparison | Needs sample exports | Import format and identity matching |
+| v1.5.0 | Joint allocation of buildings, upgrades and selection kits | Planned | Inventory and verified kit rules |
+| v1.6.0 | Explain and test place, keep and store recommendations | Planned | Scenario scoring and allocation |
+| v2.0.0-rc.1 → v2.0.0 | Complete, recoverable planning workflow | Planned | All release checks below |
+
+**Update rule for every contributor**
+
+1. Before coding, pick a task ID below. Record the branch or PR, baseline and any blocker in the progress log. Keep each PR small enough to revert independently. Never push to `main`.
+2. While working, keep the box open. Record evidence with the exact base and tested revisions in the PR. Update the matching task and log in the **same PR**. For new work, add an ID under the relevant release first.
+3. Check off work only when its acceptance tests pass and evidence is linked. A checked box means the work has been verified. Publication is tracked separately. Update the release table after merging and again after verifying the published assets. Reopen a failed item and link the reproducer.
+4. Every implementation, fix, refactor, dependency, data or workflow change follows the [verification rules](#verification-rules). Update [the changelog](../CHANGELOG.md) for user-visible changes. Use the [PR checklist](../.github/pull_request_template.md).
+
+## Evidence and open inputs
+
+Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958dcc4a70d65c377ab23b2135c90cc4af594) is the published v1.1.1 tree. The following checks used local copies and aggregate results only. Keep real exports, player IDs, screenshots with identifying details, credentials and raw private API responses out of Git and public CI.
+
+- [x] **BASE-01** Reproduced the per-entry limit. Python accepts 50, rejects 51 and 999, yet accepts two entries of 50. It also converts 1.9 and true to 1. The advanced editor clamps quantities to 50. The wizard increments one at a time and removes an entire pending row.
+- [x] **BASE-02** Loaded 31 cities across six size and optimization groups. Nine had more than 50 on-map copies of one full `W_` ID in one era. The maximum was 188. These counts describe placed buildings only.
+- [x] **BASE-03** Confirmed `space.removed_cells`, `added_cells` and `free_cells` already exist in [the edit report](../foeopt/editing.py). [Advanced mode](../frontend/src/components/EditsPanel.tsx) shows them. [Step 2](../frontend/src/wizard/steps/BuildingsStep.tsx) only reports building counts.
+- [x] **BASE-04** No explicit population balance was found in the 31 exports. Of 7,827 on-map building instances excluding Town Halls, 710 had no matching ID in the 32,154-row statistics snapshot. The compact stats omit both zeros and absent fields. These counts do not establish which buildings affect population.
+- [x] **BASE-05** All 31 `storedBuildings` arrays were empty. [Forge Hammer export](../foeopt/export_v3.py) uses that field for buildings stored by a plan. It cannot certify the player's entire inventory.
+- [ ] **INPUT-01** Obtain anonymized examples with the game's displayed free population, a producer and a consumer, before and after a known edit. Check era changes, offline buildings, temporary effects and modifiers. Record which values are authoritative.
+- [ ] **INPUT-02** Obtain redacted inventory samples with stack counts, stored buildings, fragments, building-specific upgrades and a selection kit shared across at least two alternatives. Record the expected legal choices and remaining counts. Synthetic fixtures can start earlier.
+- [ ] **INPUT-03** Verify set bonus thresholds, duplicate handling, adjacency, eligible levels and attribution against known game examples before adding them to scores.
+
+## v1.1.2 — Finish the chain release
+
+- [x] **CHAIN-01** [PR #52](https://github.com/Banamangas/foe-city-planner/pull/52) uses the connected main instance, each link's effective era, shared colour, one comparison entry and a conditional single-piece removal preview. Both maps identify the head. Disconnected and ambiguous groups are distinguished.
+- [x] **CHAIN-02** [10bf53c](https://github.com/Banamangas/foe-city-planner/commit/10bf53c88fce3ae33d9e89c2654c536826f4f392) restored 8/8 groups and 54/54 members on offline upgrade. Four groups mixed eras. Staging rejected a legacy snapshot and accepted 10 families, 49 piece IDs, 23 eras. Use these as comparison baselines. Coverage may grow.
+- [ ] **CHAIN-03** After review and merge, run [Building list](https://github.com/Banamangas/foe-city-planner/actions/workflows/catalog.yml) on `main` with force enabled. Verify chain version 1, nonzero coverage and explain any differences from the baseline. Verify the catalogue and statistics pair in a clean cache and a v1.1.1 cache.
+- [ ] **CHAIN-04** Follow the release checklist. Check the first offline launch, a mixed-era chain, a loose piece and one removal. Keep bulk edits out of this release.
+
+## v1.1.3 — Make edit previews trustworthy
+
+**PR A · Validation and tests**
+
+- [ ] **SAFE-01** Expand [Planner checks](../.github/workflows/checks.yml) beyond the current Python subset. Cover editing, API previews, optimizer submission, chains, legality, v3 export and reload, sessions and cancellation. Keep frontend tests and the production build. Run the longer suite separately. Test the checks with a deliberately failing fixture on a temporary branch.
+- [ ] **SAFE-02** Tie each preview to the loaded upload revision, normalized edits, relinking choices and data revision. Ignore stale responses after a new edit, reimport or undo. Clear outdated totals immediately. Prevent an edited run from advancing with a pending, failed or mismatched preview. Provide Retry and Undo. Keep the unedited route working.
+- [ ] **SAFE-03** Validate on the server again before queuing work. Exercise direct requests that bypass the UI. Return an actionable error with no job, partial edit or damaged saved layout.
+
+**PR B · Changes panel in both editors**
+
+- [ ] **SPACE-01** Use the same normalized report for both editors. Show removed and added building counts, squares freed, squares added, net free-square change and free squares before roads. Count actual stored instances from `to_store`, including cascades exactly once. Explain direct removals versus additional stored pieces. Reattached pieces cost no additional squares.
+- [ ] **SPACE-02** Keep physical area separate from the theoretical road share used for scores. Show the uploaded road footprint separately and measured final road squares after optimization. A positive area balance cannot guarantee a legal layout.
+- [ ] **SPACE-03** Test removing three 2×3 buildings and adding four 2×2 buildings. The panel must show 18 freed, 16 added and **+2 free squares**. Also test zero edits, exact fit, overflow, chain cascades, shifted links, double-lane roads and reverting a batch. Verify the same numbers in both languages.
+
+Exit when a delayed or failed preview cannot submit stale work and the summary agrees with the actual edited layout after reload.
+
+## v1.2.0 — Bulk editing without impossible cities
+
+Develop quantity controls and population data in parallel. Merge the server validation before enabling bulk edits by default.
+
+### Exact quantities
+
+- [ ] **QTY-01** Give [AddBuildingDialog](../frontend/src/wizard/steps/AddBuildingDialog.tsx) a numeric field, stepper and quick add of one. Support **Add N**, **Set planned quantity to N**, **Remove N planned copies** and a separate clear-row action. Example — add 120, remove 17, set to 90, undo to 103. Zero clears an existing row only through an explicit action.
+- [ ] **QTY-02** Support **Store N existing copies** and **Restore N** separately. Group by full building ID including the level suffix, effective era and relevant chain target. Resolve actual instance IDs before preview. Exclude protected, pinned and already selected instances. Offer map selection or a deterministic proposed selection with a visible list. Ask the player to choose when effects differ. Never silently store another era or a chain head.
+- [ ] **QTY-03** Use one rule in [wizard helpers](../frontend/src/wizard/edits.ts), [advanced helpers](../frontend/src/edits.ts), custom buildings, sessions, API preview and optimization. Accept whole quantities **1–999 per distinct planned addition**. Normalize duplicate rows before enforcing 999. Include custom dimensions, road requirements and link target in identity where applicable. Keep different buildings independent. Real removals cannot exceed available copies.
+- [ ] **QTY-04** Replace silent rounding, clamping and boolean coercion with field errors. Test 1, 49, 50, 51, 188, 998, 999, 1,000, zero, negatives, decimals, blank, booleans and repeated rows. Convert UI input to an integer only after validation. Decide and test compatibility for old serialized quantities. Preserve unaffected edits on failure.
+- [ ] **QTY-05** Sum counts and footprint costs before expanding instances. Reject malformed or impossible batches cheaply. Include chain cascades in the final check. Avoid scanning every chain for each new copy. Keep one debounced request per settled change. Test 999 small buildings, 999 oversized buildings, many distinct entries, cancellation, restore and export with unique IDs. A valid quantity is not a guarantee of placement.
+
+### Available population is a hard constraint
+
+- [ ] **POP-01** Identify an authoritative starting **available** population. Prefer a verified export field. Otherwise ask for the free population shown in game, scoped to this city revision. Do not assume the sum of scored buildings is the starting balance. Preserve the source and timestamp. Never derive population from preset weights.
+- [ ] **POP-02** Publish signed population effects with full ID, era and level variant, distinguishing a verified zero from missing data. Compare the API's population fields before normalization. Resolve automatic aging, production and demand, modifiers and conditional effects from validated examples. Keep a compact offline representation with version and coverage checks. Never ship the API key.
+- [ ] **POP-03** For additive effects compute **after = starting free + signed effects added − signed effects removed + changes to retained effects**. Removing a consumer releases population. Removing a producer costs population. Recompute non-additive effects from the resulting city and count each change once. Show before, delta, after, data source, unresolved rows and exact shortfall.
+- [ ] **POP-04** Allow an invalid draft so a player can correct it. Block application, optimization of the edited plan, recommendation and export if the balance is negative. Zero is legal. Verify the final result again on the server, including requests that bypass the UI and restored sessions. For multi-step plans supply a legal order that never dips below zero, or explain why it cannot be verified.
+- [ ] **POP-05** If a change can affect population and its impact is unknown, mark it **Unverified** and request the missing balance or signed values. Never silently use zero. Allow browsing, editing and unchanged population-neutral rearrangements. Custom buildings must have an explicit effect or remain unverified. Invalidate previous checks on changed city, data or inputs.
+- [ ] **POP-06** Test start +30, remove a +40 producer and store a −10 consumer. Final balance is 0 and the consumer must go first. Without the consumer removal, block with a deficit of 10. Cover −1, 0, +1, 999 copies, mixed eras, upgrades, cascades, unknowns, old saves, undo and stale export requests. Verify preset changes cannot alter the population verdict.
+
+Exit when a batch can be entered, inspected, undone, saved, restored and exported with consistent counts and no negative population at any required step.
+
+## v1.3.0 — Compare the actual city before and after
+
+**PR A · Shared scenario calculation**
+
+- [ ] **SCORE-01** Keep the upload immutable. Derive a candidate from the server edit report, normalized additions, retained instances and selected layout. Distinguish a provisional preview from a validated placement. Show original, candidate and difference for total weighted score, score per effective square, measured space, population and data coverage. Compute the city ratio from totals. Do not average building ratios.
+- [ ] **SCORE-02** Reuse [the statistics projection](../foeopt/efficiency.py) and the existing preset definitions. Match full ID including the level suffix and effective era. Check automatic aging against the catalogue flag. Test two copies of the same ID in different eras. Use `width × length + min(width, length) / 2` for a road user and just the footprint otherwise. Keep half squares until display. A 3×4 road user costs 13.5 effective squares and 12 physical ones.
+- [ ] **SCORE-03** Compare against either the original city's scored units or the eligible catalogue through the player's era, one vote per eligible ID at its latest allowed era. Freeze that reference, preset and data revision for both sides. Recompute both sides together after a change. Handle ties, missing era, an empty reference and all-zero scores. Show missing contributions in grey and flag incomplete totals. Avoid declaring a gain from dropping unknown buildings.
+- [ ] **SCORE-04** Keep Analyze city on step 2. Synchronize preset, reference, legend and selection across the large map and removal minimap. Show the building name, era, raw contributions, weights and projected impact on click or keyboard focus. Keep red–yellow–green plus readable labels. Test keyboard, touch and bilingual text. Evaluate optional local weight overrides with reset and bounds. Measure snapshot and bundle growth before adding metrics.
+
+**PR B · Recalculate connections**
+
+- [ ] **GROUP-01** Replace single-piece assumptions for batches with actual connectivity after removal, relinking and final placement. Sum the head once plus connected contributions at each member's own era. Count each member's area once. Give the group one score, colour and comparison entry. Resolve by actual instance. Distinguish detached, ambiguous and unknown pieces.
+- [ ] **GROUP-02** Test two identical heads, a cut in the middle, multiple simultaneous removals, reconnection to another head, mixed-era goods, a missing bonus and undo. Compare incremental updates with a full recomputation. Never sum independent removal previews for a shared chain.
+- [ ] **GROUP-03** After INPUT-03, implement set rules separately with threshold and duplicate tests. Count each unlocked bonus once. Recompute lost bonuses after storage. If rules are unverified, label the limitation and exclude affected comparisons from automatic recommendations. Keep verified chains usable independently.
+- [ ] **DATA-01** Keep periodic statistics generation in the trusted workflow, using the existing secret and bulk data. No player-triggered private API calls. Track coverage by reason and era, including older non-`W_` IDs. Prioritize unresolved population effects over legacy scoring coverage. Reject corrupt or incompatible updates while retaining the last working pair of files.
+
+Exit when a hand-calculated mixed-era scenario matches both maps, the result screen and a fresh reload, with every score difference explained.
+
+## v1.4.0 — Import an inventory locally
+
+- [ ] **INV-01** From INPUT-02, document supported source formats and versions. Build a read-only parser with size, count and type checks. Parse into a temporary snapshot. On malformed input or cancellation keep the previous inventory intact. The existing city-only path must still work.
+- [ ] **INV-02** Normalize each stack to its source identity, item kind, full item ID, era or era rule, integer amount and known building or recipe mapping. Separate ready buildings, stored copies, upgrade kits, choice kits, fragments and unsupported items. Preserve unresolved quantities for inspection. Keep them out of usable stock.
+- [ ] **INV-03** Distinguish items already placed, newly stored by this plan and originally in stock. Replacing the same snapshot twice must leave stock unchanged. Test duplicate rows, legitimate split stacks, stale snapshots, different players or worlds and ambiguous matches. Ask for explicit reconciliation when identity is unavailable.
+- [ ] **INV-04** Provide an optional import, review, replace and clear flow. Show import date, matched and unresolved counts and reasons. Keep data local to the active player and session. Avoid raw exports in logs and analytics. Make persistence explicit. Clearing inventory invalidates reservations and dependent recommendations.
+- [ ] **INV-05** Add an **Owned** comparison using the city and confirmed ready inventory. Explain eligible variants and quantities. Keep City and Catalogue available. Show potential kit outcomes separately until allocation is solved. Do not let an unspent choice inflate the reference. Allow hypothetical additions in a clearly labelled sandbox.
+
+Exit when repeated import, replacement, cancellation and reset conserve stock exactly, including an offline restart if saving was enabled. Compare a redacted real inventory with a manually counted expected result.
+
+## v1.5.0 — Allocate shared kits once
+
+- [ ] **KIT-01** Build a versioned recipe table from verified game mappings. Describe inputs, outputs, prerequisites, eligible eras and mutually exclusive options. Use full building IDs for each transition. Do not infer the next level by incrementing an ID. Detect cycles, unknown outputs and unavailable prerequisites. Only craft fragments with verified thresholds.
+- [ ] **KIT-02** Model every plan as integer transactions with a starting stock, consumption, resulting stock and the instance being upgraded or placed. Reserve across the entire plan. Upgrading consumes the prior state. Prevent counting the base again, using the same kit twice or treating a planned removal as freely reusable without verifying storage rules and costs.
+- [ ] **KIT-03** Show which specific stacks fund a choice, what remains, alternatives lost and any missing steps. Confirm a change to an earlier choice only after showing dependent actions that must be undone. Undo, redo and reload must reproduce the same balances. No actions are sent to the game.
+- [ ] **KIT-04** Test one selection kit offering base A, base B or an upgrade to A. With no A, that kit alone cannot make upgraded A. With A already available, choosing the upgrade leaves no kit for B. Add two competing upgrades, partial fragments, multi-level chains, identical stacks and a player-locked kit.
+- [ ] **KIT-05** Use bounded search with deterministic tie-breaking. Compare tiny cases to exhaustive enumeration. For larger inventories record states explored, time, peak memory and cancellation delay. Return only feasible allocations with a reproducible action order. Report unfinished search without claiming optimality.
+
+Exit when replaying the complete action list from original stock produces the exact displayed city and remaining balances, with no negative stock or population at any step.
+
+## v1.6.0 — Recommend what to place, keep and store
+
+- [ ] **REC-01** Start from the unchanged city. Let the player choose preset, protected buildings, reserved kits and an edit budget. Offer a reviewable shortlist with the largest verified total gain and a lower-cost alternative where available. Explain why a red building may still be worth keeping for population, connectivity or a bonus.
+- [ ] **REC-02** Use per-square efficiency to shortlist candidates. Rank full plans by change in total weighted output for the same preset and known coverage. Break ties by fewer scarce items, fewer moves and fewer road squares. Keep the unchanged option. Never recommend a lower-scoring default or call an uncertain result an improvement.
+- [ ] **REC-03** Check the joint inventory ledger, population sequence, protected IDs, available land and dimensions before expensive search. Require a saved, legal placement with every required instance, actual road connections, two-lane rules and confirmed group bonuses. Re-score the actual placement. Distinguish impossible, unresolved and timed out. A free-area estimate alone cannot qualify a plan.
+- [ ] **REC-04** Present a before/after map and action list with scores, gained or lost outputs by era, buildings added and stored, physical area, roads, population, kit costs and stock left. Allow lock, dismiss, recalculate and undo. Invalidate results on any change of city, inventory, catalogue, constraints or weights.
+- [ ] **REC-05** Test a high-score building that cannot fit, a necessary producer, a weak-looking link that unlocks a strong chain, two competing uses for a rare kit, zero viable swaps and cancellation. Compare small maps with exhaustive feasible solutions. Benchmark candidate generation, allocation and layout checks separately. Keep the best verified plan if the time budget expires.
+
+Exit when every recommendation is reproducible from its listed inputs and passes independent validation after saving. Label bounded results as the best found within the time budget.
+
+## v2.0.0-rc.1 → v2.0.0 — Complete the planning workflow
+
+- [ ] **RC-01** Exercise import → preset → bulk edits → inventory → kit choices → placement → compare → save → restart → export, plus a city-only route. Make every stage reversible. Show the difference between a hypothetical layout and a verified owned plan. Keep an accessible way to resume the last valid city.
+- [ ] **RC-02** Version saved plans separately from game exports. Migrate [version 1 desktop sessions](../frontend/src/wizard/session.ts) with a backup. Test v1.1.1 and v1.1.2 caches, absent inventory, stale catalogue, unsupported newer files, corrupt saves, interrupted writes and recovery. Never overwrite the original upload or the last good session on failure.
+- [ ] **RC-03** Preserve the Forge Hammer v3 contract. Keep `cityData` unchanged, write the verified layout to `mapBuildings` and put exactly the stored instances in `storedBuildings`. Re-read the planned representation and check identity, quantities, era, coordinates, roads and legality. Keep the action list and inventory ledger in a separate local plan. Verify import into Forge Hammer with sanitized examples.
+- [ ] **RC-04** Run a release candidate through the full matrix below. Test clean installs, upgrades and rollback on all supported desktop targets plus the browser runner. Verify offline operation after a failed refresh. Document limitations, controls, data retention and recovery in English and French.
+- [ ] **RC-05** Resolve every blocker, add a reproducer for each fix and rerun affected scenarios plus the full suite on the final revision. Compare performance and placement quality against the previous stable release. Publish only after the release checklist is complete through the draft review.
+
+Exit when a player can follow an independently verified action list, reopen it offline and recover the original city, with or without inventory. Preserve the stable v1.x download until v2.0 is verified.
+
+## Verification rules
+
+These are proposed merge and release requirements. [Current CI](../.github/workflows/checks.yml) runs a Python subset, frontend tests and a build. SAFE-01 tracks expansion. Until automated, attach manual results to the PR. A green subset cannot establish full coverage.
+
+### For each change
+
+1. **Establish the baseline.** Record base and candidate revisions, fixture version, environment, commands, seed and limits. For a bug, reproduce it on the base, add a failing regression test and demonstrate it passes on the fix. For new functionality, test the acceptance case and an invalid path. For a refactor, capture equivalent outputs first.
+2. **Run targeted tests and the regression suite.** Use Python 3.12 and Node 24 for PR parity. Run from a clean checkout with development dependencies installed. Record passed, failed and skipped counts and each skip reason. Run missing release-critical fixtures privately or replace them with equivalent sanitized cases before sign-off.
+
+   ```sh
+   FOEOPT_NO_UPDATE=1 python -m pytest -q -rs -m "not slow"
+   FOEOPT_NO_UPDATE=1 python -m pytest -q -rs -m slow
+   (cd frontend && npm ci && npm test && npm run build)
+   ```
+
+3. **Test integration.** Exercise both editors, direct API calls, cancel/retry, stale responses, undo and save/reopen. For UI work, check English and French at 390 and 1366 pixels, keyboard and touch, and attach sanitized before/after screenshots. For data or packaging, include offline, first install, upgrade, truncated downloads, incompatible versions and fallback.
+4. **Validate independently.** Compare expected and actual instance multisets. Verify no overlaps, rotations, out-of-bounds cells, missing buildings, bad chain links, invalid road access or two-lane violations. Validate the saved result again with [legality checks](../foeopt/legality.py). Check population and stock at every step as those features land. Never erase a valid result on error, cancellation or timeout.
+5. **Benchmark base and candidate.** Use the same hardware, data, settings and workloads. Include wall time, memory, output quality and deltas. Use the matrix below. For a new operation unsupported on the base, report that explicitly, measure the new absolute cost and compare the existing path on both revisions. For documentation-only PRs, check links, headings, checklist IDs, whitespace and factual claims.
+6. **Decide.** Block on new failures, crashes, hangs, data loss, illegal plans, unexplained regressions, missing critical evidence or leaked credentials. Triage any pre-existing failure against the base. Record limitations, mitigation and a tested rollback. Rerun after changes. Keep unverified tasks open. Tests reduce risk and cannot prove an absence of defects.
+
+### Benchmark matrix
+
+Use generated fixtures in public CI. Recheck the 31-city corpus locally when available. Publish only aggregates. Time runs serially under `scripts.bench.machine_lock`. For fast paths use two warm-ups and at least 30 measured samples per case, reporting median and p95. Measure cold starts separately. A repeatable slowdown above 10% in either timing triggers investigation before merge. Check smaller regressions too. Record peak memory separately from timing.
+
+| Scope | Cases | Report alongside timing |
+| --- | --- | --- |
+| Preview, quantity, population | 0, 1, 50, 51, 188, 999, 1,000, split duplicates, oversized footprints and a cascade | Requests per settled edit, allocations on rejection, area and population agreement, cancel latency |
+| Scoring, maps and offline data | `python -m scripts.bench_efficiency`, real cities, preset changes, mixed-era groups, cold and warm cache | Coverage, first paint, interaction latency, projection time, compressed data and desktop size, private API calls from clients (zero) |
+| Inventory and kits | Small exhaustive examples, large repeated stacks, many shared choices and invalid data | Parse time, peak stock entries, search states, exact agreement on small cases, stock conservation |
+| Recommendations and solver | Paired seeds, identical time limits, near-full and sparse cities, save and reload | Legal placements, unplaced counts, measured roads, score gain, timeout and cancellation rate |
+| Release | Install, launch, import, edit, optimize, export and reopen on each target | Startup, memory, package size, recovery and compatibility with previous stable version |
+
+For optimizer changes, apply [the existing experimental rules](todo.md#rules-for-every-agent-picking-up-an-item). Read [prior results](lessons.md), isolate the change behind a disabled option, use [the benchmark harness](../scripts/bench.py) and verify that treatment and control actually differ. Before changing defaults, run darkzig, FR16 and FR17 at 120 and 600 seconds with at least two paired repetitions each. Require no worse result in any pair and a strict improvement in at least one, with independently verified saved layouts. If inputs are unavailable, leave the default unchanged.
+
+## Release checklist
+
+Copy these IDs to the release PR for **each** version. Record the version and evidence in the progress log. Keep this reusable template blank.
+
+- [ ] **REL-01** Review the milestone's task IDs, linked PRs, known limitations, test results, skipped cases, paired benchmarks and rollback instructions. Resolve blockers. Check translations and user documentation.
+- [ ] **REL-02** Confirm the exact `## vX.Y.Z` heading in [CHANGELOG.md](../CHANGELOG.md) and run `python scripts/release_notes.py vX.Y.Z` with the actual tag. Match the PR's version and release notes to what ships.
+- [ ] **REL-03** After approved merges, verify the release commit and its catalogue requirements. When data or packaging changes, refresh Building list on `main` as needed. Verify compatible versions, coverage and first offline launch. Stop on a stale or incomplete bundle.
+- [ ] **REL-04** Run [Desktop app](../.github/workflows/desktop.yml) manually before tagging. Smoke-test Windows, Linux and Apple Silicon macOS artifacts and the web runner. Check a fresh installation and an upgrade. Confirm recovery with the previous stable package and backup.
+- [ ] **REL-05** The release owner tags the reviewed commit only. Verify the resulting draft, notes and all three downloads. Publish manually after smoke tests. Never move a published tag.
+- [ ] **REL-06** Verify the published downloads, update the release table and link the results. On a regression, reopen the task, preserve affected saves, document recovery and prepare a tested patch PR. Keep the previous known-good build available.
+
+## Progress log
+
+Append a row when work starts, changes status, is verified or ships. Include the task IDs, PR or revision, evidence and next step. Keep the PR as the detailed test record.
+
+| Date | Tasks | State and evidence | Next step |
+| --- | --- | --- | --- |
+| 2026-12-22 | BASE-01–05 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/pull/51) examined. 31 local exports. Selected Python checks passed 116, skipped 7 because four private fixtures were absent from the checkout. | Add repeatable sanitized cases in SAFE-01. |
+| 2026-12-22 | CHAIN-01–02 | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) verified on its branch. Fresh and upgraded cache results matched on 54 connected members. | Review, then CHAIN-03 and CHAIN-04. |
+| 2026-12-22 | QTY-03–05 | Baseline only on [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958dcc4a70d65c377ab23b2135c90cc4af594). Two rows bypass the per-entry limit. See measurements below. | Rebenchmark against the implementation. |
+
+Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
+
+| Submitted quantities | Result | Median | p95 | Peak Python allocations |
+| --- | --- | --- | --- | --- |
+| 1 | 1 added | 0.10 ms | 0.23 ms | 14.2 KiB |
+| 50 | 50 added | 4.05 ms | 6.00 ms | 63.9 KiB |
+| 50 + 50, same ID | 100 added | 12.63 ms | 18.85 ms | 122.5 KiB |
+| 51 or 999, single row | Rejected | — | — | — |
