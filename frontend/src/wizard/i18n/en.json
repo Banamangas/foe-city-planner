@@ -16,7 +16,7 @@
   "load.drop": "Drop your city file here",
   "load.choose": "Choose file",
   "load.busy": "Reading your city…",
-  "load.private": "Your city never leaves this computer. The app downloads only the public building list and, unless you turn them off in Settings, building pictures.",
+  "load.private": "Your city never leaves this computer. The app downloads only the public building list, building statistics and, unless you turn them off in Settings, building pictures.",
   "load.guideLink": "How to export your city from Forge Hammer",
   "load.loaded": "City loaded: {n} buildings.",
   "load.another": "Load a different file",
