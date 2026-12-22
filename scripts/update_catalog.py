@@ -19,7 +19,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from foeopt.catalog_build import build, canonical_bytes, manifest, sanity  # noqa: E402
+from foeopt.catalog_build import (  # noqa: E402
+    auto_upgrade_count, build, canonical_bytes, manifest, sanity)
 
 
 def _read(path: str):
@@ -60,10 +61,12 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     data = canonical_bytes(catalog)
     (out / "catalog.json").write_bytes(data)
-    (out / "catalog.json.gz").write_bytes(gzip.compress(data, mtime=0))
+    packed = gzip.compress(data, mtime=0)
+    (out / "catalog.json.gz").write_bytes(packed)
     (out / "catalog-manifest.json").write_text(
         json.dumps(manifest(catalog, args.source_version), indent=2) + "\n")
-    print(f"wrote {len(catalog)} entries to {out}")
+    print(f"wrote {len(catalog)} entries to {out} ({len(data)} bytes, {len(packed)} gzipped); "
+          f"{auto_upgrade_count(catalog)} upgrade automatically")
     return 0
 
 

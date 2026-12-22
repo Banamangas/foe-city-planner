@@ -11,7 +11,11 @@ picture map can't be read, the previous pictures are kept.
 After this change, run the job once by hand with "force" ticked so the list
 gets its picture paths without waiting for a game update.
 
+The list also keeps which buildings upgrade automatically with the player's age.
+It comes from the same export, so it needs no extra API call.
+
 If the game data has not changed since the last run, the job stops and does nothing.
+A published list made before the upgrade flag existed is rebuilt once.
 
 ## One-time setup
 

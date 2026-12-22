@@ -33,8 +33,11 @@ apply city boosts, calculate set bonuses or allocate inventory and kits.
   with potential buildings, regardless of inventory or current event availability.
   Without a known player era, only the city comparison is available.
 - The complete ID includes the upgrade suffix. A placed building always uses
-  its own era. A building that follows the player's age, such as the Fountain
-  of Youth, uses the player's era even if the export marks it with a later one.
+  its own era, except when it upgrades automatically, such as the Fountain of
+  Youth or the Garden of Eternal Dreams. Those use the player's era, whatever
+  era the export gives. The building list marks them with the game's own flag
+  (`flags & 4`, an era's flags overriding `AllAge`), as the API does. The ID
+  alone does not decide.
   Changing the comparison updates percentiles and colours while
   keeping the same score. Equal scores share their average rank. A completely
   tied city sits at the 50th percentile.
@@ -75,6 +78,7 @@ names, credentials and city data. Review this distribution scope before merging.
 Desktop builds try to bundle a verified copy. The app checks GitHub for updates
 in the background and keeps the last usable copy if a download fails.
 Statistics for an era newer than the app are skipped and the rest still updates.
+A file without any era the app knows is refused.
 A source installation or desktop build without a bundled copy needs one
 successful download. If statistics are missing, reopen the app online and
 select **Retry** after the download. The rest of the planner works without
