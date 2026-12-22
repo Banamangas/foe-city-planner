@@ -83,11 +83,14 @@ jobs:
             exit 1
           fi
           prev_src=""
+          prev_flags=""
           if [ -f prev/catalog-manifest.json ]; then
             prev_src=$(jq -r '.source_version // empty' prev/catalog-manifest.json)
+            # lists built before automatic upgrades were kept are rebuilt once
+            prev_flags=$(jq -r '.auto_upgrade // empty' prev/catalog-manifest.json)
           fi
           skip=false
-          if [ "${FORCE:-false}" != "true" ] && [ -n "$src" ] && [ "$prev_src" = "$src" ]; then
+          if [ "${FORCE:-false}" != "true" ] && [ -n "$src" ] && [ "$prev_src" = "$src" ] && [ -n "$prev_flags" ]; then
             echo "no change"
             skip=true
           fi

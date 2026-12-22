@@ -10,9 +10,14 @@ import datetime
 import hashlib
 import json
 
-from foeopt.catalog import Catalog
+from foeopt.catalog import AUTO_UPGRADE, Catalog
 
 ABILITY_KEYS = ("setId", "chainId", "linkPositions")
+
+
+def _auto_upgrade(comp) -> int:
+    flags = comp.get("flags") if isinstance(comp, dict) else None
+    return ((flags or {}).get("flags") or 0) & AUTO_UPGRADE
 
 
 def trim(defn: dict) -> dict:
@@ -21,7 +26,9 @@ def trim(defn: dict) -> dict:
     if lvl:
         out["requirements"] = {"street_connection_level": lvl}
     comps = {}
-    for key, comp in (defn.get("components") or {}).items():
+    components = defn.get("components") or {}
+    all_age = _auto_upgrade(components.get("AllAge"))
+    for key, comp in components.items():
         if not isinstance(comp, dict):
             continue
         keep = {k: comp[k] for k in ("placement", "streetConnectionRequirement") if k in comp}
@@ -30,6 +37,11 @@ def trim(defn: dict) -> dict:
                              if k in comp["chain"]}
         if "placement" in keep:
             keep["placement"] = {"size": (keep["placement"] or {}).get("size")}
+        # Only the automatic-upgrade bit, and per era only where it differs
+        # from AllAge: Catalog.upgrades_automatically reads the same result.
+        bit = _auto_upgrade(comp)
+        if bit if key == "AllAge" else "flags" in comp and bit != all_age:
+            keep["flags"] = {"flags": bit}
         if keep:
             comps[key] = keep
     if comps:
@@ -111,11 +123,18 @@ def build(lookup: list[dict], previous: dict, names: dict | None = None,
     return catalog
 
 
+def auto_upgrade_count(catalog: dict) -> int:
+    return sum(any(map(_auto_upgrade, (d.get("components") or {}).values()))
+               for d in catalog.values())
+
+
 def sanity(new: dict, previous: dict) -> list[str]:
     problems = [f"id missing from new catalog: {cid}" for cid in sorted(previous)
                 if cid not in new]
     if len(new) < len(previous):
         problems.append(f"fewer entries than previous ({len(new)} < {len(previous)})")
+    if auto_upgrade_count(previous) and not auto_upgrade_count(new):
+        problems.append("no building upgrades automatically any more")
     cat = Catalog(new)
     for cid in sorted(new):
         size = cat.size(cid)
@@ -135,5 +154,7 @@ def manifest(catalog: dict, source_version: str | None) -> dict:
         "built_at": built.isoformat().replace("+00:00", "Z"),
         "source_version": source_version,
         "count": len(catalog),
+        # The daily job rebuilds a published list that lacks this field.
+        "auto_upgrade": auto_upgrade_count(catalog),
         "sha256": hashlib.sha256(canonical_bytes(catalog)).hexdigest(),
     }

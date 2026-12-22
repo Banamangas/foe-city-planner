@@ -8,6 +8,9 @@ def _ability_value(defn: dict, key: str) -> str | None:
     return None
 
 
+AUTO_UPGRADE = 4
+
+
 class Catalog:
     def __init__(self, defs: dict[str, dict]):
         self._defs = defs
@@ -50,6 +53,14 @@ class Catalog:
 
     # Streets carry their provided level in the same field.
     provided_level = required_level
+
+    def upgrades_automatically(self, cityentity_id: str, era: str) -> bool:
+        """The game moves this building to the player's era by itself. Same rule
+        as the API's `upgrades_automatically` trait (website_resources.py): the
+        era's components override AllAge's one by one, then flag 4 decides."""
+        comps = self._def(cityentity_id).get("components") or {}
+        merged = {**(comps.get("AllAge") or {}), **(comps.get(era) or {})}
+        return bool(((merged.get("flags") or {}).get("flags") or 0) & AUTO_UPGRADE)
 
     def set_id(self, cityentity_id: str) -> str | None:
         return _ability_value(self._def(cityentity_id), "setId")

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from foeopt import efficiency as eff
+from foeopt.catalog_build import build as catalog_build
 from foeopt.playstyles import METRICS, PRESETS
 from scripts.update_efficiency import build, compact
 from tests.test_export_v3 import _v3
@@ -125,6 +126,101 @@ def test_api_instance_age_exact_id_cutoff_and_missing_data(monkeypatch):
     assert sorted(x[-1][1] for x in out["reference"] if x[0] != 3) == [2, 20]
     assert len(out["presets"]) == 5 and len(out["metrics"]) == 48
     assert all(p["weights"].keys() <= set(METRICS) for p in PRESETS.values())
+
+
+ALL_AGE, MULTI_AGE, ORDINARY = "W_AllAge_Expedition16", "W_MultiAge_WILD24B1", "W_MultiAge_WILD21A8b"
+
+
+def definition(cid, **flags):
+    """A raw game definition: flags per component, 32 = no instant finish."""
+    comps = {era: {"flags": {"flags": n}} for era, n in flags.items()}
+    comps.setdefault("AllAge", {})["placement"] = {"size": {"x": 6, "y": 4}}
+    return {"id": cid, "name": cid, "type": "generic_building", "components": comps}
+
+
+def score(cid, marked, defs, player="ColonialAge", eras=("IronAge", "ColonialAge", "StellarAgeDiscovery"),
+          **kw):
+    rows = [compact(item(cid, era, eff.ORDER[era] + 1)) for era in eras]
+    city = {"payload": {"currentEra": player, "cityData": {"7": {"id": 7, "era": marked}}},
+            "buildings": [{"entity_id": 7, "cityentity_id": cid, "is_townhall": False,
+                           "type": "generic_building", "width": 6, "length": 4}]}
+    out = eff.project(city, {"version": "v1", "rows": rows}, defs, **kw)["buildings"]["7"]
+    if "stats" in out:
+        assert out["stats"][-1][1] == eff.ORDER[out["era"]] + 1
+    return out["era"], out.get("reason")
+
+
+@pytest.mark.parametrize("cid", [ALL_AGE, MULTI_AGE])
+@pytest.mark.parametrize("marked", ["IronAge", "ColonialAge", "StellarAgeDiscovery", "AgeAddedLater", None])
+def test_automatic_upgrade_uses_the_players_era(cid, marked):
+    defs = catalog_build([definition(cid, AllAge=36)], {})
+    assert score(cid, marked, defs) == ("ColonialAge", None)
+
+
+@pytest.mark.parametrize("cid", [ALL_AGE, ORDINARY])
+def test_building_without_the_flag_keeps_its_own_era(cid):
+    defs = catalog_build([definition(cid, AllAge=32)], {})
+    assert score(cid, "IronAge", defs) == ("IronAge", None)
+    assert score(cid, "StellarAgeDiscovery", defs) == ("StellarAgeDiscovery", None)
+    assert score(cid, "AgeAddedLater", defs) == (None, "missingEra")
+
+
+def test_automatic_upgrade_without_statistics_is_not_scored_at_another_era():
+    defs = catalog_build([definition(MULTI_AGE, AllAge=4)], {})
+    assert score(MULTI_AGE, "IronAge", defs, eras=("IronAge", "StellarAgeDiscovery")) == (
+        "ColonialAge", "missingStats")
+
+
+def test_era_flags_override_the_all_age_flags():
+    off = catalog_build([definition(MULTI_AGE, AllAge=4, ColonialAge=32)], {})
+    assert score(MULTI_AGE, "IronAge", off) == ("IronAge", None)
+    assert score(MULTI_AGE, "IronAge", off, player="StellarAgeDiscovery") == ("StellarAgeDiscovery", None)
+    on = catalog_build([definition(MULTI_AGE, AllAge=32, ColonialAge=4)], {})
+    assert score(MULTI_AGE, "IronAge", on) == ("ColonialAge", None)
+    assert score(MULTI_AGE, "IronAge", on, player="StellarAgeDiscovery") == ("IronAge", None)
+
+
+def test_unknown_player_era_keeps_the_exported_era():
+    defs = catalog_build([definition(MULTI_AGE, AllAge=4)], {})
+    assert score(MULTI_AGE, "IronAge", defs, player=None) == ("IronAge", None)
+
+
+def test_app_list_supplies_the_flag_an_uploaded_definition_lacks():
+    app = catalog_build([definition(MULTI_AGE, AllAge=4)], {})
+    own = {MULTI_AGE: {"width": 6, "length": 4}}
+    assert score(MULTI_AGE, "IronAge", own) == ("IronAge", None)
+    assert score(MULTI_AGE, "IronAge", own, app_catalog=app) == ("ColonialAge", None)
+
+
+def test_statistics_without_any_known_era_never_replace_a_good_copy(tmp_path, monkeypatch):
+    good, bad = tmp_path / "good", tmp_path / "bad"
+    build(good, fetch=pages(sample(), []))
+    with monkeypatch.context() as newer:
+        newer.setitem(eff.ORDER, "AgeAddedLater", len(eff.ORDER))
+        build(bad, fetch=pages([item("W_MultiAge_WILD21A8b", "AgeAddedLater", 40)], []))
+    monkeypatch.setattr(eff.store, "cache_dir", lambda: good)
+    monkeypatch.setattr(eff.store, "_get",
+                        lambda url, timeout: (bad / url.rsplit("/", 1)[1]).read_bytes())
+    before = (good / eff.ASSET).read_bytes()
+    with pytest.raises(ValueError, match="era"):
+        eff.refresh()
+    assert (good / eff.ASSET).read_bytes() == before
+
+
+def test_era_added_after_this_version_is_skipped(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    with monkeypatch.context() as newer:
+        newer.setitem(eff.ORDER, "AgeAddedLater", len(eff.ORDER))
+        build(source, fetch=pages([*sample(), item("W_MultiAge_WILD21A8b", "AgeAddedLater", 40)], []))
+    monkeypatch.setattr(eff.store, "cache_dir", lambda: tmp_path / "user")
+    monkeypatch.setattr(eff.store, "_get",
+                        lambda url, timeout: (source / url.rsplit("/", 1)[1]).read_bytes())
+    assert eff.refresh() == "updated"
+    data = eff.active()
+    assert len(data["rows"]) == 4
+    city = {"payload": {"currentEra": "StellarAgeDiscovery"}, "buildings": []}
+    defs = {"W_MultiAge_WILD21A8b": {"width": 6, "length": 4}}
+    assert [r[-1][1] for r in eff.project(city, data, defs)["reference"]] == [30]
 
 
 def test_unknown_era_does_not_leak_future_reference():

@@ -49,7 +49,10 @@ def decode(blob: bytes) -> dict:
         raise ValueError("Unsupported statistics")
     seen = set()
     for cid, era, w, h, road, limited, values in data["rows"]:
-        if (not isinstance(cid, str) or not cid or era not in ORDER or (cid, era) in seen
+        # An era added after this version shipped is valid here and skipped by
+        # project(): rejecting it would stop every later update for old apps.
+        if (not isinstance(cid, str) or not cid or not isinstance(era, str) or not era
+                or (cid, era) in seen
                 or any(type(n) is not int or not 1 <= n <= 100 for n in (w, h))
                 or type(road) is not bool or type(limited) is not bool
                 or not isinstance(values, list) or len(values) % 2
@@ -59,6 +62,8 @@ def decode(blob: bytes) -> dict:
                        for n in values[1::2])):
             raise ValueError("Invalid building statistics")
         seen.add((cid, era))
+    if not any(era in ORDER for _, era in seen):
+        raise ValueError("No supported era in the statistics")
     return data
 
 
@@ -110,8 +115,11 @@ def background_refresh() -> None:
         log.warning("Statistics unavailable, keeping the last local copy: %s", exc)
 
 
-def project(city: dict, data: dict, definitions: dict) -> dict:
-    """City rows retain their own era. Each eligible type gets one catalog vote."""
+def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None = None) -> dict:
+    """City rows retain their own era, except buildings that upgrade
+    automatically: those count at the player's. Each eligible type gets one
+    catalog vote. An uploaded city's own definitions may lack the upgrade flag,
+    so `app_catalog` (the app's building list) decides where it has the id."""
     src = city["payload"]
     current = src.get("currentEra")
     entities = src.get("cityData") or src.get("CityMapData") or src.get("entities") or {}
@@ -123,9 +131,12 @@ def project(city: dict, data: dict, definitions: dict) -> dict:
     cutoff = ORDER.get(current, -1)
     needed = {b["cityentity_id"] for b in city["buildings"]}
     geometry = Catalog(definitions)
+    upgrades = Catalog({**definitions, **(app_catalog or {})})
     exact, catalog = {}, {}
     for row in data["rows"]:
         cid, era = row[:2]
+        if era not in ORDER:
+            continue
         if cid in needed:
             exact[cid, era] = row
         if ORDER[era] > cutoff:
@@ -145,6 +156,10 @@ def project(city: dict, data: dict, definitions: dict) -> dict:
         era = ages.get(entity)
         if not isinstance(era, str) or era not in ORDER:
             era = None
+        # The game keeps these at the player's era, but exports can mark them
+        # with an older one or with the newest era of the game.
+        if current and upgrades.upgrades_automatically(b["cityentity_id"], current):
+            era = current
         row = exact.get((b["cityentity_id"], era))
         if (b["is_townhall"] or b.get("type") == "greatbuilding"
                 or b["cityentity_id"].startswith("X_")):

@@ -16,7 +16,7 @@
   "load.drop": "Déposez le fichier de votre ville ici",
   "load.choose": "Choisir un fichier",
   "load.busy": "Lecture de votre ville…",
-  "load.private": "Votre ville ne quitte jamais cet ordinateur. L'application télécharge seulement la liste publique des bâtiments et, sauf si vous les désactivez dans les Réglages, les images des bâtiments.",
+  "load.private": "Votre ville ne quitte jamais cet ordinateur. L'application télécharge seulement la liste publique des bâtiments, leurs statistiques et, sauf si vous les désactivez dans les Réglages, les images des bâtiments.",
   "load.guideLink": "Comment exporter votre ville depuis Forge Hammer",
   "load.loaded": "Ville chargée : {n} bâtiments.",
   "load.another": "Charger un autre fichier",

@@ -5,7 +5,10 @@ import pathlib
 import subprocess
 import sys
 
-from foeopt.catalog_build import build, canonical_bytes, manifest, sanity
+import pytest
+
+from foeopt.catalog import Catalog
+from foeopt.catalog_build import build, canonical_bytes, manifest, sanity, trim
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts" / "update_catalog.py"
@@ -207,3 +210,32 @@ def test_build_adds_pictures_and_keeps_previous_ones():
     # no asset_id: the game id is tried
     out2 = build([old_style(cid="R_B")], {}, forgehx={"/city/buildings/R_SS_B.png": "h2"})
     assert out2["R_B"]["image"] == "/city/buildings/R_SS_B-h2.png"
+
+
+@pytest.mark.parametrize("flags", [
+    {}, {"AllAge": 4}, {"AllAge": 36}, {"AllAge": 32}, {"AllAge": None}, {"IronAge": 4},
+    {"AllAge": 4, "IronAge": 32}, {"AllAge": 4, "IronAge": 36}, {"AllAge": 4, "IronAge": None},
+    {"AllAge": 32, "IronAge": 4},
+])
+def test_slim_entry_keeps_the_automatic_upgrade_result(flags):
+    raw = comp_style()
+    for era, n in flags.items():
+        raw["components"].setdefault(era, {})["flags"] = n if n is None else {"flags": n}
+    slim = trim(raw)
+    for era in ("IronAge", "BronzeAge"):
+        assert (Catalog({"C_B": slim}).upgrades_automatically("C_B", era)
+                == Catalog({"C_B": raw}).upgrades_automatically("C_B", era))
+    # nothing is stored that the result does not need
+    all_age = (flags.get("AllAge") or 0) & 4
+    assert ("flags" in slim["components"]["AllAge"]) == bool(all_age)
+    assert ("IronAge" in slim["components"]) == (
+        "IronAge" in flags and (flags["IronAge"] or 0) & 4 != all_age)
+
+
+def test_sanity_and_manifest_track_automatic_upgrades():
+    raw = comp_style()
+    raw["components"]["AllAge"]["flags"] = {"flags": 4}
+    old, lost = build([raw], {}), build([comp_style()], {})
+    assert manifest(old, None)["auto_upgrade"] == 1 and manifest(lost, None)["auto_upgrade"] == 0
+    assert any("automatically" in p for p in sanity(lost, old))
+    assert sanity(old, lost) == []

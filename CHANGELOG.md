@@ -13,8 +13,10 @@ text, and refuses to make a release without one: add a section
   which stats contributed to its score. Your weights stay on your device.
 - **Compare buildings fairly across eras.** Choose your own city or the
   buildings available through your era. Each copy uses its own era and
-  upgrade stage. Rank by total score or score per tile. A building that
-  needs a road adds half its shorter side to the area used for scoring.
+  upgrade stage. Buildings that upgrade by themselves, such as the Fountain
+  of Youth or the Garden of Eternal Dreams, count with the age you are in.
+  Rank by total score or score per tile. A building that needs a road adds
+  half its shorter side to the area used for scoring.
 - **Choose removals on the map.** Under **Colours**, select **Playstyle**.
   Red means low, yellow means middle rank and green means high. Grey buildings
   are unrated. Hover for the score and percentile, then click to mark a
@@ -25,7 +27,8 @@ text, and refuses to make a release without one: add a section
   bring back a removed piece whose space has been filled.
 - **Analyze offline** once the building statistics are on your device.
   The planner checks for updates in the background and keeps the last
-  usable copy. The new controls are available in English and French.
+  usable copy. The statistics keep updating when the game adds a new age.
+  The new controls are available in English and French.
 
 ## v1.0.4
 

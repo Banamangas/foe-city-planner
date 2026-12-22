@@ -572,7 +572,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         data = efficiency.active()
         if data is None:
             return jsonify(error="no_statistics"), 503
-        return jsonify(efficiency.project(city, data, city_catalog_defs(city["payload"])))
+        return jsonify(efficiency.project(city, data, city_catalog_defs(city["payload"]),
+                                          loader._bundled_catalog()))
 
     @app.get("/api/cities/<city_id>/export")
     def api_cities_export(city_id):
