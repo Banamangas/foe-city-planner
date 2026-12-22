@@ -85,3 +85,8 @@ dialog.ea {
   .ea-map svg { height: calc(100% - 39px); }
   .ea-tip { bottom: 44px; }
 }
+.ea-coverage {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+  padding: 0 18px 5px; font-size: 12px; color: #bed0ca;
+}
+.ea-coverage button { min-height: 26px; padding: 2px 8px; color: #173c2b; }

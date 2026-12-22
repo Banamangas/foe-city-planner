@@ -54,6 +54,11 @@ opening a window or browser.
 ## Bundled files
 
 The spec's `DATAS` list names exactly what goes in: `webapp/dist`,
-`foeopt/data/catalog.json`, `foeopt/data/catalog-manifest.json` and
+`foeopt/data/catalog.json`, `foeopt/data/catalog-manifest.json`,
+`foeopt/data/efficiency.json.gz` (when available) and
 `desktop/selftest_city.json`. Never add a pattern or the repo root: the root
 holds player city files (`tests/test_desktop_spec.py` checks this).
+
+The desktop workflow runs `python -m scripts.bundle_offline` in its clean checkout
+before packaging. It requires both verified downloads. Local builds can still
+use the checked-in catalog and download updates on first launch.

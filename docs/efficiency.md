@@ -20,6 +20,10 @@ green is high. A low rank is a reason to take a closer look. A building may
 still be important to a chain or set. This view does not change the layout,
 apply city boosts, calculate set bonuses or allocate inventory and kits.
 
+The coverage count excludes protected buildings. **Show unscored** filters
+the list to buildings that could not be evaluated. Select a row to see why.
+An actual score of zero still counts as scored.
+
 ## Reading the numbers
 
 - **Total score** adds weighted stat contributions. **Score per tile** divides
@@ -75,14 +79,26 @@ duration flags and nonzero values for the 48 supported metrics. Anyone with
 the release can read those values. The workflow excludes raw API responses,
 names, credentials and city data. Review this distribution scope before merging.
 
-Desktop builds try to bundle a verified copy. The app checks GitHub for updates
+The release workflow verifies the latest catalog and statistics before
+packaging. If either download fails validation, the build stops. The app checks GitHub for updates
 in the background and keeps the last usable copy if a download fails.
 Statistics for an era newer than the app are skipped and the rest still updates.
 A file without any era the app knows is refused.
-A source installation or desktop build without a bundled copy needs one
+A source installation or local build without a bundled copy needs one
 successful download. If statistics are missing, reopen the app online and
 select **Retry** after the download. The rest of the planner works without
 the file. `FOEOPT_NO_UPDATE=1` disables the background catalog and stats checks.
+
+### Publication checks
+
+Actions reports nonzero counts, ranges and medians for the supported
+metrics, plus row counts per era. Changes above 25% are flagged for review.
+The publisher refuses missing established metrics, losses above 50% of a
+metric’s nonzero rows, or losses above 10% of any previously published era.
+It also requires Forge Points and Red Attack. A forced rebuild still checks
+quality. The first run compares against the verified previous snapshot.
+Subsequent runs use summary counts in its manifest. Unmapped numeric keys
+appear only in the workflow log.
 
 ## Reproducing the benchmark
 

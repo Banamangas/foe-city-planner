@@ -164,6 +164,9 @@ jobs:
           assets=$(gh release view catalog --json assets --jq '.assets[].name')
           if grep -qx efficiency-manifest.json <<<"$assets" && grep -qx efficiency.json.gz <<<"$assets"; then
             gh release download catalog -p efficiency-manifest.json -D prev
+            if ! jq -e '.quality' prev/efficiency-manifest.json >/dev/null; then
+              gh release download catalog -p efficiency.json.gz -D prev
+            fi
             args+=(--previous prev/efficiency-manifest.json)
           fi
           if [ "${FORCE:-false}" = true ]; then args+=(--force); fi

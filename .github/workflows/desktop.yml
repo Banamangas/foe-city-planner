@@ -55,9 +55,8 @@ jobs:
       - name: Install the Python packages
         run: python -m pip install -r desktop/requirements-build.txt
 
-      - name: Bundle verified statistics for offline analysis
-        continue-on-error: true
-        run: python -c "from foeopt.efficiency import refresh, BUNDLED; refresh(BUNDLED)"
+      - name: Bundle verified building catalog and statistics
+        run: python -m scripts.bundle_offline
 
       - name: Build the app
         run: python desktop/build.py

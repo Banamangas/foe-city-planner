@@ -56,3 +56,19 @@ describe("efficiency", () => {
     expect(percentile([1, 2], 3)).toBe(100);
   });
 });
+
+it("reproduces verified ranking points for real road, road-free and combat-only buildings", () => {
+  // Colonial Age values from the December 2026 release. The API keys are preserved.
+  const snapshot: Snapshot = {
+    ...data, metrics: ["forge_points", "goods", "Red Defense"],
+    buildings: {
+      1: { era: "ColonialAge", stats: [5, 4, false, false, [0, 80, 1, 140]] }, // Garden of Eternal Dreams
+      2: { era: "ColonialAge", stats: [6, 4, true, false, [0, 26, 1, 52]] }, // Serene Eagle Mountain
+      3: { era: "ColonialAge", stats: [1, 1, false, false, [2, 4]] }, // Sentinel Outpost Lv. 2
+    },
+  };
+  const result = rank(map, snapshot, "raw", { forge_points: 15, goods: 69 }, "efficiency", "city");
+  expect(result.rows.map(r => [r.total, r.area, r.efficiency])).toEqual([
+    [0, 1, 0], [3978, 26, 153], [10860, 20, 543],
+  ]);
+});

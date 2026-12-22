@@ -43,18 +43,25 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
   const { city, data, preset, custom, weights, scope, metric, rows, count, population, change } = scores;
   const [selected, setSelected] = useState<string>();
   const [query, setQuery] = useState("");
+  const [unrated, setUnrated] = useState(false);
+  const protectedCount = rows.filter(r => r.reason === "protected").length;
+  const eligible = rows.length - protectedCount;
+  const missing = eligible - count;
+  const unknownEra = rows.filter(r => r.reason === "missingEra").length;
   const [descending, setDescending] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Weights>({});
   const list = useRef<HTMLDivElement>(null);
   const filter = query.trim().toLowerCase();
-  const matches = filter ? rows.filter(r => r.building.name.toLowerCase().includes(filter)) : rows;
+  const matches = rows.filter(r => (!unrated || (!r.stats && r.reason !== "protected")) &&
+    (!filter || r.building.name.toLowerCase().includes(filter)));
   const visible = descending ? [...matches.filter(r => r.stats).reverse(), ...matches.filter(r => !r.stats)] : matches;
   const current = visible.find(r => r.id === selected) ?? visible[0];
 
   function inspect(row: Row) {
     if (editing) return;
     setQuery("");
+    setUnrated(false);
     setSelected(row.id);
     requestAnimationFrame(() => {
       const match = Array.from(list.current?.children ?? []).find(el => (el as HTMLElement).dataset.id === row.id);
@@ -74,9 +81,16 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
     <div className="ea-body">
       <section className="ea-visual">
         <div className="ea-caption">
-          <strong>{t("ea.scored", { n: count, all: rows.length })}</strong>
+          <strong>{t("ea.scored", { n: count, all: eligible })}</strong>
           <span>{scope === "catalog" ? t("ea.through", { n: population, era: t("ea.era." + data.era) })
             : t("ea.againstCity", { n: population })}</span>
+        </div>
+        <div className="ea-coverage">
+          <span>{t("ea.coverage", { protected: protectedCount, era: unknownEra, stats: missing - unknownEra })}</span>
+          {!!missing && <button aria-pressed={unrated} disabled={editing} onClick={() => {
+            setUnrated(!unrated); setSelected(undefined); setQuery("");
+            if (list.current) list.current.scrollTop = 0;
+          }}>{t(unrated ? "ea.showAll" : "ea.showUnrated")}</button>}
         </div>
         <HeatMap view={city.map_view} rows={rows} selected={current} metric={metric} onSelect={inspect} fmt={fmt} />
         <div className="ea-legend">
