@@ -198,3 +198,17 @@ it("retries a missing snapshot in French and leaves normal colours available", a
   expect(tiles.get(0)?.color).toBe("blue");
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+it("excludes protected buildings from coverage and filters the ranking", async () => {
+  request.mockResolvedValueOnce({ ok: true, json: async () => ({ ...data, buildings: {
+    ...data.buildings, 1: { reason: "missingEra" }, 2: { reason: "protected" },
+  } }) });
+  render(<OpenAnalysis />);
+  await screen.findByText("1 of 2 buildings scored");
+  screen.getByText("1 protected · 0 missing stats · 1 unknown era");
+  fireEvent.click(screen.getByText("Show unscored"));
+  expect(document.querySelectorAll(".ea-list button")).toHaveLength(1);
+  expect(document.querySelector(".ea-list")?.textContent).toContain("Forge");
+  fireEvent.click(screen.getByText("Show all"));
+  expect(document.querySelectorAll(".ea-list button")).toHaveLength(3);
+});

@@ -1,0 +1,41 @@
+"""Stage both verified release datasets before PyInstaller reads its inputs."""
+import json
+import os
+from pathlib import Path
+import tempfile
+
+from foeopt import catalog_store, efficiency
+from foeopt.catalog_build import auto_upgrade_count
+
+
+def bundle(destination):
+    with tempfile.TemporaryDirectory() as folder:
+        old = os.environ.get("FOEOPT_CACHE_DIR")
+        os.environ["FOEOPT_CACHE_DIR"] = folder
+        try:
+            if catalog_store.check_for_update() == "failed":
+                raise ValueError("Cannot verify the published building catalog")
+            path = catalog_store.active_catalog_path()
+            manifest = path.with_name("catalog-manifest.json")
+            meta = json.loads(manifest.read_bytes())
+            catalog = json.loads(path.read_bytes())
+            if (len(catalog) != meta["count"] or not meta.get("auto_upgrade")
+                    or auto_upgrade_count(catalog) != meta["auto_upgrade"]):
+                raise ValueError("Incomplete building catalog or missing automatic upgrades")
+            efficiency.refresh(Path(folder))
+            stats = (Path(folder) / efficiency.ASSET).read_bytes()
+            # Release builds must have usable offline data even on the first launch.
+            for src in (path, manifest):
+                catalog_store._write_atomic(destination / src.name, src.read_bytes())
+            catalog_store._write_atomic(destination / efficiency.ASSET, stats)
+            print(f"Bundled {len(catalog)} definitions from {meta['built_at']} "
+                  f"and {len(stats)} bytes of verified statistics")
+        finally:
+            if old is None:
+                os.environ.pop("FOEOPT_CACHE_DIR", None)
+            else:
+                os.environ["FOEOPT_CACHE_DIR"] = old
+
+
+if __name__ == "__main__":
+    bundle(efficiency.BUNDLED)

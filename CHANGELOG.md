@@ -5,6 +5,15 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.1
+
+- Desktop releases include the latest verified building list and playstyle
+  statistics so automatic upgrades work on the first offline launch.
+- Analyze city separates protected buildings from missing data. Select
+  **Show unscored** to inspect the buildings that need attention.
+- The daily publisher checks for missing eras and lost stats before release.
+  Pull requests run scoring, offline data and frontend checks.
+
 ## v1.1.0
 
 - **Find buildings that suit your playstyle.** In step 2, choose **Analyze
