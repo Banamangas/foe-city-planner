@@ -17,12 +17,41 @@ breakdown to see how much each stat contributed.
 
 Red means low rank for the selected playstyle, yellow is near the middle and
 green is high. A low rank is a reason to take a closer look. A building may
-still be important to a chain or set. This view does not change the layout,
+still be important to a set or another part of your layout. This view does not change the layout,
 apply city boosts, calculate set bonuses or allocate inventory and kits.
 
 The coverage count excludes protected buildings. **Show unscored** filters
 the list to buildings that could not be evaluated. Select a row to see why.
 An actual score of zero still counts as scored.
+
+## Connected chains
+
+Both maps use the connections in the original city. Each connected chain
+receives one colour and one city ranking. The total includes the main
+building, each piece’s standalone stats and its conditional bonuses once.
+The denominator adds the effective area of every member, including each
+member’s own road share. **Eligible catalog** compares this group with
+individual buildings, including unextended main buildings. Loose links
+have no independent entry in the reference group.
+
+Select a piece for its own contribution and a per-tile estimate without
+that piece. This assumes the rest of the chain stays connected. Removing
+a main building can put its pieces into storage or move them to another
+main. The map uses the original snapshot throughout editing. It does not
+simulate several removals together.
+
+A broken link on grey marks a disconnected piece. A connected group stays
+unrated if its main building is ambiguous, required data is absent or the
+statistics predate chain support. We currently use the link’s own effective
+era for variable bonuses. The game’s treatment of links from a different
+era than their main building still needs confirmation.
+
+The publisher reads optional chain metadata from the existing analysis
+pages. The first manifest advertising `chain_bonus_version: 1` triggers
+a rebuild even if the data timestamp is unchanged. Earlier clients can
+still read the same standalone rows and ignore the optional chains field.
+Only the 48 supported statistics contribute. Fragments with no supported
+weight are excluded.
 
 ## Reading the numbers
 
@@ -31,7 +60,7 @@ An actual score of zero still counts as scored.
   needs a road. A 3 × 5 building with road access uses 16.5 theoretical tiles.
   A road-free one uses 15. Actual roads, temporary disconnections and lane
   count do not change this convention.
-- **My city** ranks each scored instance against all scored instances in the
+- **My city** ranks individual buildings and complete chains in the
   export. **Eligible catalog** counts each placeable full ID once at its latest
   available era up to and including the player's era. This is a comparison
   with potential buildings, regardless of inventory or current event availability.

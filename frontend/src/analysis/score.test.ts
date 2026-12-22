@@ -72,3 +72,21 @@ it("reproduces verified ranking points for real road, road-free and combat-only 
     [0, 1, 0], [3978, 26, 153], [10860, 20, 543],
   ]);
 });
+
+it("ranks a connected chain once and keeps each patch's own contribution", () => {
+  const members: Snapshot = { ...data, buildings: {
+    1: { era: "IronAge", stats: [5, 6, true, false, [0, 270]], group: "1" },
+    2: { era: "BronzeAge", stats: [2, 6, false, false, [0, 28]], group: "1" },
+    3: { era: "IronAge", stats: small },
+  } };
+  const ranked = rank(map, members, "raw", { fp: 1 }, "efficiency", "city");
+  expect(ranked.population).toBe(2);
+  expect(ranked.count).toBe(3);
+  const patch = ranked.byId.get("2")!;
+  expect(patch.row.chain).toEqual({ head: "1", size: 2, ownTotal: 28, ownArea: 12 });
+  expect(patch.row.efficiency).toBeCloseTo(298 / 44.5);
+  expect(patch.row.total).toBe(298);
+  expect(patch.color).toBe(ranked.byId.get("1")!.color);
+  expect(patch.row.percentile).toBe(0);
+  expect(rank(map, members, "raw", { fp: 1 }, "total", "city").byId.get("2")!.row.percentile).toBe(100);
+});

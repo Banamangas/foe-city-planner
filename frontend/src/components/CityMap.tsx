@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { ScoreControls, ScoreStatus } from "../analysis/ScoreControls";
 import type { AnalysisState } from "../analysis/useAnalysis";
+import { brokenLink } from "../analysis/chainMarker";
 import { heat, heatGradient } from "../analysis/score";
 import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
@@ -174,8 +175,9 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     ctx.strokeStyle = p.border;
     for (const b of shown.buildings) {
       ctx.globalAlpha = b.off ? 0.25 : 1;
+      const score = scores?.byId.get(String(b.id));
       ctx.fillStyle = colorMode === "score"
-        ? scores?.byId.get(String(b.id))?.color ?? heat(null)
+        ? score?.color ?? heat(null)
         : colorMode === "type"
           ? CATEGORY_COLORS[categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)]
           : b.townhall ? p.townhall : b.needs_road ? p.road_building : p.plain_building;
@@ -189,6 +191,22 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
         ctx.restore();
       } else {
         ctx.strokeRect(b.x, b.y, b.w, b.h);
+      }
+      if (score?.row.reason === "chainLoose") {
+        const unit = Math.min(b.w, b.h) / 32;
+        ctx.save();
+        ctx.lineWidth = 2 * unit;
+        ctx.strokeStyle = "#fff";
+        ctx.beginPath();
+        for (const line of brokenLink) {
+          line.forEach(([x, y], i) => {
+            const px = b.x + b.w/2 + (x-12)*unit, py = b.y + b.h/2 + (y-12)*unit;
+            if (i) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+          });
+        }
+        ctx.stroke();
+        ctx.restore();
       }
       if (b.off) hatch(b.x, b.y, b.w, b.h);
     }
@@ -343,7 +361,17 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
               {tipScore && tipScore.percentile !== null
                 ? <>{T("ea." + scores.metric)} <strong>{analysis.fmt(tipScore[scores.metric])}</strong>
                     {" · "}{T("ea.rank", { n: Math.round(tipScore.percentile) })}</>
-                : T("ea.unrated")}
+                : T("ea." + (tipScore?.reason ?? "unrated"))}
+              {tipScore?.chain && <div>
+                {T("ea.chain", { n: tipScore.chain.size })} · {T("ea.ownPoints", {
+                  points: analysis.fmt(tipScore.chain.ownTotal), area: analysis.fmt(tipScore.chain.ownArea),
+                })}
+                <br />
+                {tipScore.id === tipScore.chain.head ? T("ea.headImpact") : T("ea.linkImpact", {
+                  after: analysis.fmt((tipScore.total - tipScore.chain.ownTotal) /
+                    (tipScore.area - tipScore.chain.ownArea)),
+                })}
+              </div>}
             </div>}
             {showOpt && optimized && tip.b.id !== undefined
               ? ` · ${movedNow.has(String(tip.b.id)) ? T("map.movedMark") : T("map.sameSpot")}` : ""}

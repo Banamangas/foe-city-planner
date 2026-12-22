@@ -156,7 +156,7 @@ it("paints the same ranks as the dialog and lets players remove and restore the 
   const dialog = within(await screen.findByRole("dialog"));
   expect((dialog.getByLabelText("Playstyle") as HTMLSelectElement).value).toBe("player_ranking_points");
   expect(tile(0).getAttribute("fill")).toBe(tiles.get(0)?.color);
-  dialog.getByText("Compared with 2 city buildings");
+  dialog.getByText("Compared with 2 buildings and chains");
   fireEvent.click(dialog.getByText("Edit weights"));
   fireEvent.change(dialog.getByLabelText("FPs"), { target: { value: "10" } });
   fireEvent.click(dialog.getByText("Apply"));
@@ -211,4 +211,26 @@ it("excludes protected buildings from coverage and filters the ranking", async (
   expect(document.querySelector(".ea-list")?.textContent).toContain("Forge");
   fireEvent.click(screen.getByText("Show all"));
   expect(document.querySelectorAll(".ea-list button")).toHaveLength(3);
+});
+
+it("shows a shared chain colour with the individual removal estimate on both maps", async () => {
+  request.mockResolvedValueOnce({ ok: true, json: async () => ({ ...data, buildings: {
+    0: { ...data.buildings[0], group: "0" }, 1: { ...data.buildings[1], group: "0" },
+    2: { era: "IronAge", reason: "chainLoose" },
+  } }) });
+  const { canvas, tiles } = editor();
+  fireEvent.change(screen.getByLabelText("Colours"), { target: { value: "score" } });
+  await screen.findByLabelText("Playstyle");
+  expect(tiles.get(0)?.color).toBe(tiles.get(20)?.color);
+  expect(tiles.get(40)?.color).toBe(heat(null));
+  fireEvent.mouseMove(canvas, { clientX: 450, clientY: 320 });
+  screen.getByText(/Without this piece, the chain would score 1.25 per tile/);
+  fireEvent.click(screen.getByText("Analyze city"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(tile(0).getAttribute("fill")).toBe(tile(1).getAttribute("fill"));
+  fireEvent.click(dialog.getByText("Forge"));
+  dialog.getByText(/This building contributes 20 points over 4 tiles/);
+  dialog.getByText(/Without this piece, the chain would score 1.25 per tile/);
+  fireEvent.click(dialog.getByText("Show unscored"));
+  dialog.getByText(/Disconnected chain piece/);
 });

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from foeopt import catalog_store as store
 from foeopt.catalog import Catalog
+from foeopt.chain_scores import attach_chains
 from foeopt.editing import UNPLACEABLE_TYPES
 from foeopt.playstyles import METRICS, PRESETS
 
@@ -34,6 +35,14 @@ ASSET = "efficiency.json.gz"
 MANIFEST = "efficiency-manifest.json"
 BUNDLED = Path(__file__).with_name("data")
 log = logging.getLogger(__name__)
+
+
+def _valid_values(values):
+    return (isinstance(values, list) and len(values) % 2 == 0
+            and all(type(i) is int and 0 <= i < len(METRICS) for i in values[::2])
+            and len(set(values[::2])) == len(values) // 2
+            and all(type(n) in (float, int) and math.isfinite(n) and abs(n) <= 1e15
+                    for n in values[1::2]))
 
 
 def decode(blob: bytes) -> dict:
@@ -55,15 +64,24 @@ def decode(blob: bytes) -> dict:
                 or (cid, era) in seen
                 or any(type(n) is not int or not 1 <= n <= 100 for n in (w, h))
                 or type(road) is not bool or type(limited) is not bool
-                or not isinstance(values, list) or len(values) % 2
-                or len(set(values[::2])) != len(values) // 2
-                or any(type(i) is not int or not 0 <= i < len(METRICS) for i in values[::2])
-                or any(type(n) not in (float, int) or not math.isfinite(n) or abs(n) > 1e15
-                       for n in values[1::2])):
+                or not _valid_values(values)):
             raise ValueError("Invalid building statistics")
         seen.add((cid, era))
     if not any(era in ORDER for _, era in seen):
         raise ValueError("No supported era in the statistics")
+    chains = data.get("chains", {})
+    if not isinstance(chains, dict):
+        raise ValueError("Invalid chains")
+    for cid, info in chains.items():
+        if (not isinstance(info, dict) or not isinstance(info.get("id"), str)
+                or not info["id"] or info.get("role") not in ("head", "link")):
+            raise ValueError("Invalid chain member")
+        if info["role"] == "link":
+            bonuses = info.get("bonuses")
+            if not isinstance(bonuses, dict) or not bonuses or any(
+                    (cid, era) not in seen or not _valid_values(values) or not values
+                    for era, values in bonuses.items()):
+                raise ValueError("Invalid chain bonus")
     return data
 
 
@@ -131,6 +149,7 @@ def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None 
     cutoff = ORDER.get(current, -1)
     needed = {b["cityentity_id"] for b in city["buildings"]}
     geometry = Catalog(definitions)
+    chains = data.get("chains", {})
     upgrades = Catalog({**definitions, **(app_catalog or {})})
     exact, catalog = {}, {}
     for row in data["rows"]:
@@ -145,6 +164,12 @@ def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None 
             catalog[cid] = row
 
     def eligible(cid, row):
+        # A detached link has no independent place in the comparison.
+        if cid in chains:
+            if chains[cid]["role"] == "link":
+                return False
+        elif geometry.chain_id(cid) and not geometry.is_chain_head(cid):
+            return False
         kind = geometry.entity_type(cid)
         return (kind not in UNPLACEABLE_TYPES and kind not in ("main_building", "greatbuilding")
                 and not cid.startswith(("X_", "H_"))
@@ -170,6 +195,7 @@ def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None 
             rows[entity] = {"reason": "missingStats", "era": era}
         else:
             rows[entity] = {"era": era, "stats": row[2:]}
+    attach_chains(city, rows, chains)
     return {"version": data["version"], "era": current, "metrics": METRICS,
             "presets": PRESETS, "buildings": rows,
             "reference": [r[2:] for cid, r in catalog.items() if eligible(cid, r)]}

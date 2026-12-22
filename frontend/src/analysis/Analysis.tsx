@@ -19,14 +19,21 @@ function Details({ row, fmt }: { row: Row; fmt: (n: number) => string }) {
     <div className="ea-meta">{row.era ? t("ea.era." + row.era) : t("ea.missingEra")} · {row.building.size}
       {stats?.[3] && <b> · {t("ea.limited")}</b>}</div>
     {stats ? <>
+      {row.chain && <div className="ea-chain">
+        <b>{t("ea.chain", { n: row.chain.size })}</b>
+        <span>{t("ea.ownPoints", { points: fmt(row.chain.ownTotal), area: fmt(row.chain.ownArea) })}</span>
+        <span>{row.id === row.chain.head ? t("ea.headImpact") : t("ea.linkImpact", {
+          after: fmt((row.total - row.chain.ownTotal) / (row.area - row.chain.ownArea)),
+        })}</span>
+      </div>}
       <dl>
         <div><dt>{t("ea.total")}</dt><dd>{fmt(row.total)}</dd></div>
         <div title={t("ea.areaHelp")}><dt>{t("ea.area")}</dt>
-          <dd>{fmt(row.area)}<small> ({stats[0] * stats[1]} + {fmt(row.area - stats[0] * stats[1])})</small></dd></div>
+          <dd>{fmt(row.area)}{!row.chain && <small> ({stats[0] * stats[1]} + {fmt(row.area - stats[0] * stats[1])})</small>}</dd></div>
         <div><dt>{t("ea.efficiency")}</dt><dd>{fmt(row.efficiency)}</dd></div>
       </dl>
       {row.parts.length > 0 ? <details>
-        <summary>{t("ea.breakdown", { n: row.parts.length })}</summary>
+        <summary>{t(row.chain ? "ea.ownBreakdown" : "ea.breakdown", { n: row.parts.length })}</summary>
         <table>
           <thead><tr><th>{t("ea.stat")}</th><th>{t("ea.value")}</th><th>{t("ea.points")}</th></tr></thead>
           <tbody>{row.parts.map(part => <tr key={part.name}>
@@ -47,6 +54,7 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
   const protectedCount = rows.filter(r => r.reason === "protected").length;
   const eligible = rows.length - protectedCount;
   const missing = eligible - count;
+  const chainIssues = rows.filter(r => r.reason === "chainLoose" || r.reason === "chainUnknown").length;
   const unknownEra = rows.filter(r => r.reason === "missingEra").length;
   const [descending, setDescending] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -86,7 +94,8 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
             : t("ea.againstCity", { n: population })}</span>
         </div>
         <div className="ea-coverage">
-          <span>{t("ea.coverage", { protected: protectedCount, era: unknownEra, stats: missing - unknownEra })}</span>
+          <span>{t("ea.coverage", { protected: protectedCount, era: unknownEra, stats: missing - unknownEra - chainIssues })}
+            {!!chainIssues && <> · {t("ea.chainIssues", { n: chainIssues })}</>}</span>
           {!!missing && <button aria-pressed={unrated} disabled={editing} onClick={() => {
             setUnrated(!unrated); setSelected(undefined); setQuery("");
             if (list.current) list.current.scrollTop = 0;
@@ -129,7 +138,7 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
           {visible.map(r => <button key={r.id} data-id={r.id} aria-pressed={current?.id === r.id}
             onClick={() => setSelected(r.id)}>
             <span className="ea-dot" style={{ background: heat(r.percentile) }} />
-            <span>{r.building.name}<small>{r.era ? t("ea.era." + r.era) : t("ea.missingEra")} · {r.building.size}</small></span>
+            <span>{r.building.name}<small>{r.era ? t("ea.era." + r.era) : t("ea.missingEra")} · {r.building.size}{r.chain && " · " + t("ea.chain", { n: r.chain.size })}</small></span>
             <b>{r.stats ? fmt(r[metric]) : "—"}</b>
           </button>)}
           {!visible.length && <p>{t("buildings.noneFound")}</p>}

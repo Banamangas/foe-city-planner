@@ -9,7 +9,7 @@ export type Snapshot = {
   era: string | null;
   metrics: string[];
   presets: Record<string, { mode: "classic" | "normalised"; weights: Weights }>;
-  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string }>;
+  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string; group?: string }>;
   reference: Stats[];
 };
 
@@ -19,6 +19,7 @@ export type Contribution = { name: string; value: number; points: number };
 export type Row = {
   building: BuildingView; id: string; era: string | null; stats?: Stats;
   reason?: string; area: number; total: number; efficiency: number;
+  chain?: { head: string; size: number; ownTotal: number; ownArea: number };
   parts: Contribution[]; percentile: number | null;
 };
 
@@ -95,9 +96,29 @@ export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
       reason: stats ? undefined : item?.reason ?? "missingStats" };
   });
   const scored = rows.filter(r => r.stats);
+  // Keep the selected piece's breakdown, but rank the connected footprint
+  // once. Each building contributes its own theoretical road share.
+  const groups = new Map<string, Row[]>();
+  for (const row of scored) {
+    const head = data.buildings[row.id].group;
+    if (head === undefined) continue;
+    const members = groups.get(head) ?? [];
+    members.push(row);
+    groups.set(head, members);
+  }
+  for (const [head, members] of groups) {
+    const total = members.reduce((sum, r) => sum + r.total, 0);
+    const area = members.reduce((sum, r) => sum + r.area, 0);
+    for (const row of members) {
+      row.chain = { head, size: members.length, ownTotal: row.total, ownArea: row.area };
+      row.total = total;
+      row.area = area;
+      row.efficiency = total / area;
+    }
+  }
   const population = scope === "catalog" && data.reference.length
     ? data.reference.map(s => weighted(s, factors, data.metrics) / (metric === "total" ? 1 : effectiveArea(s)))
-    : scored.map(r => r[metric]);
+    : scored.filter(r => !r.chain || r.chain.head === r.id).map(r => r[metric]);
   population.sort((a, b) => a - b);
   for (const row of scored) row.percentile = percentile(population, row[metric]);
   rows.sort((a, b) => Number(!!b.stats) - Number(!!a.stats) || a[metric] - b[metric]);

@@ -1,4 +1,5 @@
-import { memo, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useMemo, useRef, useState } from "react";
+import { markerPath } from "./chainMarker";
 import type { MapView } from "../types";
 import { useT } from "../wizard/wizardStore";
 import { heat, type Metric, type Row } from "./score";
@@ -9,9 +10,13 @@ type Props = {
 };
 
 const Tiles = memo(function Tiles({ rows }: { rows: Row[] }) {
-  return <>{rows.map(({ building: b, percentile, id }) =>
-    <rect key={id} data-building={id} x={b.x + 0.9} y={b.y + 0.9}
-      width={b.w - 1.8} height={b.h - 1.8} rx={2} fill={heat(percentile)} />)}</>;
+  return <>{rows.map(({ building: b, percentile, id, reason }) => <Fragment key={id}>
+    <rect data-building={id} x={b.x + 0.9} y={b.y + 0.9}
+      width={b.w - 1.8} height={b.h - 1.8} rx={2} fill={heat(percentile)} />
+    {reason === "chainLoose" && <path pointerEvents="none" stroke="#fff" fill="none" strokeWidth="2"
+      transform={`translate(${b.x + b.w/2} ${b.y + b.h/2}) scale(${Math.min(b.w, b.h)/32}) translate(-12 -12)`}
+      d={markerPath} />}
+  </Fragment>)}</>;
 });
 
 export function HeatMap({ view, rows, selected, metric, onSelect, fmt }: Props) {
@@ -78,7 +83,10 @@ export function HeatMap({ view, rows, selected, metric, onSelect, fmt }: Props) 
         <button onClick={() => zoomBy(0)}>{t("map.fit")}</button>
         {b && <button onClick={() => setCamera({ ...center(), zoom: Math.max(camera.zoom, 2.5) })}>{t("ea.locate")}</button>}
       </div>
-      {tip && <div className="ea-tip">{tip.building.name} · {tip.stats ? fmt(tip[metric]) : t("ea." + tip.reason)}</div>}
+      {tip && <div className="ea-tip">{tip.building.name} · {tip.chain && <>{t("ea.chain", { n: tip.chain.size })} · </>}
+        {tip.stats ? fmt(tip[metric]) : t("ea." + tip.reason)}
+        {tip.chain && <div>{t("ea.ownPoints", { points: fmt(tip.chain.ownTotal), area: fmt(tip.chain.ownArea) })}</div>}
+      </div>}
     </div>
   );
 }

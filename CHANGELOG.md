@@ -5,6 +5,14 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.2
+
+- **Compare complete chains.** Connected pieces share one score and colour
+  with their main building. Inspect a piece to see its contribution and
+  estimated efficiency after removal if the rest stays linked.
+- Disconnected pieces are grey with a broken link. Incomplete chains and
+  chains with ambiguous main buildings remain unscored.
+
 ## v1.1.1
 
 - Desktop releases include the latest verified building list and playstyle

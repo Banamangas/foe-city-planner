@@ -90,3 +90,8 @@ dialog.ea {
   padding: 0 18px 5px; font-size: 12px; color: #bed0ca;
 }
 .ea-coverage button { min-height: 26px; padding: 2px 8px; color: #173c2b; }
+.ea-chain {
+  display: grid; gap: 2px; padding: 8px 10px; margin: 6px 0;
+  border-left: 3px solid #337958; background: #edf5ef; font-size: 12px;
+}
+.ea-tip > div { font-size: 12px; color: #d7ecde; }
