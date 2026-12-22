@@ -5,3 +5,9 @@ export const brokenLink = [
   [[5, 5], [8, 8]], [[16, 16], [19, 19]],
 ];
 export const markerPath = brokenLink.map(points => "M" + points.join("L")).join("");
+
+// A diamond identifies the main building even when all members share a colour.
+export const headColor = "#ffdb65";
+export const linkColor = "#a0f4ff";
+export const outline = "#091f23";
+export const dimmed = 0.55;

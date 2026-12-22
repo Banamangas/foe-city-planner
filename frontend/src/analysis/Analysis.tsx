@@ -4,12 +4,13 @@ import { useT } from "../wizard/wizardStore";
 import type { AnalysisState, Scores } from "./useAnalysis";
 import { ScoreControls, ScoreStatus } from "./ScoreControls";
 import { HeatMap } from "./HeatMap";
-import { heat, heatGradient, type Row, type Weights } from "./score";
+import { changeLabel, heat, heatGradient, removalPreview, type Row, type Weights } from "./score";
 import "./analysis.css";
 
-function Details({ row, fmt }: { row: Row; fmt: (n: number) => string }) {
+function Details({ row, head, fmt }: { row: Row; head?: string; fmt: (n: number) => string }) {
   const t = useT();
   const stats = row.stats;
+  const preview = removalPreview(row);
   return <section className="ea-detail" aria-live="polite">
     <div className="ea-line">
       <span className="ea-dot" style={{ backgroundColor: heat(row.percentile) }} />
@@ -20,18 +21,28 @@ function Details({ row, fmt }: { row: Row; fmt: (n: number) => string }) {
       {stats?.[3] && <b> · {t("ea.limited")}</b>}</div>
     {stats ? <>
       {row.chain && <div className="ea-chain">
-        <b>{t("ea.chain", { n: row.chain.size })}</b>
+        <b>{t("ea.chain", { n: row.chain.size })} · {t("ea.chainHead", { name: head ?? "—" })}</b>
         <span>{t("ea.ownPoints", { points: fmt(row.chain.ownTotal), area: fmt(row.chain.ownArea) })}</span>
-        <span>{row.id === row.chain.head ? t("ea.headImpact") : t("ea.linkImpact", {
-          after: fmt((row.total - row.chain.ownTotal) / (row.area - row.chain.ownArea)),
-        })}</span>
+        {!preview && <span>{t("ea.headImpact")}</span>}
       </div>}
-      <dl>
+      {preview ? <table className="ea-preview">
+        <caption>{t("ea.preview")}</caption>
+        <thead><tr><th scope="col">{t("ea.metric")}</th>
+          <th scope="col">{t("ea.before")}</th><th scope="col">{t("ea.after")}</th>
+          <th scope="col">{t("ea.change")}</th></tr></thead>
+        <tbody>{(["total", "area", "efficiency"] as const).map(key => (
+          <tr key={key}>
+            <th scope="row">{t("ea." + key)}</th>
+            <td>{fmt(row[key])}</td><td>{fmt(preview[key])}</td>
+            <td>{changeLabel(row[key], preview[key], fmt, key === "efficiency")}</td>
+          </tr>
+        ))}</tbody>
+      </table> : <dl>
         <div><dt>{t("ea.total")}</dt><dd>{fmt(row.total)}</dd></div>
         <div title={t("ea.areaHelp")}><dt>{t("ea.area")}</dt>
           <dd>{fmt(row.area)}{!row.chain && <small> ({stats[0] * stats[1]} + {fmt(row.area - stats[0] * stats[1])})</small>}</dd></div>
         <div><dt>{t("ea.efficiency")}</dt><dd>{fmt(row.efficiency)}</dd></div>
-      </dl>
+      </dl>}
       {row.parts.length > 0 ? <details>
         <summary>{t(row.chain ? "ea.ownBreakdown" : "ea.breakdown", { n: row.parts.length })}</summary>
         <table>
@@ -125,7 +136,8 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
           <button className="ea-apply" disabled={!Object.values(draft).some(n => n > 0)}>{t("ea.apply")}</button>
         </div>
       </form> : <aside className="ea-panel">
-        {current && <Details key={current.id} row={current} fmt={fmt} />}
+        {current && <Details key={current.id} row={current} fmt={fmt}
+          head={current.chain && scores.byId.get(current.chain.head)?.row.building.name} />}
         <div className="ea-list-controls">
           <h3>{t("ea.ranking")}</h3>
           <button onClick={() => { setDescending(!descending); setSelected(undefined); if (list.current) list.current.scrollTop = 0; }}>

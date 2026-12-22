@@ -137,3 +137,22 @@ export function heat(value: number | null) {
 }
 
 export const heatGradient = "linear-gradient(90deg, " + stops.map(rgb => "rgb(" + rgb.join(",") + ")").join(",") + ")";
+
+/** One removal from the original chain, assuming the rest can reconnect. */
+export function removalPreview(row: Row) {
+  const part = row.chain;
+  if (!part || row.id === part.head || row.area <= part.ownArea) return;
+  const total = row.total - part.ownTotal;
+  const area = row.area - part.ownArea;
+  const efficiency = total / area;
+  return { total, area, efficiency };
+}
+
+export function changeLabel(before: number, after: number, fmt: (n: number) => string, percent = false) {
+  // A relative change from zero or a negative score would be misleading.
+  const relative = percent && before > 0;
+  const delta = relative ? (after - before) / before * 100 : after - before;
+  const amount = fmt(Math.abs(delta));
+  const sign = amount === fmt(0) ? "" : delta > 0 ? "+" : "−";
+  return sign + amount + (relative ? "%" : "");
+}

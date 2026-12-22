@@ -45,12 +45,20 @@ def _valid_values(values):
                     for n in values[1::2]))
 
 
-def decode(blob: bytes) -> dict:
-    """Validate the entire replacement before making it visible to the app."""
+def _inflate(blob: bytes) -> bytes:
     with gzip.GzipFile(fileobj=io.BytesIO(blob)) as gz:
         raw = gz.read(32 * 1024 * 1024 + 1)
     if len(raw) > 32 * 1024 * 1024:
         raise ValueError("Oversized statistics")
+    return raw
+
+
+def decode(blob: bytes) -> dict:
+    """Validate the entire replacement before making it visible to the app."""
+    return _validate(_inflate(blob))
+
+
+def _validate(raw: bytes) -> dict:
     data = json.loads(raw)
     if (data["schema"] != SCHEMA or data["metrics"] != list(METRICS)
             or not isinstance(data["version"], str) or not data["version"]
@@ -82,20 +90,39 @@ def decode(blob: bytes) -> dict:
                     (cid, era) not in seen or not _valid_values(values) or not values
                     for era, values in bonuses.items()):
                 raise ValueError("Invalid chain bonus")
+    if chains:
+        heads = {v["id"] for v in chains.values() if v["role"] == "head"}
+        links = {cid: v for cid, v in chains.items() if v["role"] == "link"}
+        if (not links or any(v["id"] not in heads for v in links.values())
+                or any(cid in links and era not in links[cid]["bonuses"] for cid, era in seen)):
+            raise ValueError("Incomplete chain data")
     return data
 
 
 @lru_cache(maxsize=2)
-def _load(path: Path, mtime: int, size: int) -> dict:
-    return decode(path.read_bytes())
+def _load(path: Path, mtime: int, size: int, require_chains: bool) -> dict | None:
+    raw = _inflate(path.read_bytes())
+    # The publisher writes literal ASCII field names. Skip parsing a legacy
+    # cache on upgrade. A matching key still requires full validation.
+    if require_chains and b'"chains"' not in raw:
+        return None
+    data = _validate(raw)
+    return data if not require_chains or data.get("chains") else None
 
 
 def active() -> dict | None:
-    for folder in (store.cache_dir(), BUNDLED):
-        path = folder / ASSET
+    cached = store.cache_dir() / ASSET
+    bundled = BUNDLED / ASSET
+    # A legacy cache is still usable if the bundle is missing or damaged.
+    candidates = [(cached, False)]
+    if bundled.is_file():
+        candidates = [(cached, True), (bundled, False), (cached, False)]
+    for path, require_chains in candidates:
         try:
             st = path.stat()
-            return _load(path, st.st_mtime_ns, st.st_size)
+            data = _load(path, st.st_mtime_ns, st.st_size, require_chains)
+            if data is not None:
+                return data
         except FileNotFoundError:
             continue
         except (OSError, EOFError, ValueError, TypeError, KeyError, OverflowError, zlib.error):
@@ -103,23 +130,37 @@ def active() -> dict | None:
     return None
 
 
-def refresh(destination: Path | None = None) -> str:
+def fetch_manifest() -> dict:
     """Fetch only public release assets. No private API calls or credentials."""
-    d = destination or store.cache_dir()
     manifest = json.loads(store._get(store.RELEASE_BASE + MANIFEST, 10))
     if manifest["schema"] != SCHEMA:
         raise ValueError("Unsupported statistics version")
-    for path in ([d / ASSET] if destination else [d / ASSET, BUNDLED / ASSET]):
-        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == manifest["sha256"]:
-            if path.parent != d and (d / ASSET).exists():
-                store._write_atomic(d / ASSET, path.read_bytes())
-            return "current"
+    return manifest
+
+
+def download_verified(manifest: dict) -> tuple[bytes, dict]:
     blob = store._get(store.RELEASE_BASE + ASSET, 20)
     if hashlib.sha256(blob).hexdigest() != manifest["sha256"]:
         raise ValueError("Statistics checksum mismatch")
     new = decode(blob)
     if new["version"] != manifest["version"] or len(new["rows"]) != manifest["count"]:
         raise ValueError("Statistics manifest mismatch")
+    if manifest.get("chain_version") == 1:
+        links = sum(member["role"] == "link" for member in new.get("chains", {}).values())
+        if not links or links != manifest.get("chain_links"):
+            raise ValueError("Chain statistics manifest mismatch")
+    return blob, new
+
+
+def refresh(destination: Path | None = None) -> str:
+    d = destination or store.cache_dir()
+    manifest = fetch_manifest()
+    for path in ([d / ASSET] if destination else [d / ASSET, BUNDLED / ASSET]):
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == manifest["sha256"]:
+            if path.parent != d and (d / ASSET).exists():
+                store._write_atomic(d / ASSET, path.read_bytes())
+            return "current"
+    blob, _ = download_verified(manifest)
     d.mkdir(parents=True, exist_ok=True)
     store._write_atomic(d / ASSET, blob)
     _load.cache_clear()

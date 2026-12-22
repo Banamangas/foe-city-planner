@@ -34,17 +34,22 @@ member’s own road share. **Eligible catalog** compares this group with
 individual buildings, including unextended main buildings. Loose links
 have no independent entry in the reference group.
 
-Select a piece for its own contribution and a per-tile estimate without
-that piece. This assumes the rest of the chain stays connected. Removing
-a main building can put its pieces into storage or move them to another
-main. The map uses the original snapshot throughout editing. It does not
-simulate several removals together.
+Select a building in **Analyze city** or hover on the playstyle map to
+highlight its chain. A gold diamond marks the main building. A white border
+marks the selected member. Other chains of the same family stay dimmed.
+
+Select a piece to compare the total, effective area and score per tile with
+and without that piece. The efficiency change is a percentage for positive
+starting scores and an absolute change otherwise. The estimate assumes the
+other pieces stay connected. Removing the main building can put pieces
+into storage or move them to another main. Both maps use the original city
+throughout editing and preview one removal at a time.
 
 A broken link on grey marks a disconnected piece. A connected group stays
 unrated if its main building is ambiguous, required data is absent or the
-statistics predate chain support. We currently use the link’s own effective
-era for variable bonuses. The game’s treatment of links from a different
-era than their main building still needs confirmation.
+statistics predate chain support. Each piece adds the bonus from its own
+effective era. A main building can therefore receive goods from several
+eras at once.
 
 The publisher reads optional chain metadata from the existing analysis
 pages. The first manifest advertising `chain_bonus_version: 1` triggers
@@ -109,7 +114,15 @@ the release can read those values. The workflow excludes raw API responses,
 names, credentials and city data. Review this distribution scope before merging.
 
 The release workflow verifies the latest catalog and statistics before
-packaging. If either download fails validation, the build stops. The app checks GitHub for updates
+packaging. After merging the chain publisher, run **Building list** on
+`main` before pushing the version tag. The desktop build requires chain
+version 1, the declared number of pieces and statistics for every supported
+era of each `W_` chain member in the game catalogue. Check the family,
+piece and era counts in the Actions summary. If either download fails
+validation, the build stops.
+
+An old cache without chain data falls back to the bundled chain statistics.
+A compatible cache still takes priority. The app checks GitHub for updates
 in the background and keeps the last usable copy if a download fails.
 Statistics for an era newer than the app are skipped and the rest still updates.
 A file without any era the app knows is refused.

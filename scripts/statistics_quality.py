@@ -80,3 +80,14 @@ def check(rows, previous, source_keys):
     if problems:
         raise ValueError("Unsafe statistics update. " + ", ".join(problems))
     return current
+
+
+def report_chains(chains):
+    links = [v for v in chains.values() if v["role"] == "link"]
+    families = {v["id"] for v in links}
+    eras = {era for v in links for era in v["bonuses"] if era in ORDER}
+    line = f"Chain families · {len(families)} | Pieces · {len(links)} | Supported eras · {len(eras)}"
+    print(line)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(path).open("a", encoding="utf-8") as f:
+            print("\n" + line, file=f)

@@ -273,7 +273,13 @@ def test_chain_snapshot_and_city_connections(tmp_path):
     a["analysis"]["chain"] = {"id": "flowers", "role": "head"}
     b["analysis"].update(chain={"id": "flowers", "role": "link", "bonuses": {
         "forge_points": 28, "next_age_goods": 50, "Red Attack": 3}}, needs_road=False)
-    fetch = pages([a, b], [])
+    # Same ID, different bonus. The main and first link keep their Iron Age values.
+    later = item(link, "SpaceAgeTitan", points=0, w=2, h=2)
+    later["analysis"].update(chain={"id": "flowers", "role": "link", "bonuses": {
+        "forge_points": 42, "next_age_goods": 70, "Red Attack": 8}}, needs_road=False)
+    src["currentEra"] = src["cityData"]["4"]["era"] = "SpaceAgeTitan"
+    fetch = pages([a, b, later], [])
+
     def api(path):
         return {**fetch(path), "chain_bonus_version": 1}
     assert build(tmp_path, fetch=api)
@@ -285,11 +291,13 @@ def test_chain_snapshot_and_city_connections(tmp_path):
     assert rows["5"]["reason"] == "chainLoose"
     assert [rows[s]["group"] for s in ("2", "3", "4")] == ["2"] * 3
     assert rows["2"]["stats"][-1][1] == 12
-    for sid in ("3", "4"):
+    for sid, era, points, goods, attack in [
+            ("3", "IronAge", 28, 50, 8), ("4", "SpaceAgeTitan", 42, 70, 13)]:
+        assert rows[sid]["era"] == era
         v = rows[sid]["stats"][-1]
         assert dict(zip(v[::2], v[1::2])) == {
-            METRICS.index("forge_points"): 28, METRICS.index("next_age_goods"): 50,
-            METRICS.index("Red Attack"): 8, METRICS.index("Population"): -3}
+            METRICS.index("forge_points"): points, METRICS.index("next_age_goods"): goods,
+            METRICS.index("Red Attack"): attack, METRICS.index("Population"): -3}
     assert json.dumps(data) == original
     legacy = {**data, "chains": {}}
     assert eff.project(city, legacy, defs)["buildings"]["3"]["reason"] == "chainUnknown"

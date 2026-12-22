@@ -8,8 +8,13 @@ text, and refuses to make a release without one: add a section
 ## v1.1.2
 
 - **Compare complete chains.** Connected pieces share one score and colour
-  with their main building. Inspect a piece to see its contribution and
-  estimated efficiency after removal if the rest stays linked.
+  with their main building. Select a member in Analyze city or hover on
+  the playstyle map to highlight the chain. A diamond marks the main building.
+- **Preview a removal.** Compare total score, effective area and score per
+  tile before and after removing one piece, assuming the rest stay connected.
+  Each piece contributes the bonuses from its own era.
+- Offline upgrades use the bundled chain data when older cached stats lack it.
+  Desktop builds check chain coverage before packaging.
 - Disconnected pieces are grey with a broken link. Incomplete chains and
   chains with ambiguous main buildings remain unscored.
 

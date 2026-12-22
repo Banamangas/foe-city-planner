@@ -1,5 +1,5 @@
 import { Fragment, memo, useMemo, useRef, useState } from "react";
-import { markerPath } from "./chainMarker";
+import { dimmed, headColor, linkColor, markerPath, outline } from "./chainMarker";
 import type { MapView } from "../types";
 import { useT } from "../wizard/wizardStore";
 import { heat, type Metric, type Row } from "./score";
@@ -9,10 +9,20 @@ type Props = {
   onSelect: (row: Row) => void; fmt: (n: number) => string;
 };
 
-const Tiles = memo(function Tiles({ rows }: { rows: Row[] }) {
-  return <>{rows.map(({ building: b, percentile, id, reason }) => <Fragment key={id}>
+const Tiles = memo(function Tiles({ rows, head }: { rows: Row[]; head?: string }) {
+  return <>{rows.map(({ building: b, percentile, id, reason, chain }) => <Fragment key={id}>
     <rect data-building={id} x={b.x + 0.9} y={b.y + 0.9}
-      width={b.w - 1.8} height={b.h - 1.8} rx={2} fill={heat(percentile)} />
+      width={b.w - 1.8} height={b.h - 1.8} rx={2} fill={heat(percentile)}
+      opacity={head !== undefined && chain?.head !== head ? dimmed : 1} />
+    {head !== undefined && chain?.head === head && <g pointerEvents="none" fill="none"
+      data-chain-role={id === head ? "head" : "link"}>
+      <rect x={b.x + 1} y={b.y + 1} width={b.w - 2} height={b.h - 2} rx="2"
+        stroke={outline} strokeWidth="3" />
+      <rect x={b.x + 1} y={b.y + 1} width={b.w - 2} height={b.h - 2} rx="2"
+        stroke={id === head ? headColor : linkColor} strokeWidth="1.5" />
+      {id === head && <path d="M0 -1L1 0L0 1L-1 0Z" fill={headColor} stroke={outline} strokeWidth=".25"
+        transform={`translate(${b.x + b.w/2} ${b.y + b.h/2}) scale(${Math.min(b.w, b.h) / 4})`} />}
+    </g>}
     {reason === "chainLoose" && <path pointerEvents="none" stroke="#fff" fill="none" strokeWidth="2"
       transform={`translate(${b.x + b.w/2} ${b.y + b.h/2}) scale(${Math.min(b.w, b.h)/32}) translate(-12 -12)`}
       d={markerPath} />}
@@ -71,7 +81,7 @@ export function HeatMap({ view, rows, selected, metric, onSelect, fmt }: Props) 
         }}
         onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => setHover(undefined)}>
         {ground}
-        <Tiles rows={rows} />
+        <Tiles rows={rows} head={selected?.chain?.head} />
         {b && <g pointerEvents="none" fill="none">
           <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="2" stroke="#091f23" strokeWidth="6" />
           <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="2" stroke="white" strokeWidth="3" />

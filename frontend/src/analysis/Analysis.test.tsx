@@ -116,7 +116,7 @@ function editor() {
       if (w === 20) tiles.set(x, { color: this.fillStyle, alpha: this.globalAlpha });
     },
     setTransform() {}, strokeRect() {}, save() {}, restore() {}, stroke() {},
-    beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {},
+    beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {},
   };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -224,13 +224,33 @@ it("shows a shared chain colour with the individual removal estimate on both map
   expect(tiles.get(0)?.color).toBe(tiles.get(20)?.color);
   expect(tiles.get(40)?.color).toBe(heat(null));
   fireEvent.mouseMove(canvas, { clientX: 450, clientY: 320 });
-  screen.getByText(/Without this piece, the chain would score 1.25 per tile/);
+  screen.getByText(/3.125 → 1.25 per tile/);
+  expect(tiles.get(0)?.alpha).toBe(1);
+  expect(tiles.get(40)?.alpha).toBeLessThan(1);
+  fireEvent.mouseLeave(canvas);
+  expect(tiles.get(40)?.alpha).toBe(1);
+  expect(useCityStore.getState().edits.remove).toEqual([]);
   fireEvent.click(screen.getByText("Analyze city"));
   const dialog = within(await screen.findByRole("dialog"));
   expect(tile(0).getAttribute("fill")).toBe(tile(1).getAttribute("fill"));
   fireEvent.click(dialog.getByText("Forge"));
   dialog.getByText(/This building contributes 20 points over 4 tiles/);
-  dialog.getByText(/Without this piece, the chain would score 1.25 per tile/);
+  dialog.getByText(/Main building · Farm/);
+  const table = dialog.getByRole("table", { name: /Without this piece/ });
+  expect(Array.from(table.querySelectorAll("tbody tr"), tr =>
+    Array.from(tr.children, c => c.textContent))).toEqual([
+    ["Total score", "25", "5", "−20"],
+    ["Effective area", "8", "4", "−4"],
+    ["Score per tile", "3.125", "1.25", "−60%"],
+  ]);
+  expect(document.querySelectorAll('[data-chain-role="head"]')).toHaveLength(1);
+  expect(document.querySelectorAll('[data-chain-role="link"]')).toHaveLength(1);
+  expect(Number(tile(2).getAttribute("opacity"))).toBeLessThan(1);
+  fireEvent.click(dialog.getByText("Farm"));
+  expect(dialog.queryByText(/Without this piece/)).toBeNull();
+  dialog.getByText(/Removing the main building/);
   fireEvent.click(dialog.getByText("Show unscored"));
   dialog.getByText(/Disconnected chain piece/);
+  expect(document.querySelector("[data-chain-role]")).toBeNull();
+  expect(tile(0).getAttribute("opacity")).toBe("1");
 });

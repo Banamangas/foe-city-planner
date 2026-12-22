@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { ScoreControls, ScoreStatus } from "../analysis/ScoreControls";
 import type { AnalysisState } from "../analysis/useAnalysis";
-import { brokenLink } from "../analysis/chainMarker";
-import { heat, heatGradient } from "../analysis/score";
+import { brokenLink, dimmed, headColor, linkColor, outline } from "../analysis/chainMarker";
+import { changeLabel, heat, heatGradient, removalPreview } from "../analysis/score";
 import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
@@ -80,6 +80,9 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const colorMode = choice === "score" && !canScore ? "road" : choice;
   const scores = colorMode === "score" ? analysis?.result : undefined;
   const tipScore = tip && scores?.byId.get(String(tip.b.id))?.row;
+  const focus = tipScore?.chain ? tipScore : undefined;
+  const headId = focus?.chain?.head;
+  const preview = focus && removalPreview(focus);
   const left = tip && tip.x > size.w / 2;
   const above = tip && tip.y > size.h / 2;
   const summaryById = useCityStore((s) => s.summaryById);
@@ -174,8 +177,9 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     ctx.lineWidth = 1;
     ctx.strokeStyle = p.border;
     for (const b of shown.buildings) {
-      ctx.globalAlpha = b.off ? 0.25 : 1;
       const score = scores?.byId.get(String(b.id));
+      const linked = headId !== undefined && score?.row.chain?.head === headId;
+      ctx.globalAlpha = b.off ? 0.25 : focus && !linked ? dimmed : 1;
       ctx.fillStyle = colorMode === "score"
         ? score?.color ?? heat(null)
         : colorMode === "type"
@@ -208,6 +212,32 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
         ctx.stroke();
         ctx.restore();
       }
+      if (focus && linked && !b.off) {
+        const head = String(b.id) === headId;
+        const selected = String(b.id) === focus.id;
+        const unit = Math.min(b.w, b.h) / 16;
+        ctx.save();
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = (selected ? 3 : 1.5) * unit;
+        ctx.strokeRect(b.x + unit, b.y + unit, b.w - 2*unit, b.h - 2*unit);
+        ctx.strokeStyle = selected ? "#fff" : head ? headColor : linkColor;
+        ctx.lineWidth /= 2;
+        ctx.strokeRect(b.x + unit, b.y + unit, b.w - 2*unit, b.h - 2*unit);
+        if (head) {
+          const x = b.x + b.w / 2, y = b.y + b.h / 2;
+          ctx.beginPath();
+          ctx.moveTo(x, y - 4*unit);
+          ctx.lineTo(x + 4*unit, y);
+          ctx.lineTo(x, y + 4*unit);
+          ctx.lineTo(x - 4*unit, y);
+          ctx.closePath();
+          ctx.fillStyle = headColor;
+          ctx.fill();
+          ctx.strokeStyle = outline;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (b.off) hatch(b.x, b.y, b.w, b.h);
     }
     if (showOpt && optimized && showMoved) {
@@ -233,7 +263,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
       ctx.stroke();
       ctx.restore();
     }
-  }, [view, t, size, optimized, showOpt, shown, scores, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, t, size, optimized, showOpt, shown, scores, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -367,10 +397,12 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
                   points: analysis.fmt(tipScore.chain.ownTotal), area: analysis.fmt(tipScore.chain.ownArea),
                 })}
                 <br />
-                {tipScore.id === tipScore.chain.head ? T("ea.headImpact") : T("ea.linkImpact", {
-                  after: analysis.fmt((tipScore.total - tipScore.chain.ownTotal) /
-                    (tipScore.area - tipScore.chain.ownArea)),
-                })}
+                {T("ea.chainHead", { name: scores.byId.get(tipScore.chain.head)?.row.building.name ?? "—" })}
+                <br />
+                {preview ? T("ea.linkImpact", {
+                  before: analysis.fmt(tipScore.efficiency), after: analysis.fmt(preview.efficiency),
+                  change: changeLabel(tipScore.efficiency, preview.efficiency, analysis.fmt, true),
+                }) : T("ea.headImpact")}
               </div>}
             </div>}
             {showOpt && optimized && tip.b.id !== undefined

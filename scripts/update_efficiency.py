@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from foeopt.efficiency import ASSET, MANIFEST, METRICS, ORDER, SCHEMA, decode
-from scripts.statistics_quality import check, read_previous
+from scripts.statistics_quality import check, read_previous, report_chains
 
 BASE = "https://foe-buildings.duckdns.org/api/v1/catalogue/"
 
@@ -108,14 +108,12 @@ def build(output, previous=None, force=False, fetch=request):
         raise ValueError("Unexpected loss of statistics")
     quality = check(rows, previous, source_keys)
     links = {cid for cid, member in chains.items() if member["role"] == "link"}
-    families = {member["id"] for member in chains.values() if member["role"] == "head"}
-    if ((chain_version and not links) or len(links) < (previous or {}).get("chain_links", 0)
-            or any(chains[cid]["id"] not in families for cid in links)
-            or any(cid in links and era not in chains[cid]["bonuses"] for cid, era, *_ in rows)):
+    if (chain_version and not links) or len(links) < (previous or {}).get("chain_links", 0):
         raise ValueError("Incomplete chain data")
     data = {"schema": SCHEMA, "version": version, "metrics": METRICS, "rows": rows, "chains": chains}
     blob = gzip.compress(json.dumps(data, separators=(",", ":"), allow_nan=False).encode(), mtime=0)
     decode(blob)
+    report_chains(chains)
     manifest = {"schema": SCHEMA, "version": version, "count": len(rows),
                 "chain_version": chain_version, "chain_links": len(links),
                 "total": total, "quality": quality, "sha256": hashlib.sha256(blob).hexdigest()}
