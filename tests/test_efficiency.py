@@ -127,6 +127,34 @@ def test_api_instance_age_exact_id_cutoff_and_missing_data(monkeypatch):
     assert all(p["weights"].keys() <= set(METRICS) for p in PRESETS.values())
 
 
+@pytest.mark.parametrize("marked", ["StellarAgeDiscovery", "AgeAddedLater"])
+def test_all_age_building_uses_the_players_era(marked):
+    cid = "W_AllAge_Expedition16"
+    rows = [compact(item(cid, era, fp)) for era, fp in
+            (("ColonialAge", 1), ("StellarAgeDiscovery", 9))]
+    city = {"payload": {"currentEra": "ColonialAge", "cityData": {"7": {"id": 7, "era": marked}}},
+            "buildings": [{"entity_id": 7, "cityentity_id": cid, "is_townhall": False,
+                           "type": "generic_building", "width": 6, "length": 4}]}
+    out = eff.project(city, {"version": "v1", "rows": rows}, {})["buildings"]["7"]
+    assert out["era"] == "ColonialAge" and out["stats"][-1][1] == 1
+
+
+def test_era_added_after_this_version_is_skipped(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    with monkeypatch.context() as newer:
+        newer.setitem(eff.ORDER, "AgeAddedLater", len(eff.ORDER))
+        build(source, fetch=pages([*sample(), item("W_MultiAge_WILD21A8b", "AgeAddedLater", 40)], []))
+    monkeypatch.setattr(eff.store, "cache_dir", lambda: tmp_path / "user")
+    monkeypatch.setattr(eff.store, "_get",
+                        lambda url, timeout: (source / url.rsplit("/", 1)[1]).read_bytes())
+    assert eff.refresh() == "updated"
+    data = eff.active()
+    assert len(data["rows"]) == 4
+    city = {"payload": {"currentEra": "StellarAgeDiscovery"}, "buildings": []}
+    defs = {"W_MultiAge_WILD21A8b": {"width": 6, "length": 4}}
+    assert [r[-1][1] for r in eff.project(city, data, defs)["reference"]] == [30]
+
+
 def test_unknown_era_does_not_leak_future_reference():
     city = {"payload": {}, "buildings": []}
     assert eff.project(city, {"version": "v1", "rows": [compact(sample()[0])]}, {})["reference"] == []

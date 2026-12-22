@@ -49,7 +49,10 @@ def decode(blob: bytes) -> dict:
         raise ValueError("Unsupported statistics")
     seen = set()
     for cid, era, w, h, road, limited, values in data["rows"]:
-        if (not isinstance(cid, str) or not cid or era not in ORDER or (cid, era) in seen
+        # An era added after this version shipped is valid here and skipped by
+        # project(): rejecting it would stop every later update for old apps.
+        if (not isinstance(cid, str) or not cid or not isinstance(era, str) or not era
+                or (cid, era) in seen
                 or any(type(n) is not int or not 1 <= n <= 100 for n in (w, h))
                 or type(road) is not bool or type(limited) is not bool
                 or not isinstance(values, list) or len(values) % 2
@@ -126,6 +129,8 @@ def project(city: dict, data: dict, definitions: dict) -> dict:
     exact, catalog = {}, {}
     for row in data["rows"]:
         cid, era = row[:2]
+        if era not in ORDER:
+            continue
         if cid in needed:
             exact[cid, era] = row
         if ORDER[era] > cutoff:
@@ -145,6 +150,12 @@ def project(city: dict, data: dict, definitions: dict) -> dict:
         era = ages.get(entity)
         if not isinstance(era, str) or era not in ORDER:
             era = None
+        # Exports mark buildings that follow the player's age ("AllAge" ids)
+        # with the newest era of the game, which may be newer than this app.
+        # A fixed-age building has no row for the player's era and keeps its own.
+        later = ORDER[era] > cutoff if era else "_AllAge_" in b["cityentity_id"]
+        if current and later and (b["cityentity_id"], current) in exact:
+            era = current
         row = exact.get((b["cityentity_id"], era))
         if (b["is_townhall"] or b.get("type") == "greatbuilding"
                 or b["cityentity_id"].startswith("X_")):

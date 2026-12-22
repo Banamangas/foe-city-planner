@@ -33,7 +33,9 @@ apply city boosts, calculate set bonuses or allocate inventory and kits.
   with potential buildings, regardless of inventory or current event availability.
   Without a known player era, only the city comparison is available.
 - The complete ID includes the upgrade suffix. A placed building always uses
-  its own era. Changing the comparison updates percentiles and colours while
+  its own era. A building that follows the player's age, such as the Fountain
+  of Youth, uses the player's era even if the export marks it with a later one.
+  Changing the comparison updates percentiles and colours while
   keeping the same score. Equal scores share their average rank. A completely
   tied city sits at the 50th percentile.
 - Grey buildings have no score and never enter the city ranking. This includes
@@ -72,6 +74,7 @@ names, credentials and city data. Review this distribution scope before merging.
 
 Desktop builds try to bundle a verified copy. The app checks GitHub for updates
 in the background and keeps the last usable copy if a download fails.
+Statistics for an era newer than the app are skipped and the rest still updates.
 A source installation or desktop build without a bundled copy needs one
 successful download. If statistics are missing, reopen the app online and
 select **Retry** after the download. The rest of the planner works without
