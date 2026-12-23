@@ -18,7 +18,12 @@ text, and refuses to make a release without one: add a section
   Hover over a removed piece to see what bringing it back would change.
 - **Check changes before starting.** Both editors clear stale previews when
   you change or reload a city. Retry a failed check or undo the changes.
-  The server rechecks the plan before saving edits or starting a run.
+  The app checks the plan once more before it starts a run.
+- **See what your changes do to your space.** Both editors now show the
+  squares you free, the squares you use, and what is left before roads. Linked
+  pieces that leave with their main building are counted too.
+- **A clear limit when you add buildings.** You can add up to 50 copies of one
+  building, and the app now tells you when you reach that number.
 
 ## v1.1.2
 

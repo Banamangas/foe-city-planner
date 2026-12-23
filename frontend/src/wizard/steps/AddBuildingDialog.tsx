@@ -6,11 +6,13 @@ import { useT, useWizardStore } from "../wizardStore";
 
 type Props = {
   cityId: string;
+  /** Why the last pick was not added. */
+  note?: string;
   onPick: (entry: CatalogEntry) => void;
   onClose: () => void;
 };
 
-export function AddBuildingDialog({ cityId, onPick, onClose }: Props) {
+export function AddBuildingDialog({ cityId, note, onPick, onClose }: Props) {
   const t = useT();
   const lang = useWizardStore((s) => s.lang);
   const [q, setQ] = useState("");
@@ -64,6 +66,7 @@ export function AddBuildingDialog({ cityId, onPick, onClose }: Props) {
             </li>
           ))}
         </ul>
+        {note && <p className="field-error" role="status">{note}</p>}
         <button type="button" className="btn" onClick={onClose}>{t("buildings.done")}</button>
       </div>
     </div>

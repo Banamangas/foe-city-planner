@@ -1,4 +1,5 @@
 /** Pure helpers for step 2 (remove / add buildings). */
+import { MAX_COPIES } from "../edits";
 import type { CatalogEntry, Edits } from "../types";
 
 export function changesSummary(edits: Edits): { removed: number; added: number } {
@@ -7,6 +8,10 @@ export function changesSummary(edits: Edits): { removed: number; added: number }
     added: edits.add.reduce((n, a) => n + a.count, 0),
   };
 }
+
+/** Another copy of `entry` would exceed what the server accepts. */
+export const atLimit = (edits: Edits, entry: CatalogEntry): boolean =>
+  edits.add.some((a) => a.cityentity_id === entry.id && a.count >= MAX_COPIES);
 
 export function addOne(edits: Edits, entry: CatalogEntry): Edits {
   if (edits.add.some((a) => a.cityentity_id === entry.id)) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { apiPreviewEdits, apiSaveEdits } from "../api";
+import { apiPreviewEdits, apiSaveEdits, RefusedError } from "../api";
 import { emptyEdits, forServer, isEmptyEdits } from "../edits";
 import { useCityStore } from "../stores/cityStore";
 import { useT } from "../wizard/wizardStore";
@@ -40,14 +40,17 @@ export function useEditPreview(persist = false) {
         if (!empty && (!report?.preview_id || !report.space || !Array.isArray(report.not_composable))) {
           throw new Error("Invalid preview");
         }
-        if (save && (!report || (report.space.fits_without_roads && !report.not_composable.length))) {
+        if (save) {
           saving = true;
           saves = saves.catch(() => {}).then(() => current() ? apiSaveEdits(city.city_id, body, report?.preview_id) : undefined);
           await saves;
         }
         if (current()) setEditReport(report);
-      } catch {
-        if (current()) setEditReport(null, saving ? "saveError" : "previewError");
+      } catch (err) {
+        if (!current()) return;
+        if (err instanceof RefusedError) {
+          setEditReport(null, err.body.max_count ? `limit:${err.body.max_count}` : `refused:${err.message}`);
+        } else setEditReport(null, saving ? "saveError" : "previewError");
       }
     }, persist ? 250 : 400);
     return () => { active = false; clearTimeout(timer); };
@@ -62,8 +65,11 @@ export function PreviewStatus() {
   const error = useCityStore((s) => s.editError);
   const setEdits = useCityStore((s) => s.setEdits);
   if (!error && isEmptyEdits(edits)) return null;
-  return <div aria-live="polite">
-    {error ? <>
+  const [kind, detail] = [error.split(":", 1)[0], error.slice(error.indexOf(":") + 1)];
+  const refused = kind === "limit" ? t("buildings.limit", { n: detail })
+    : kind === "refused" ? t("buildings.refused", { reason: detail }) : "";
+  return <div className="preview-status" aria-live="polite">
+    {refused ? <p className="field-error">{refused}</p> : error ? <>
       <p className="field-error">{t(error === "saveError" ? "buildings.saveError" : "buildings.previewError")}</p>
       <button type="button" className="btn" onClick={() => setEdits(edits)}>{t("buildings.retry")}</button>
     </> : !report ? <p>{t("buildings.pending")}</p> : report.not_composable?.length ?

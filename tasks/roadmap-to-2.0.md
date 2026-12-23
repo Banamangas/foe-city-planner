@@ -74,7 +74,7 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 
 **Chain removal on the step 2 map**
 
-- [ ] **CHAIN-05** Keep a removed chain piece in place, greyed out and clickable. Update the chain's score, percentile and colour from the planned removals, and say below the map that the remaining pieces are reconnected during the run. Never promise a repair the edit report marks as failed. Keep the comparison group and Analyze city on the original upload.
+- [x] **CHAIN-05** Keep a removed chain piece in place, greyed out and clickable. Update the chain's score, percentile and colour from the planned removals, and say below the map that the remaining pieces are reconnected during the run. Never promise a repair the edit report marks as failed. Keep the comparison group and Analyze city on the original upload.
 
 **PR A · Validation and tests**
 
@@ -84,9 +84,9 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 
 **PR B · Changes panel in both editors**
 
-- [ ] **SPACE-01** Use the same normalized report for both editors. Show removed and added building counts, squares freed, squares added, net free-square change and free squares before roads. Count actual stored instances from `to_store`, including cascades exactly once. Explain direct removals versus additional stored pieces. Reattached pieces cost no additional squares.
-- [ ] **SPACE-02** Keep physical area separate from the theoretical road share used for scores. Show the uploaded road footprint separately and measured final road squares after optimization. A positive area balance cannot guarantee a legal layout.
-- [ ] **SPACE-03** Test removing three 2×3 buildings and adding four 2×2 buildings. The panel must show 18 freed, 16 added and **+2 free squares**. Also test zero edits, exact fit, overflow, chain cascades, shifted links, double-lane roads and reverting a batch. Verify the same numbers in both languages.
+- [x] **SPACE-01** Use the same normalized report for both editors. Show removed and added building counts, squares freed, squares added, net free-square change and free squares before roads. Count actual stored instances from `to_store`, including cascades exactly once. Explain direct removals versus additional stored pieces. Reattached pieces cost no additional squares.
+- [x] **SPACE-02** Keep physical area separate from the theoretical road share used for scores. Show the uploaded road footprint separately and measured final road squares after optimization. A positive area balance cannot guarantee a legal layout.
+- [x] **SPACE-03** Test removing three 2×3 buildings and adding four 2×2 buildings. The panel must show 18 freed, 16 added and **+2 free squares**. Also test zero edits, exact fit, overflow, chain cascades, shifted links, double-lane roads and reverting a batch. Verify the same numbers in both languages.
 
 **PR C · Correct mutually exclusive production choices before showing city totals**
 
@@ -288,6 +288,7 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-23 | PUB-02, CHAIN-03 | #52 merged. The [first forced run](https://github.com/Banamangas/foe-city-planner/actions/runs/51335409982) stopped on HTTP 429 after uploading geometry. [#54](https://github.com/Banamangas/foe-city-planner/pull/54) covered that case offline and saved 25 admitted requests in the replay. | Deploy API headers and verify a live refresh after #54 merges. Keep CHAIN-03 and CHAIN-04 open. |
 | 2026-12-23 | CHAIN-03–04, PUB-03 | [Desktop #12](https://github.com/Banamangas/foe-city-planner/actions/runs/51344121630) packaged the successful #33 retry. Windows, Linux and macOS contained identical data. Each native test produced 30 layouts and reduced road tiles from 24 to 4. Release notes extracted successfully. | Review the native apps, tag the tested revision and verify the draft. Check quota headers with the next normal refresh. |
 | 2026-12-23 | SAFE-01–03 | [Preview safety](https://github.com/Banamangas/foe-city-planner/tree/codex/v1.1.3-preview) from a183a06. A disposable failing test triggered the expanded selector. Regression tests cover invalid requests, delayed responses, repeated imports, undo, retries and changed catalogue generations. | Review both CI jobs. SPACE and PROD follow separately. |
+| 2026-12-23 | SAFE-02–03, SPACE-01–03 | Continued on `claude/project-thread-4drk2x`, merged with main 6acff50. A refusal by the server now states its reason and offers no Retry, additions stop at 50 copies with a message, and the advanced editor again saves a plan that does not fit yet (it still cannot run). Both editors share one space summary. Tests cover 18 freed, 16 used, +2, zero edits, exact fit, overflow, cascades, shifted links and double roads in both languages. Checked in a browser at 390 and 1366 pixels. | PROD-01–02 in the API, then PROD-03. |
 | 2026-12-23 | CHAIN-05 | Branch `claude/project-thread-w3hbjw` on [a183a06](https://github.com/Banamangas/foe-city-planner/commit/a183a06). All 54 mid-chain removals tried across 30 local exports were reconnected by the server. A synthetic run returned every layout with the chain reconnected. Before and after compared in the browser, in English and French. | Review, then check the packaged app. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.

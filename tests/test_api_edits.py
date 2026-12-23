@@ -282,3 +282,17 @@ def test_preview_revision(client, city_id, spy):
     assert not spy
     assert client.post("/api/optimize", json={**body, "preview_id": preview()}).status_code == 200
     assert len(spy) == 1
+
+
+def test_a_plan_that_does_not_fit_is_kept_but_never_runs(client, city_id, spy):
+    draft = {"remove": [], "add": [{"width": 20, "length": 20, "count": 1}]}
+    assert client.put(f"/api/cities/{city_id}/edits", json=draft).status_code == 200
+    assert client.get(f"/api/cities/{city_id}").get_json()["edits"] == draft
+    assert client.post("/api/optimize", json={"city_id": city_id, "edits": draft}).status_code == 400
+    assert not spy
+
+
+def test_the_copy_limit_is_machine_readable(client, city_id):
+    r = client.post("/api/edits/preview", json={"city_id": city_id, "edits": {
+        "add": [{"cityentity_id": "DECO", "count": 51}]}})
+    assert r.status_code == 400 and r.get_json()["max_count"] == 50

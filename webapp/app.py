@@ -548,8 +548,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return _edit_error(exc)
         if request.headers.get("X-Preview-Id", report["preview_id"]) != report["preview_id"]:
             return jsonify(error="Retry the preview before saving"), 409
-        if not report["space"]["fits_without_roads"] or report["not_composable"]:
-            return jsonify(error="Resolve the space or chain conflict before saving"), 400
+        # A plan that does not fit yet is still the player's work in progress:
+        # keep it. Preview and /api/optimize are what stop it from running.
         cache.set_edits(city_id, edits)
         return jsonify(ok=True)
 

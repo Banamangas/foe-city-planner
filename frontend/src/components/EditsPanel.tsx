@@ -1,4 +1,5 @@
 import { PreviewStatus, useEditPreview } from "./EditPreview";
+import { SpaceSummary } from "./SpaceSummary";
 import { BuildingPicture } from "./BuildingPicture";
 import { useEffect, useMemo, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
@@ -29,11 +30,7 @@ export function EditsPanel() {
   return (
     <div className="panel">
       <h3>City edits</h3>
-      <div className="edit-summary">
-        <span>removed {edits.remove.length}{sp ? ` (${sp.removed_cells} cells)` : ""}</span>
-        <span>added {edits.add.reduce((n, a) => n + a.count, 0)}{sp ? ` (${sp.added_cells} cells)` : ""}</span>
-        {sp && <span>free after edits {sp.free_cells}</span>}
-      </div>
+      <SpaceSummary />
       {isEmptyEdits(edits) && (
         <div className="sub">Click buildings on the map or use "remove" in the list; add new ones below.</div>
       )}

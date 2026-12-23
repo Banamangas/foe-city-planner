@@ -56,6 +56,29 @@ it.each([false, true])("ignores delayed edits, reimports and undo (advanced=%s)"
   expect(save).toHaveBeenCalledTimes(advanced ? 1 : 0);
 });
 
+it.each([
+  [{ max_count: 50 }, /at most 50 copies/], [{}, /can't be used: unknown building/],
+])("explains a refusal and offers no pointless retry", async (body, text) => {
+  vi.spyOn(api, "apiPreviewEdits").mockRejectedValue(new api.RefusedError("unknown building", body));
+  render(<Editor advanced={false} />);
+  await tick();
+  screen.getByText(text);
+  expect(screen.queryByText("Retry")).toBeNull();
+  expect(blocked()).toBe(true);
+  screen.getByText("Undo all changes");
+});
+
+it("saves a plan that does not fit yet, and still blocks the run", async () => {
+  vi.spyOn(api, "apiPreviewEdits").mockResolvedValue({ report: {
+    ...ok.report, space: { ...ok.report.space, fits_without_roads: false } } });
+  const save = vi.spyOn(api, "apiSaveEdits").mockResolvedValue(undefined);
+  render(<Editor advanced />);
+  act(() => store().setEdits({ remove: [], add: [{ width: 20, length: 20, count: 9 }] }));
+  await tick();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(blocked()).toBe(true);
+});
+
 it("blocks after failure, malformed preview, overflow and impossible chain until a valid retry", async () => {
   vi.spyOn(api, "apiPreviewEdits").mockRejectedValueOnce(Error("offline"))
     .mockResolvedValueOnce({ report: {} as EditReport })

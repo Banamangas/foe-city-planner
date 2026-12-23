@@ -6,7 +6,9 @@ import { PreviewStatus, useEditPreview } from "../../components/EditPreview";
 import { CityMap } from "../../components/CityMap";
 import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
-import { addOne, changesSummary, removeAdded } from "../edits";
+import { addOne, atLimit, removeAdded } from "../edits";
+import { SpaceSummary } from "../../components/SpaceSummary";
+import { MAX_COPIES } from "../../edits";
 import { useT, useWizardStore } from "../wizardStore";
 import { AddBuildingDialog } from "./AddBuildingDialog";
 
@@ -20,6 +22,7 @@ export function BuildingsStep() {
   const editReport = useCityStore((s) => s.editReport);
   const ready = useEditPreview();
   const [adding, setAdding] = useState(false);
+  const [full, setFull] = useState("");   // building whose copies reached the limit
   const setViewMode = useCityStore((s) => s.setViewMode);
 
   // Back from Choose leaves the optimized layout on the map; clicks remove buildings only on the current one.
@@ -31,7 +34,6 @@ export function BuildingsStep() {
     townhall: t("map.townhall"), needsRoad: t("map.needsRoad"),
     removedClickToKeep: t("map.removedClickToKeep"),
   };
-  const { removed, added } = changesSummary(edits);
   const overflow = editReport && !editReport.space.fits_without_roads ? editReport.space.overflow : 0;
   const tooBig = editReport !== null && !editReport.space.fits_without_roads;
 
@@ -44,8 +46,7 @@ export function BuildingsStep() {
         <aside className="changes-panel">
           <h3>{t("buildings.changes")}</h3>
           <AnalysisButton analysis={analysis} />
-          <p>{t("buildings.removed", { n: removed })}</p>
-          <p>{t("buildings.added", { n: added })}</p>
+          <SpaceSummary />
           <ul className="added-list">
             {edits.add.map((a) => (
               <li key={a.cityentity_id ?? a.label}>
@@ -61,7 +62,7 @@ export function BuildingsStep() {
           <button type="button" className="btn" onClick={() => setAdding(true)}>
             {t("buildings.add")}
           </button>
-          {removed === 0 && added === 0 && <p className="private-note">{t("buildings.nothing")}</p>}
+          {edits.remove.length === 0 && edits.add.length === 0 && <p className="private-note">{t("buildings.nothing")}</p>}
           {tooBig && <p className="field-error">{t("buildings.overflow", { n: overflow })}</p>}
           {editReport?.cascades.map((c) => (
             <p key={c.main} className="cascade-note">{t("buildings.cascade", { main: c.main_name })}</p>
@@ -72,8 +73,13 @@ export function BuildingsStep() {
       {adding && cityId && (
         <AddBuildingDialog
           cityId={cityId}
-          onPick={(entry) => setEdits(addOne(edits, entry))}
-          onClose={() => setAdding(false)}
+          note={full && t("buildings.copyLimit", { name: full, n: MAX_COPIES })}
+          onPick={(entry) => {
+            if (atLimit(edits, entry)) { setFull(entry.name); return; }
+            setFull("");
+            setEdits(addOne(edits, entry));
+          }}
+          onClose={() => { setAdding(false); setFull(""); }}
         />
       )}
       <StepNav canBack={true} canNext={ready} onBack={() => go(1)} onNext={() => go(3)} />

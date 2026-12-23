@@ -52,6 +52,11 @@ export function improvementToView(
   return { optimized_roads, buildings };
 }
 
+/** The server answered and said no: sending the same thing again cannot help. */
+export class RefusedError extends Error {
+  constructor(message: string, readonly body: any) { super(message); }
+}
+
 async function jsonPost(path: string, body: unknown): Promise<any> {
   const r = await fetch(path, {
     method: "POST",
@@ -59,6 +64,7 @@ async function jsonPost(path: string, body: unknown): Promise<any> {
     body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 400 && data.error) throw new RefusedError(data.error, data);
   if (!r.ok) throw new Error(data.error ?? `${path} failed (${r.status})`);
   return data;
 }

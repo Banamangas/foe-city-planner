@@ -427,7 +427,8 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
     except (TypeError, ValueError):
         raise EditError(f"count must be a whole number, got {spec.get('count')!r}")
     if not 1 <= count <= MAX_ADD_COUNT:
-        raise EditError(f"count must be 1..{MAX_ADD_COUNT}, got {count}")
+        raise EditError(f"count must be 1..{MAX_ADD_COUNT}, got {count}",
+                        max_count=MAX_ADD_COUNT)
     cid = spec.get("cityentity_id")
     if cid:
         if not isinstance(cid, str) or catalog is None or cid not in catalog.ids():
