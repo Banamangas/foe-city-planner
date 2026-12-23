@@ -58,8 +58,19 @@ def decode(blob: bytes) -> dict:
     return _validate(_inflate(blob))
 
 
+def choice_version(data: dict) -> int:
+    """Missing/zero is the legacy format. Never guess a future projection."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid statistics format")
+    version = data.get("choice_version", 0)
+    if type(version) is not int or version not in (0, 1):
+        raise ValueError("Unsupported production choice version")
+    return version
+
+
 def _validate(raw: bytes) -> dict:
     data = json.loads(raw)
+    choice_version(data)
     if (data["schema"] != SCHEMA or data["metrics"] != list(METRICS)
             or not isinstance(data["version"], str) or not data["version"]
             or not isinstance(data["rows"], list) or not data["rows"]):
@@ -107,7 +118,7 @@ def _load(path: Path, mtime: int, size: int, require_current: bool) -> dict | No
     if require_current and (b'"chains"' not in raw or b'"choice_version"' not in raw):
         return None
     data = _validate(raw)
-    current = data.get("chains") and data.get("choice_version")
+    current = data.get("chains") and choice_version(data) == 1
     return data if current or not require_current else None
 
 
@@ -136,6 +147,7 @@ def active() -> dict | None:
 def fetch_manifest() -> dict:
     """Fetch only public release assets. No private API calls or credentials."""
     manifest = json.loads(store._get(store.RELEASE_BASE + MANIFEST, 10))
+    choice_version(manifest)
     if manifest["schema"] != SCHEMA:
         raise ValueError("Unsupported statistics version")
     return manifest
@@ -152,7 +164,7 @@ def download_verified(manifest: dict) -> tuple[bytes, dict]:
         links = sum(member["role"] == "link" for member in new.get("chains", {}).values())
         if not links or links != manifest.get("chain_links"):
             raise ValueError("Chain statistics manifest mismatch")
-    if new.get("choice_version", 0) != manifest.get("choice_version", 0):
+    if choice_version(new) != choice_version(manifest):
         raise ValueError("Production statistics manifest mismatch")
     return blob, new
 

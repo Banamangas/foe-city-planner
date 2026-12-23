@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 import glob
 import heapq
 import hashlib
@@ -334,6 +335,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
     preview_bundle = None
     bundle_revision = None
     preview_lock = threading.Lock()
+    # A short, bounded history of successful previews. No city payloads or
+    # layouts. Eviction just means a full validation on the next save.
+    validated = OrderedDict()
 
     def _preview_id(city, edits, relink_chains):
         nonlocal preview_bundle, bundle_revision
@@ -498,9 +502,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return jsonify(error="; ".join(w for w in report["warnings"]
                                            if "rigid block" in w),
                            report=report), 400
-        # Every published result carries what leaves the map and what was added,
-        # so the export lists the buildings to store.
-        edit_info = {"to_store": report["to_store"], "added": report["added"]}
+        # Bind every result to the original draft and the actual stored/added instances.
+        edit_info = {"to_store": report["to_store"], "added": report["added"], "edits": edits}
         try:
             job_id = jobs.submit(layout, edit_info=edit_info,
                                  off_road=_off_road(layout, keep), **options)
@@ -534,23 +537,37 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                                   data.get("relink_chains", True))
         except EditError as exc:
             return _edit_error(exc)
+        if data.get("relink_chains", True):
+            with preview_lock:
+                validated[report["preview_id"]] = city["upload_revision"]
+                if len(validated) > 32:
+                    validated.popitem(last=False)
         return jsonify(report=report)
 
     @app.put("/api/cities/<city_id>/edits")
     def api_cities_edits(city_id):
-        city = cache.get_city(city_id)
-        if city is None:
-            return jsonify(error="not found"), 404
         edits = request.get_json(silent=True)
+        token = request.headers.get("X-Preview-Id")
+        with preview_lock:
+            hit = token in validated
+            revision = validated.get(token)
         try:
-            _, report = _edit_city(city, edits, True)
+            if hit:
+                _validate_edit_shape(edits, True)
+                expected = _preview_id({"id": city_id, "upload_revision": revision}, edits, True)
+            else:
+                city = cache.get_city(city_id)
+                if city is None:
+                    return jsonify(error="not found"), 404
+                _, report = _edit_city(city, edits, True)
+                expected = report["preview_id"]
+                revision = city["upload_revision"]
         except EditError as exc:
             return _edit_error(exc)
-        if request.headers.get("X-Preview-Id", report["preview_id"]) != report["preview_id"]:
+        # Keep valid work in progress even when it cannot fit yet. Starting a
+        # run always recomputes the layout and enforces the space and chain rules.
+        if (token is not None and token != expected) or not cache.save_edits(city_id, edits, revision):
             return jsonify(error="Retry the preview before saving"), 409
-        # A plan that does not fit yet is still the player's work in progress:
-        # keep it. Preview and /api/optimize are what stop it from running.
-        cache.set_edits(city_id, edits)
         return jsonify(ok=True)
 
     @app.get("/api/stream/<job_id>")

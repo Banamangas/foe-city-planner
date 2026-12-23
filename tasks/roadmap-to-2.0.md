@@ -82,17 +82,21 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 - [x] **SAFE-02** Tie each preview to the loaded upload revision, normalized edits, relinking choices and data revision. Ignore stale responses after a new edit, reimport or undo. Clear outdated totals immediately. Prevent an edited run from advancing with a pending, failed or mismatched preview. Provide Retry and Undo. Keep the unedited route working.
 - [x] **SAFE-03** Validate on the server again before queuing work. Exercise direct requests that bypass the UI. Return an actionable error with no job, partial edit or damaged saved layout.
 
+- [x] **SAFE-04** Keep the submitted edits on every result through undo, save, reopen and resave. Reuse an exact preview on save only while its upload and catalogue are current. Revalidate every optimization.
+
 **PR B · Changes panel in both editors**
 
 - [x] **SPACE-01** Use the same normalized report for both editors. Show removed and added building counts, squares freed, squares added, net free-square change and free squares before roads. Count actual stored instances from `to_store`, including cascades exactly once. Explain direct removals versus additional stored pieces. Reattached pieces cost no additional squares.
 - [x] **SPACE-02** Keep physical area separate from the theoretical road share used for scores. Show the uploaded road footprint separately and measured final road squares after optimization. A positive area balance cannot guarantee a legal layout.
 - [x] **SPACE-03** Test removing three 2×3 buildings and adding four 2×2 buildings. The panel must show 18 freed, 16 added and **+2 free squares**. Also test zero edits, exact fit, overflow, chain cascades, shifted links, double-lane roads and reverting a batch. Verify the same numbers in both languages.
 
+- [x] **SPACE-04** Use actual storage counts in Advanced mode's Run panel. Check both languages on narrow screens without horizontal page scrolling.
+
 **PR C · Correct mutually exclusive production choices before showing city totals**
 
 - [x] **PROD-01** Add an API regression fixture for `W_MultiAge_Expedition16aBase` in Bronze Age. The six alternatives are 40 coins (5m), 110 supplies (15m), 260 supplies (1h), 9 medals (4h), 10 goods (8h) or 5 FP (24h). The local snapshot credited everything together. Under the default, one daily collection grants **5 FP only** from this choice. Preserve independent passive effects and population.
-- [ ] **PROD-02** In an API PR, expose a versioned, machine-readable production choice or dedicated 24h projection in bulk analysis. Match 86,400 seconds by duration, independent of order. Resolve era-specific and `AllAge` components without losing common products. Keep the six display options available for other clients. Distinguish alternatives from simultaneous rewards and probability-weighted outcomes. Test duplicates, missing times, no 24h option, fixed cycles and random rewards. Expose ambiguous choices as unresolved.
-- [ ] **PROD-03** In a separate planner PR, consume the verified projection in the scheduled snapshot. Ensure the change triggers a rebuild even if the source timestamp is unchanged. Check older caches, catalogue references, mixed versions, compressed size and offline fallback. Trace the fixture through API → published statistics → both maps. Compare all timed variants and require unchanged results for unaffected rows. No per-building private API requests.
+- [x] **PROD-02** In an API PR, expose a versioned, machine-readable production choice or dedicated 24h projection in bulk analysis. Match 86,400 seconds by duration, independent of order. Resolve era-specific and `AllAge` components without losing common products. Keep the six display options available for other clients. Distinguish alternatives from simultaneous rewards and probability-weighted outcomes. Test duplicates, missing times, no 24h option, fixed cycles and random rewards. Expose ambiguous choices as unresolved.
+- [x] **PROD-03** In a separate planner PR, consume the verified projection in the scheduled snapshot. Ensure the change triggers a rebuild even if the source timestamp is unchanged. Check older caches, catalogue references, mixed versions, compressed size and offline fallback. Trace the fixture through API → published statistics → both maps. Compare all timed variants and require unchanged results for unaffected rows. No per-building private API requests.
 
 Exit when a delayed or failed preview cannot submit stale work and the summary agrees with the actual edited layout after reload. Verify the 24h fixture against the published projection before using it for city totals.
 
@@ -300,3 +304,5 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | 50 | 50 added | 4.05 ms | 6.00 ms | 63.9 KiB |
 | 50 + 50, same ID | 100 added | 12.63 ms | 18.85 ms | 122.5 KiB |
 | 51 or 999, single row | Rejected | — | — | — |
+| 2026-12-23 | PROD-02–03 | [Building list #34](https://github.com/Banamangas/foe-city-planner/actions/runs/51389210161) published 759 daily projections across 33 IDs. Replay matched all 448,931 bytes. All 31 cities agreed across clean installs and upgrades. Both maps showed 0.016 per tile for the Bronze Age farm using the default preset. | The next changed snapshot records per-era coverage. A forced refresh is unnecessary. |
+| 2026-12-23 | SAFE-04, SPACE-04, PROD-03 | [v1.1.3 corrections](https://github.com/Banamangas/foe-city-planner/tree/codex/v1.1.3-final-checks) from 33c1164. Verified saved history after undo, matching cascade counts, English and French at 320–1366 px, rejected unsupported versions, missing and ambiguous production checks. | Review CI and desktop checks before tagging. QTY-03 remains scheduled for v1.2. |

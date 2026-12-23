@@ -62,6 +62,22 @@ still read the same standalone rows and ignore the optional chains field.
 Only the 48 supported statistics contribute. Fragments with no supported
 weight are excluded.
 
+## Daily production choices
+
+The publisher uses the 86,400-second option when the game offers several
+production durations. A newly ambiguous variant stays out of the scores.
+Losing an already resolved building and era stops publication, so the last
+verified snapshot remains available. Fixed cycles and simultaneous rewards
+keep their existing meaning.
+
+The release manifest records a bit mask per public building ID in
+`choice_coverage`. Bit zero represents Bronze Age and the remaining bits
+follow the append-only order of `foeopt.efficiency.ERAS`. The app downloads
+the same compact statistics rows as before. [The migration baseline](../scripts/choice_baseline.json)
+covers only the exact statistics file from [Building list #34](https://github.com/Banamangas/foe-city-planner/actions/runs/51389210161).
+It was generated from that verified replay and can be retired once the
+new coverage map is published. Other older manifests supply a count only.
+
 ## Reading the numbers
 
 - **Total score** adds weighted stat contributions. **Score per tile** divides

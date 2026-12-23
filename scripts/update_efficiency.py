@@ -4,7 +4,6 @@ Run as python -m scripts.update_efficiency. Only the scheduled publisher needs
 FOE_API_KEY. The player app never imports this module.
 """
 import argparse
-from collections import Counter
 import gzip
 import hashlib
 import json
@@ -33,9 +32,14 @@ def compact(item):
         raw["Population"] = raw["population"]
     # "Pick one of these productions": the plain totals add up every option.
     # The API gives the totals of the 24h option as replacements, not deltas.
-    choice = a.get("production_choice") or {}
-    if choice.get("status") == "resolved":
-        if choice.get("selected_seconds") != 86400 or not choice.get("values"):
+    if "production_choice" in a:
+        choice = a["production_choice"]
+        if isinstance(choice, dict) and choice.get("status") == "unresolved":
+            # Never score mutually exclusive alternatives as a single reward.
+            return None
+        if (not isinstance(choice, dict) or choice.get("status") != "resolved"
+                or choice.get("selected_seconds") != 86400
+                or not isinstance(choice.get("values"), dict) or not choice["values"]):
             raise ValueError(f"Unusable production choice for {cid} at {era}")
         raw.update(choice["values"])
     values = []
@@ -71,6 +75,16 @@ def collect_chain(chains, item):
         member.setdefault("bonuses", {})[era] = values
 
 
+def previous_coverage(prior):
+    """Bridge the first upgrade from the verified, count-only #34 snapshot."""
+    if "choice_coverage" in prior:
+        return prior["choice_coverage"]
+    if not prior.get("choices"):
+        return {}
+    baseline = json.loads(Path(__file__).with_name("choice_baseline.json").read_bytes())
+    return baseline["choice_coverage"] if prior.get("sha256") == baseline["sha256"] else {}
+
+
 def pages_needed(meta, previous, force, *, require_chains=True):
     version = meta["data_updated_at"]
     chain_version = meta.get("chain_bonus_version", 0)
@@ -80,7 +94,8 @@ def pages_needed(meta, previous, force, *, require_chains=True):
         raise ValueError("Chain-aware API required. Keeping previous statistics.")
     # An API without the 24h totals is accepted until the first snapshot has them.
     choice_version = meta.get("production_choice_version", 0)
-    if choice_version not in (0, 1) or (previous or {}).get("choice_version", 0) > choice_version:
+    if (type(choice_version) is not int or choice_version not in (0, 1)
+            or (previous or {}).get("choice_version", 0) > choice_version):
         raise ValueError("The API no longer reports 24h productions. Keeping previous statistics.")
     total = meta["record_counts"]["building_eras"]
     if not version or type(total) is not int or not 0 < total <= 250_000:
@@ -105,7 +120,10 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
     version = meta["data_updated_at"]
     chain_version = meta.get("chain_bonus_version", 0)
     choice_version = meta.get("production_choice_version", 0)
-    choices = Counter()
+    # Bit i represents the era at index i in the snapshot's stable era order.
+    # A new variant must never hide the loss of an older one in the total.
+    coverage = {}
+    unresolved = 0
     total = meta["record_counts"]["building_eras"]
     offset, rows = 0, []
     source_keys = set()
@@ -121,27 +139,36 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
             raise ValueError("Catalogue changed or incomplete during refresh")
         for item in items:
             row = compact(item)
-            if row is not None:
+            choice = item["analysis"].get("production_choice")
+            if row is None:
+                if isinstance(choice, dict) and choice.get("status") == "unresolved":
+                    unresolved += 1
+            else:
                 rows.append(row)
-                if choice := item["analysis"].get("production_choice"):
-                    choices[choice["status"]] += 1
+                if choice:
+                    cid, era = row[:2]
+                    coverage[cid] = coverage.get(cid, 0) | (1 << ORDER[era])
                 collect_chain(chains, item)
                 for section in ("metrics", "extra"):
                     source_keys.update(k for k, v in item["analysis"][section].items()
                                        if type(v) in (float, int))
         offset += len(items)
+    resolved = sum(mask.bit_count() for mask in coverage.values())
+    prior = previous or {}
+    if choice_version and (resolved < max(1, prior.get("choices", 0))
+                           or any(coverage.get(cid, 0) & mask != mask
+                                  for cid, mask in previous_coverage(prior).items())):
+        raise ValueError("Incomplete 24h production data. Keeping previous statistics.")
     if len(rows) < total * .9 or (previous and len(rows) < previous["count"] * .9):
         raise ValueError("Unexpected loss of statistics")
     quality = check(rows, previous, source_keys)
     links = {cid for cid, member in chains.items() if member["role"] == "link"}
     if (chain_version and not links) or len(links) < (previous or {}).get("chain_links", 0):
         raise ValueError("Incomplete chain data")
-    if choice_version and choices["resolved"] < max(1, (previous or {}).get("choices", 0) * .9):
-        raise ValueError("Incomplete 24h production data")
     data = {"schema": SCHEMA, "version": version, "metrics": METRICS, "rows": rows, "chains": chains}
     if choice_version:
         data["choice_version"] = choice_version
-    print(f"24h productions: {choices['resolved']} resolved, {choices['unresolved']} unresolved")
+    print(f"24h productions: {resolved} resolved, {unresolved} unresolved")
     blob = gzip.compress(json.dumps(data, separators=(",", ":"), allow_nan=False).encode(), mtime=0)
     decode(blob)
     if catalog is not None:
@@ -150,7 +177,8 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
         report_chains(chains)
     manifest = {"schema": SCHEMA, "version": version, "count": len(rows),
                 "chain_version": chain_version, "chain_links": len(links),
-                "choice_version": choice_version, "choices": choices["resolved"],
+                "choice_version": choice_version, "choices": resolved,
+                "choice_coverage": coverage, "unresolved_choices": unresolved,
                 "total": total, "quality": quality, "sha256": hashlib.sha256(blob).hexdigest()}
     output.mkdir(parents=True, exist_ok=True)
     (output / ASSET).write_bytes(blob)

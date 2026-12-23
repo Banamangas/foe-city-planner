@@ -7,6 +7,15 @@ text, and refuses to make a release without one: add a section
 
 ## v1.1.3
 
+- **Saved plans keep their own changes.** Editing or undoing a draft leaves
+  earlier results intact. Advanced mode counts linked pieces consistently
+  and skips duplicate work when saving a verified preview.
+- **Safer daily production scores.** A missing previously verified choice
+  stops publication. New ambiguous variants stay unrated, and the app
+  ignores statistics with an unsupported production format.
+- **Small screens.** The step bar now fits narrow screens and shows the
+  current step name alongside the numbered steps.
+
 - **Removing a chain piece is clearer.** In step 2, the piece you remove now
   stays where it is, greyed out like any other building. Click it again to
   bring it back. The other pieces no longer slide around, and the orange
@@ -25,8 +34,8 @@ text, and refuses to make a release without one: add a section
 - **Fairer scores for buildings with a choice of productions.** When you pick
   one of several productions, only the 24-hour one now counts. Before, all of
   them were added together, so 33 buildings scored too high.
-- **A clear limit when you add buildings.** You can add up to 50 copies of one
-  building, and the app now tells you when you reach that number.
+- **A clearer limit in step 2.** The building picker tells you when a
+  planned entry has reached 50 copies. Bulk quantity controls are planned for v1.2.
 
 ## v1.1.2
 

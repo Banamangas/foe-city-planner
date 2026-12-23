@@ -111,3 +111,18 @@
 .wizard .bug-report-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; resize: vertical; }
 .wizard .bug-report-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .wizard .app-version { margin-left: 8px; font-size: 0.8rem; font-weight: 400; color: #777; }
+
+@media (max-width: 760px) {
+  .wizard .wizard-header, .wizard .header-tools { flex-wrap: wrap; }
+  .wizard .header-tools { flex: 1 1 100%; justify-content: space-between; }
+  .wizard .step-item { flex: 0 0 auto; justify-content: center; padding: 6px; }
+  .wizard .step-item.current { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .wizard .step-num { flex: none; }
+  /* The current step keeps its name. Screen readers retain every label. */
+  .wizard .step-item:not(.current) .step-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .wizard .changes-panel { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .wizard .step-nav { gap: 8px; flex-wrap: wrap; }
+  .wizard .guide-modal { max-width: 100%; }
+}
