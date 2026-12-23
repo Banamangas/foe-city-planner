@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveArea, heat, percentile, rank, type Snapshot, type Stats } from "./score";
+import { changeLabel, removalPreview, effectiveArea, heat, percentile, rank, type Snapshot, type Stats } from "./score";
 import type { BuildingView } from "../types";
 
 const large: Stats = [3, 5, true, false, [0, 100, 1, 5]];
@@ -71,4 +71,34 @@ it("reproduces verified ranking points for real road, road-free and combat-only 
   expect(result.rows.map(r => [r.total, r.area, r.efficiency])).toEqual([
     [0, 1, 0], [3978, 26, 153], [10860, 20, 543],
   ]);
+});
+
+it("ranks a connected chain once and keeps each patch's own contribution", () => {
+  const members: Snapshot = { ...data, buildings: {
+    1: { era: "IronAge", stats: [5, 6, true, false, [0, 270]], group: "1" },
+    2: { era: "BronzeAge", stats: [2, 6, false, false, [0, 28]], group: "1" },
+    3: { era: "IronAge", stats: small },
+  } };
+  const ranked = rank(map, members, "raw", { fp: 1 }, "efficiency", "city");
+  expect(ranked.population).toBe(2);
+  expect(ranked.count).toBe(3);
+  const patch = ranked.byId.get("2")!;
+  expect(patch.row.chain).toEqual({ head: "1", size: 2, ownTotal: 28, ownArea: 12 });
+  expect(patch.row.efficiency).toBeCloseTo(298 / 44.5);
+  expect(patch.row.total).toBe(298);
+  expect(removalPreview(patch.row)).toEqual({ total: 270, area: 32.5, efficiency: 270 / 32.5 });
+  expect(removalPreview(ranked.byId.get("1")!.row)).toBeUndefined();
+  expect(removalPreview(ranked.byId.get("3")!.row)).toBeUndefined();
+  expect(patch.color).toBe(ranked.byId.get("1")!.color);
+  expect(patch.row.percentile).toBe(0);
+  expect(rank(map, members, "raw", { fp: 1 }, "total", "city").byId.get("2")!.row.percentile).toBe(100);
+});
+
+it("formats efficiency changes without dividing by zero or reversing negative baselines", () => {
+  const fmt = new Intl.NumberFormat("fr", { maximumFractionDigits: 2 }).format;
+  expect(changeLabel(80, 90, fmt, true)).toBe("+12,5%");
+  expect(changeLabel(0, 0, fmt, true)).toBe("0");
+  expect(changeLabel(0, 5, fmt, true)).toBe("+5");
+  expect(changeLabel(-2, -1, fmt, true)).toBe("+1");
+  expect(changeLabel(1, 0.99999999999, fmt, true)).toBe("0%");
 });

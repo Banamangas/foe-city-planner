@@ -9,7 +9,7 @@ export type Snapshot = {
   era: string | null;
   metrics: string[];
   presets: Record<string, { mode: "classic" | "normalised"; weights: Weights }>;
-  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string }>;
+  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string; group?: string }>;
   reference: Stats[];
 };
 
@@ -19,6 +19,7 @@ export type Contribution = { name: string; value: number; points: number };
 export type Row = {
   building: BuildingView; id: string; era: string | null; stats?: Stats;
   reason?: string; area: number; total: number; efficiency: number;
+  chain?: { head: string; size: number; ownTotal: number; ownArea: number };
   parts: Contribution[]; percentile: number | null;
 };
 
@@ -95,9 +96,29 @@ export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
       reason: stats ? undefined : item?.reason ?? "missingStats" };
   });
   const scored = rows.filter(r => r.stats);
+  // Keep the selected piece's breakdown, but rank the connected footprint
+  // once. Each building contributes its own theoretical road share.
+  const groups = new Map<string, Row[]>();
+  for (const row of scored) {
+    const head = data.buildings[row.id].group;
+    if (head === undefined) continue;
+    const members = groups.get(head) ?? [];
+    members.push(row);
+    groups.set(head, members);
+  }
+  for (const [head, members] of groups) {
+    const total = members.reduce((sum, r) => sum + r.total, 0);
+    const area = members.reduce((sum, r) => sum + r.area, 0);
+    for (const row of members) {
+      row.chain = { head, size: members.length, ownTotal: row.total, ownArea: row.area };
+      row.total = total;
+      row.area = area;
+      row.efficiency = total / area;
+    }
+  }
   const population = scope === "catalog" && data.reference.length
     ? data.reference.map(s => weighted(s, factors, data.metrics) / (metric === "total" ? 1 : effectiveArea(s)))
-    : scored.map(r => r[metric]);
+    : scored.filter(r => !r.chain || r.chain.head === r.id).map(r => r[metric]);
   population.sort((a, b) => a - b);
   for (const row of scored) row.percentile = percentile(population, row[metric]);
   rows.sort((a, b) => Number(!!b.stats) - Number(!!a.stats) || a[metric] - b[metric]);
@@ -116,3 +137,22 @@ export function heat(value: number | null) {
 }
 
 export const heatGradient = "linear-gradient(90deg, " + stops.map(rgb => "rgb(" + rgb.join(",") + ")").join(",") + ")";
+
+/** One removal from the original chain, assuming the rest can reconnect. */
+export function removalPreview(row: Row) {
+  const part = row.chain;
+  if (!part || row.id === part.head || row.area <= part.ownArea) return;
+  const total = row.total - part.ownTotal;
+  const area = row.area - part.ownArea;
+  const efficiency = total / area;
+  return { total, area, efficiency };
+}
+
+export function changeLabel(before: number, after: number, fmt: (n: number) => string, percent = false) {
+  // A relative change from zero or a negative score would be misleading.
+  const relative = percent && before > 0;
+  const delta = relative ? (after - before) / before * 100 : after - before;
+  const amount = fmt(Math.abs(delta));
+  const sign = amount === fmt(0) ? "" : delta > 0 ? "+" : "−";
+  return sign + amount + (relative ? "%" : "");
+}

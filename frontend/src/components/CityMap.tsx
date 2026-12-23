@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { ScoreControls, ScoreStatus } from "../analysis/ScoreControls";
 import type { AnalysisState } from "../analysis/useAnalysis";
-import { heat, heatGradient } from "../analysis/score";
+import { brokenLink, dimmed, headColor, linkColor, outline } from "../analysis/chainMarker";
+import { changeLabel, heat, heatGradient, removalPreview } from "../analysis/score";
 import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
@@ -79,6 +80,9 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const colorMode = choice === "score" && !canScore ? "road" : choice;
   const scores = colorMode === "score" ? analysis?.result : undefined;
   const tipScore = tip && scores?.byId.get(String(tip.b.id))?.row;
+  const focus = tipScore?.chain ? tipScore : undefined;
+  const headId = focus?.chain?.head;
+  const preview = focus && removalPreview(focus);
   const left = tip && tip.x > size.w / 2;
   const above = tip && tip.y > size.h / 2;
   const summaryById = useCityStore((s) => s.summaryById);
@@ -173,9 +177,11 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     ctx.lineWidth = 1;
     ctx.strokeStyle = p.border;
     for (const b of shown.buildings) {
-      ctx.globalAlpha = b.off ? 0.25 : 1;
+      const score = scores?.byId.get(String(b.id));
+      const linked = headId !== undefined && score?.row.chain?.head === headId;
+      ctx.globalAlpha = b.off ? 0.25 : focus && !linked ? dimmed : 1;
       ctx.fillStyle = colorMode === "score"
-        ? scores?.byId.get(String(b.id))?.color ?? heat(null)
+        ? score?.color ?? heat(null)
         : colorMode === "type"
           ? CATEGORY_COLORS[categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)]
           : b.townhall ? p.townhall : b.needs_road ? p.road_building : p.plain_building;
@@ -189,6 +195,48 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
         ctx.restore();
       } else {
         ctx.strokeRect(b.x, b.y, b.w, b.h);
+      }
+      if (score?.row.reason === "chainLoose") {
+        const unit = Math.min(b.w, b.h) / 32;
+        ctx.save();
+        ctx.lineWidth = 2 * unit;
+        ctx.strokeStyle = "#fff";
+        ctx.beginPath();
+        for (const line of brokenLink) {
+          line.forEach(([x, y], i) => {
+            const px = b.x + b.w/2 + (x-12)*unit, py = b.y + b.h/2 + (y-12)*unit;
+            if (i) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+          });
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (focus && linked && !b.off) {
+        const head = String(b.id) === headId;
+        const selected = String(b.id) === focus.id;
+        const unit = Math.min(b.w, b.h) / 16;
+        ctx.save();
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = (selected ? 3 : 1.5) * unit;
+        ctx.strokeRect(b.x + unit, b.y + unit, b.w - 2*unit, b.h - 2*unit);
+        ctx.strokeStyle = selected ? "#fff" : head ? headColor : linkColor;
+        ctx.lineWidth /= 2;
+        ctx.strokeRect(b.x + unit, b.y + unit, b.w - 2*unit, b.h - 2*unit);
+        if (head) {
+          const x = b.x + b.w / 2, y = b.y + b.h / 2;
+          ctx.beginPath();
+          ctx.moveTo(x, y - 4*unit);
+          ctx.lineTo(x + 4*unit, y);
+          ctx.lineTo(x, y + 4*unit);
+          ctx.lineTo(x - 4*unit, y);
+          ctx.closePath();
+          ctx.fillStyle = headColor;
+          ctx.fill();
+          ctx.strokeStyle = outline;
+          ctx.stroke();
+        }
+        ctx.restore();
       }
       if (b.off) hatch(b.x, b.y, b.w, b.h);
     }
@@ -215,7 +263,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
       ctx.stroke();
       ctx.restore();
     }
-  }, [view, t, size, optimized, showOpt, shown, scores, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, t, size, optimized, showOpt, shown, scores, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -343,7 +391,19 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
               {tipScore && tipScore.percentile !== null
                 ? <>{T("ea." + scores.metric)} <strong>{analysis.fmt(tipScore[scores.metric])}</strong>
                     {" · "}{T("ea.rank", { n: Math.round(tipScore.percentile) })}</>
-                : T("ea.unrated")}
+                : T("ea." + (tipScore?.reason ?? "unrated"))}
+              {tipScore?.chain && <div>
+                {T("ea.chain", { n: tipScore.chain.size })} · {T("ea.ownPoints", {
+                  points: analysis.fmt(tipScore.chain.ownTotal), area: analysis.fmt(tipScore.chain.ownArea),
+                })}
+                <br />
+                {T("ea.chainHead", { name: scores.byId.get(tipScore.chain.head)?.row.building.name ?? "—" })}
+                <br />
+                {preview ? T("ea.linkImpact", {
+                  before: analysis.fmt(tipScore.efficiency), after: analysis.fmt(preview.efficiency),
+                  change: changeLabel(tipScore.efficiency, preview.efficiency, analysis.fmt, true),
+                }) : T("ea.headImpact")}
+              </div>}
             </div>}
             {showOpt && optimized && tip.b.id !== undefined
               ? ` · ${movedNow.has(String(tip.b.id)) ? T("map.movedMark") : T("map.sameSpot")}` : ""}

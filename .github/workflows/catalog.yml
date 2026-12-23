@@ -160,7 +160,9 @@ jobs:
           FOE_API_KEY: ${{ secrets.FOE_API_KEY }}
         run: |
           set -euo pipefail
-          args=(--out dist)
+          catalog=dist/catalog.json.gz
+          if [ ! -f "$catalog" ]; then catalog=prev/catalog.json.gz; fi
+          args=(--out dist --catalog "$catalog")
           assets=$(gh release view catalog --json assets --jq '.assets[].name')
           if grep -qx efficiency-manifest.json <<<"$assets" && grep -qx efficiency.json.gz <<<"$assets"; then
             gh release download catalog -p efficiency-manifest.json -D prev

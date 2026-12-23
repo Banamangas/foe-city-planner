@@ -17,12 +17,46 @@ breakdown to see how much each stat contributed.
 
 Red means low rank for the selected playstyle, yellow is near the middle and
 green is high. A low rank is a reason to take a closer look. A building may
-still be important to a chain or set. This view does not change the layout,
+still be important to a set or another part of your layout. This view does not change the layout,
 apply city boosts, calculate set bonuses or allocate inventory and kits.
 
 The coverage count excludes protected buildings. **Show unscored** filters
 the list to buildings that could not be evaluated. Select a row to see why.
 An actual score of zero still counts as scored.
+
+## Connected chains
+
+Both maps use the connections in the original city. Each connected chain
+receives one colour and one city ranking. The total includes the main
+building, each piece’s standalone stats and its conditional bonuses once.
+The denominator adds the effective area of every member, including each
+member’s own road share. **Eligible catalog** compares this group with
+individual buildings, including unextended main buildings. Loose links
+have no independent entry in the reference group.
+
+Select a building in **Analyze city** or hover on the playstyle map to
+highlight its chain. A gold diamond marks the main building. A white border
+marks the selected member. Other chains of the same family stay dimmed.
+
+Select a piece to compare the total, effective area and score per tile with
+and without that piece. The efficiency change is a percentage for positive
+starting scores and an absolute change otherwise. The estimate assumes the
+other pieces stay connected. Removing the main building can put pieces
+into storage or move them to another main. Both maps use the original city
+throughout editing and preview one removal at a time.
+
+A broken link on grey marks a disconnected piece. A connected group stays
+unrated if its main building is ambiguous, required data is absent or the
+statistics predate chain support. Each piece adds the bonus from its own
+effective era. A main building can therefore receive goods from several
+eras at once.
+
+The publisher reads optional chain metadata from the existing analysis
+pages. The first manifest advertising `chain_bonus_version: 1` triggers
+a rebuild even if the data timestamp is unchanged. Earlier clients can
+still read the same standalone rows and ignore the optional chains field.
+Only the 48 supported statistics contribute. Fragments with no supported
+weight are excluded.
 
 ## Reading the numbers
 
@@ -31,7 +65,7 @@ An actual score of zero still counts as scored.
   needs a road. A 3 × 5 building with road access uses 16.5 theoretical tiles.
   A road-free one uses 15. Actual roads, temporary disconnections and lane
   count do not change this convention.
-- **My city** ranks each scored instance against all scored instances in the
+- **My city** ranks individual buildings and complete chains in the
   export. **Eligible catalog** counts each placeable full ID once at its latest
   available era up to and including the player's era. This is a comparison
   with potential buildings, regardless of inventory or current event availability.
@@ -80,7 +114,15 @@ the release can read those values. The workflow excludes raw API responses,
 names, credentials and city data. Review this distribution scope before merging.
 
 The release workflow verifies the latest catalog and statistics before
-packaging. If either download fails validation, the build stops. The app checks GitHub for updates
+packaging. After merging the chain publisher, run **Building list** on
+`main` before pushing the version tag. The desktop build requires chain
+version 1, the declared number of pieces and statistics for every supported
+era of each `W_` chain member in the game catalogue. Check the family,
+piece and era counts in the Actions summary. If either download fails
+validation, the build stops.
+
+An old cache without chain data falls back to the bundled chain statistics.
+A compatible cache still takes priority. The app checks GitHub for updates
 in the background and keeps the last usable copy if a download fails.
 Statistics for an era newer than the app are skipped and the rest still updates.
 A file without any era the app knows is refused.
@@ -96,7 +138,10 @@ metrics, plus row counts per era. Changes above 25% are flagged for review.
 The publisher refuses missing established metrics, losses above 50% of a
 metric’s nonzero rows, or losses above 10% of any previously published era.
 It also requires Forge Points and Red Attack. A forced rebuild still checks
-quality. The first run compares against the verified previous snapshot.
+quality. Before publishing statistics, the workflow checks chain support,
+family membership and every supported era against the newly generated
+building list or the previous list when geometry is unchanged. An incomplete
+snapshot leaves the published statistics untouched. The first run compares against the verified previous snapshot.
 Subsequent runs use summary counts in its manifest. Unmapped numeric keys
 appear only in the workflow log.
 

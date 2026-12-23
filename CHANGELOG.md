@@ -5,6 +5,20 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.2
+
+- **Compare complete chains.** Connected pieces share one score and colour
+  with their main building. Select a member in Analyze city or hover on
+  the playstyle map to highlight the chain. A diamond marks the main building.
+- **Preview a removal.** Compare total score, effective area and score per
+  tile before and after removing one piece, assuming the rest stay connected.
+  Each piece contributes the bonuses from its own era.
+- Offline upgrades use the bundled chain data when older cached stats lack it.
+  Chain coverage is checked before publishing statistics and again before
+  packaging the desktop app.
+- Disconnected pieces are grey with a broken link. Incomplete chains and
+  chains with ambiguous main buildings remain unscored.
+
 ## v1.1.1
 
 - Desktop releases include the latest verified building list and playstyle

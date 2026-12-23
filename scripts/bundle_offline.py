@@ -6,6 +6,7 @@ import tempfile
 
 from foeopt import catalog_store, efficiency
 from foeopt.catalog_build import auto_upgrade_count
+from scripts.statistics_quality import verify_chains
 
 
 def bundle(destination):
@@ -22,8 +23,11 @@ def bundle(destination):
             if (len(catalog) != meta["count"] or not meta.get("auto_upgrade")
                     or auto_upgrade_count(catalog) != meta["auto_upgrade"]):
                 raise ValueError("Incomplete building catalog or missing automatic upgrades")
-            efficiency.refresh(Path(folder))
-            stats = (Path(folder) / efficiency.ASSET).read_bytes()
+            stats_meta = efficiency.fetch_manifest()
+            if stats_meta.get("chain_version") != 1:
+                raise ValueError("Run Building list on main before packaging chain statistics")
+            stats, data = efficiency.download_verified(stats_meta)
+            verify_chains(catalog, data)
             # Release builds must have usable offline data even on the first launch.
             for src in (path, manifest):
                 catalog_store._write_atomic(destination / src.name, src.read_bytes())
