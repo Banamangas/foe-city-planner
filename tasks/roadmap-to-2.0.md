@@ -11,8 +11,8 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | Release | Outcome | State | Depends on |
 | --- | --- | --- | --- |
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
-| v1.1.2 | Chains, offline upgrade and one-piece comparison | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) merged, automated desktop checks passed | Release owner review and tagging |
-| v1.1.3 | Regression checks, square counts and the 24h production fix | In progress | Edit report and verified API projection |
+| [v1.1.2](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.2) | Chains, offline upgrade and one-piece comparison | Published | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) |
+| v1.1.3 | Regression checks, square counts and the 24h production fix | [#57](https://github.com/Banamangas/foe-city-planner/pull/57) in review | Edit report and verified API projection |
 | v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Planned in stages | v1.1.3 and game evidence |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
@@ -234,7 +234,7 @@ These items remain open without blocking v2.0. Schedule them separately after th
 
 ## Verification rules
 
-These are proposed merge and release requirements. [Current CI](../.github/workflows/checks.yml) runs a Python subset, frontend tests and a build. SAFE-01 tracks expansion. Until automated, attach manual results to the PR. A green subset cannot establish full coverage.
+These are proposed merge and release requirements. [Current CI](../.github/workflows/checks.yml) runs the regular and slow Python suites, frontend tests and a build. Attach manual results and explain skipped cases in the PR.
 
 ### For each change
 
@@ -295,6 +295,8 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-23 | SAFE-02–03, SPACE-01–03 | Continued on `claude/project-thread-4drk2x`, merged with main 6acff50. A refusal by the server now states its reason and offers no Retry, additions stop at 50 copies with a message, and the advanced editor again saves a plan that does not fit yet (it still cannot run). Both editors share one space summary. Tests cover 18 freed, 16 used, +2, zero edits, exact fit, overflow, cascades, shifted links and double roads in both languages. Checked in a browser at 390 and 1366 pixels. | PROD-01–02 in the API, then PROD-03. |
 | 2026-12-23 | PROD-01–03 | API side in [foe_buildings_database_api#39](https://github.com/Banamangas/foe_buildings_database_api/pull/39). Planner side in [#56](https://github.com/Banamangas/foe-city-planner/pull/56). Replayed the published 32,154 rows with the API branch: 759 rows across 33 IDs changed, the other 31,395 and all chains are identical, and the rebuild starts although the source timestamp is unchanged. The two remaining IDs of BASE-07 have no era rows, so they are not in the statistics. | Deploy the API, run Building list on main, then check the published fixture on both maps before ticking PROD-02 and PROD-03. |
 | 2026-12-23 | CHAIN-05 | Branch `claude/project-thread-w3hbjw` on [a183a06](https://github.com/Banamangas/foe-city-planner/commit/a183a06). All 54 mid-chain removals tried across 30 local exports were reconnected by the server. A synthetic run returned every layout with the chain reconnected. Before and after compared in the browser, in English and French. | Review, then check the packaged app. |
+| 2026-12-23 | PROD-02–03 | [Building list #34](https://github.com/Banamangas/foe-city-planner/actions/runs/51389210161) published 759 daily projections across 33 IDs. Replay matched all 448,931 bytes. All 31 cities agreed across clean installs and upgrades. Both maps showed 0.016 per tile for the Bronze Age farm using the default preset. | The next changed snapshot records per-era coverage. A forced refresh is unnecessary. |
+| 2026-12-23 | SAFE-04, SPACE-04, PROD-03 | [v1.1.3 corrections](https://github.com/Banamangas/foe-city-planner/pull/57) from 33c1164. Verified saved history after undo, matching cascade counts, English and French at 320–1366 px, rejected unsupported versions, missing and ambiguous production checks. | Review CI and desktop checks before tagging. QTY-03 remains scheduled for v1.2. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 
@@ -304,5 +306,3 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | 50 | 50 added | 4.05 ms | 6.00 ms | 63.9 KiB |
 | 50 + 50, same ID | 100 added | 12.63 ms | 18.85 ms | 122.5 KiB |
 | 51 or 999, single row | Rejected | — | — | — |
-| 2026-12-23 | PROD-02–03 | [Building list #34](https://github.com/Banamangas/foe-city-planner/actions/runs/51389210161) published 759 daily projections across 33 IDs. Replay matched all 448,931 bytes. All 31 cities agreed across clean installs and upgrades. Both maps showed 0.016 per tile for the Bronze Age farm using the default preset. | The next changed snapshot records per-era coverage. A forced refresh is unnecessary. |
-| 2026-12-23 | SAFE-04, SPACE-04, PROD-03 | [v1.1.3 corrections](https://github.com/Banamangas/foe-city-planner/tree/codex/v1.1.3-final-checks) from 33c1164. Verified saved history after undo, matching cascade counts, English and French at 320–1366 px, rejected unsupported versions, missing and ambiguous production checks. | Review CI and desktop checks before tagging. QTY-03 remains scheduled for v1.2. |
