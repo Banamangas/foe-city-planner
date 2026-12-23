@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from statistics import median
 
+from foeopt.catalog import Catalog
 from foeopt.efficiency import ASSET, METRICS, ORDER, decode
 
 
@@ -91,3 +92,24 @@ def report_chains(chains):
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(path).open("a", encoding="utf-8") as f:
             print("\n" + line, file=f)
+
+
+def verify_chains(catalog, data):
+    """Check the W_ families served by the API against the independent game catalogue."""
+    geometry = Catalog(catalog)
+    expected = {cid: family for cid in catalog if cid.startswith("W_")
+                and (family := geometry.chain_id(cid))}
+    chains = data.get("chains", {})
+    if not expected or any(chains.get(cid, {}).get("id") != family
+                           for cid, family in expected.items()):
+        raise ValueError("Missing or mismatched chain members in the offline statistics")
+    # A missing row and its corresponding bonus can disappear together.
+    # Check every supported era even when the remaining rows are self-consistent.
+    ages = {cid: set() for cid in expected}
+    for cid, era, *_ in data["rows"]:
+        if cid in ages:
+            ages[cid].add(era)
+    for cid, eras in ages.items():
+        if not eras.issuperset(ORDER):
+            raise ValueError(f"Incomplete chain era coverage for {cid}")
+    report_chains(chains)

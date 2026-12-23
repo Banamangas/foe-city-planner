@@ -120,3 +120,30 @@ def test_partial_chains_are_rejected(tmp_path, missing):
         del data["chains"]["W_Patch"]["bonuses"]["IronAge"]
     with pytest.raises(ValueError, match="Incomplete chain data"):
         efficiency.decode(gzip.compress(json.dumps(data).encode()))
+
+
+@pytest.mark.parametrize("failure", ["missing_era", "missing_member", "legacy"])
+def test_publication_checks_geometry_before_replacing_statistics(tmp_path, failure):
+    cat = {cid: {"components": {"AllAge": {"chain": {"chainId": "test"}}}}
+           for cid in ("W_Main", "W_Patch")}
+    build(tmp_path, fetch=chain_source())
+    paths = [tmp_path / name for name in (efficiency.ASSET, efficiency.MANIFEST)]
+    original = [path.read_bytes() for path in paths]
+    fetch = chain_source()
+    if failure == "missing_era":
+        fetch = chain_source(efficiency.ERAS[:-1])
+    elif failure == "missing_member":
+        cat["W_New"] = cat["W_Patch"]
+    else:
+        fetch = pages(source(), [])
+    with pytest.raises(ValueError, match="[Cc]hain"):
+        build(tmp_path, force=True, fetch=fetch, catalog=cat)
+    assert [path.read_bytes() for path in paths] == original
+
+
+def test_publication_accepts_full_coverage(tmp_path):
+    cat = {cid: {"components": {"AllAge": {"chain": {"chainId": "test"}}}}
+           for cid in ("W_Main", "W_Patch")}
+    assert build(tmp_path, fetch=chain_source(), catalog=cat)
+    manifest = json.loads((tmp_path / efficiency.MANIFEST).read_bytes())
+    assert manifest["chain_version"] == manifest["chain_links"] == 1

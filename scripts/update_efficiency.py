@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from foeopt.efficiency import ASSET, MANIFEST, METRICS, ORDER, SCHEMA, decode
-from scripts.statistics_quality import check, read_previous, report_chains
+from scripts.statistics_quality import check, read_previous, report_chains, verify_chains
 
 BASE = "https://foe-buildings.duckdns.org/api/v1/catalogue/"
 
@@ -70,10 +70,12 @@ def collect_chain(chains, item):
         member.setdefault("bonuses", {})[era] = values
 
 
-def build(output, previous=None, force=False, fetch=request):
+def build(output, previous=None, force=False, fetch=request, *, catalog=None):
     meta = fetch("manifest")
     version = meta["data_updated_at"]
     chain_version = meta.get("chain_bonus_version", 0)
+    if catalog is not None and chain_version != 1:
+        raise ValueError("Chain-aware API required for publication")
     if chain_version not in (0, 1) or (previous or {}).get("chain_version", 0) > chain_version:
         raise ValueError("Chain-aware API required. Keeping previous statistics.")
     total = meta["record_counts"]["building_eras"]
@@ -113,7 +115,10 @@ def build(output, previous=None, force=False, fetch=request):
     data = {"schema": SCHEMA, "version": version, "metrics": METRICS, "rows": rows, "chains": chains}
     blob = gzip.compress(json.dumps(data, separators=(",", ":"), allow_nan=False).encode(), mtime=0)
     decode(blob)
-    report_chains(chains)
+    if catalog is not None:
+        verify_chains(catalog, data)
+    else:
+        report_chains(chains)
     manifest = {"schema": SCHEMA, "version": version, "count": len(rows),
                 "chain_version": chain_version, "chain_links": len(links),
                 "total": total, "quality": quality, "sha256": hashlib.sha256(blob).hexdigest()}
@@ -127,8 +132,11 @@ def build(output, previous=None, force=False, fetch=request):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=Path("dist"))
+    parser.add_argument("--catalog", type=Path, required=True, help="Published catalog.json.gz")
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     prior = read_previous(args.previous) if args.previous else None
-    build(args.out, prior, args.force)
+    with gzip.open(args.catalog, "rt", encoding="utf-8") as source:
+        catalog = json.load(source)
+    build(args.out, prior, args.force, catalog=catalog)

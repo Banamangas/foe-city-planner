@@ -138,7 +138,10 @@ metrics, plus row counts per era. Changes above 25% are flagged for review.
 The publisher refuses missing established metrics, losses above 50% of a
 metric’s nonzero rows, or losses above 10% of any previously published era.
 It also requires Forge Points and Red Attack. A forced rebuild still checks
-quality. The first run compares against the verified previous snapshot.
+quality. Before publishing statistics, the workflow checks chain support,
+family membership and every supported era against the newly generated
+building list or the previous list when geometry is unchanged. An incomplete
+snapshot leaves the published statistics untouched. The first run compares against the verified previous snapshot.
 Subsequent runs use summary counts in its manifest. Unmapped numeric keys
 appear only in the workflow log.
 

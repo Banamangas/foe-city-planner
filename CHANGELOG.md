@@ -14,7 +14,8 @@ text, and refuses to make a release without one: add a section
   tile before and after removing one piece, assuming the rest stay connected.
   Each piece contributes the bonuses from its own era.
 - Offline upgrades use the bundled chain data when older cached stats lack it.
-  Desktop builds check chain coverage before packaging.
+  Chain coverage is checked before publishing statistics and again before
+  packaging the desktop app.
 - Disconnected pieces are grey with a broken link. Incomplete chains and
   chains with ambiguous main buildings remain unscored.
 
