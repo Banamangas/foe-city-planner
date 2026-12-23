@@ -1,6 +1,6 @@
 # FoE City Planner implementation plan through v2.0
 
-Updated 2026-12-22 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
+Updated 2026-12-23 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
 
 **Goal for v2.0** — A player can import a city, describe what they own, choose a playstyle, compare feasible changes, and export a layout they can actually build. Every recommendation must account for space, roads, population, ownership and competing kit uses. The current road optimizer stays usable without an inventory.
 
@@ -11,7 +11,7 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | Release | Outcome | State | Depends on |
 | --- | --- | --- | --- |
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
-| v1.1.2 | Chains, offline upgrade and one-piece comparison | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) open, tested | Refresh statistics after merge |
+| v1.1.2 | Chains, offline upgrade and one-piece comparison | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) open, tested | Force a refresh after merge, then verify all desktop builds |
 | v1.1.3 | Regression checks and trustworthy square counts | Next | Current edit report |
 | v1.2.0 | Exact bulk edits with population validation | Planned | v1.1.3 and population evidence |
 | v1.3.0 | Score the whole edited city, connected groups and verified sets | Planned | Validated edit preview |
@@ -44,8 +44,9 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 
 - [x] **CHAIN-01** [PR #52](https://github.com/Banamangas/foe-city-planner/pull/52) uses the connected main instance, each link's effective era, shared colour, one comparison entry and a conditional single-piece removal preview. Both maps identify the head. Disconnected and ambiguous groups are distinguished.
 - [x] **CHAIN-02** [10bf53c](https://github.com/Banamangas/foe-city-planner/commit/10bf53c88fce3ae33d9e89c2654c536826f4f392) restored 8/8 groups and 54/54 members on offline upgrade. Four groups mixed eras. Staging rejected a legacy snapshot and accepted 10 families, 49 piece IDs, 23 eras. Use these as comparison baselines. Coverage may grow.
+- [x] **PUB-01** [356e6aa](https://github.com/Banamangas/foe-city-planner/commit/356e6aab486daf60b9428a73854050a2c765d77b) checks the API chain version, catalogue membership and era coverage before publishing statistics. Removing one link-era row and its bonus from a 32,154-row replay slipped through the earlier publisher. The new check blocked it. The complete input produced byte-identical statistics.
 - [ ] **CHAIN-03** After review and merge, run [Building list](https://github.com/Banamangas/foe-city-planner/actions/workflows/catalog.yml) on `main` with force enabled. Verify chain version 1, nonzero coverage and explain any differences from the baseline. Verify the catalogue and statistics pair in a clean cache and a v1.1.1 cache.
-- [ ] **CHAIN-04** Follow the release checklist. Check the first offline launch, a mixed-era chain, a loose piece and one removal. Keep bulk edits out of this release.
+- [ ] **CHAIN-04** Follow the release checklist. Run [Desktop app](https://github.com/Banamangas/foe-city-planner/actions/workflows/desktop.yml) manually on the reviewed release revision after CHAIN-03. Check the first offline launch, a mixed-era chain, a loose piece and one removal before tagging. Keep bulk edits out of this release.
 
 ## v1.1.3 — Make edit previews trustworthy
 
@@ -198,6 +199,7 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-22 | BASE-01–05 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/pull/51) examined. 31 local exports. Selected Python checks passed 116, skipped 7 because four private fixtures were absent from the checkout. | Add repeatable sanitized cases in SAFE-01. |
 | 2026-12-22 | CHAIN-01–02 | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) verified on its branch. Fresh and upgraded cache results matched on 54 connected members. | Review, then CHAIN-03 and CHAIN-04. |
 | 2026-12-22 | QTY-03–05 | Baseline only on [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958dcc4a70d65c377ab23b2135c90cc4af594). Two rows bypass the per-entry limit. See measurements below. | Rebenchmark against the implementation. |
+| 2026-12-23 | PUB-01, CHAIN-01–02 | [#52 checks](https://github.com/Banamangas/foe-city-planner/actions/runs/51325618180) passed. Local Python suite passed 1,113 with 68 skipped. All 220 frontend tests and the build passed. Both maps checked in English and French. The publication check took 17.5 ms median and 25.1 ms p95 on an isolated replay of 40 calls. | CHAIN-03 and CHAIN-04 remain open until the release owner merges #52 and the live data and packaged builds are verified. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 
