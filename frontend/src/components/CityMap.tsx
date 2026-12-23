@@ -2,19 +2,20 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { ScoreControls, ScoreStatus } from "../analysis/ScoreControls";
 import type { AnalysisState } from "../analysis/useAnalysis";
 import { brokenLink, dimmed, headColor, linkColor, outline } from "../analysis/chainMarker";
-import { changeLabel, heat, heatGradient, removalPreview } from "../analysis/score";
+import { changeLabel, heat, heatGradient, removalPreview, restorePreview, withRemovals } from "../analysis/score";
 import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
 import type { BuildingView } from "../types";
-import { editedView, toggleRemove } from "../edits";
+import { chainRepairs, editedView, toggleRemove } from "../edits";
 import { BuildingPicture } from "./BuildingPicture";
 import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "../overview";
 
 /** Extra map words, by key; the wizard passes its translator, the advanced page uses English. */
 export const MAP_TEXT_EN: Record<string, string> = {
   "map.colorBy": "Colours", "map.colorRoad": "Road need", "map.colorType": "Building type",
-  "map.restore": "Restore",
+  "map.chainRepair": "{name}: the remaining pieces of this chain will be reconnected when you optimize.",
+  "map.chainBroken": "{name}: some pieces of this chain can't be reconnected after this removal.",
   "map.showChanges": "Road changes", "map.showMoved": "Moved buildings",
   "map.road": "road", "map.roadRemoved": "road removed", "map.roadAdded": "new road", "map.roadKept": "road kept",
   "map.movedMark": "moved", "map.sameSpot": "same place", "map.twoLane": "needs a two-lane road",
@@ -54,7 +55,8 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   labels?: Partial<CityMapLabels>; editable?: boolean; tr?: (key: string, vars?: Record<string, string | number>) => string;
 } = {}) {
   const L = mapLabels(labels);
-  const T = (k: string, vars?: Record<string, string | number>) => tr ? tr(k, vars) : MAP_TEXT_EN[k] ?? k;
+  const T = (k: string, vars?: Record<string, string | number>) => tr ? tr(k, vars)
+    : (MAP_TEXT_EN[k] ?? k).replace(/\{(\w+)\}/g, (m, name) => String(vars?.[name] ?? m));
   const [choice, setColorMode] = useState<ColorMode>("road");
   const [showChanges, setShowChanges] = useState(true);
   const [showMoved, setShowMoved] = useState(false);
@@ -79,10 +81,16 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const canScore = editable && !showOpt && !!analysis;
   const colorMode = choice === "score" && !canScore ? "road" : choice;
   const scores = colorMode === "score" ? analysis?.result : undefined;
-  const tipScore = tip && scores?.byId.get(String(tip.b.id))?.row;
+  const { repairs, lost } = useMemo(() => chainRepairs(edits, editReport), [edits, editReport]);
+  // A shortened chain gets its new score and colour right away.
+  const scoreById = useMemo(() => scores && withRemovals(scores, scores.metric, edits.remove, lost),
+    [scores, edits.remove, lost]);
+  const tipScore = tip && scoreById?.get(String(tip.b.id))?.row;
   const focus = tipScore?.chain ? tipScore : undefined;
   const headId = focus?.chain?.head;
-  const preview = focus && removalPreview(focus);
+  const isRemoved = (id: string | number | undefined) => id !== undefined && edits.remove.includes(Number(id));
+  const restoring = isRemoved(tip?.b.id) && !isRemoved(headId);
+  const preview = focus && (restoring ? restorePreview(focus) : removalPreview(focus));
   const left = tip && tip.x > size.w / 2;
   const above = tip && tip.y > size.h / 2;
   const summaryById = useCityStore((s) => s.summaryById);
@@ -90,23 +98,14 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const viewById = useMemo(() => new Map((view?.buildings ?? []).map(b => [String(b.id), b])), [view]);
   const meta = (b: BuildingView) => viewById.get(String(b.id)) ?? summaryById.get(String(b.id));
 
-  // Paint, tooltips and hit testing must agree when a chain slides into a
-  // removed patch's slot. Reuse the projection while hovering and zooming.
+  // Reuse the projection while hovering and zooming.
   const shown = useMemo(() => {
-    if (showOpt && optimized) return {
-      buildings: optimized.buildings as (BuildingView & { off?: boolean; moved?: boolean })[],
-      freed: [], hidden: [],
-    };
-    if (!view) return { buildings: [], freed: [], hidden: [] };
-    const projection = editedView(view.buildings, edits, editReport, view.cell);
-    // A shifted chain can cover the removed patch completely. Give that
-    // patch a separate restore action instead of stealing the visible click.
-    const visible = new Set(projection.buildings.map(b => Number(b.id)));
-    const hidden = edits.remove.filter(id => !visible.has(id));
-    return { ...projection, hidden };
+    if (showOpt && optimized) return optimized.buildings as (BuildingView & { off?: boolean })[];
+    return view ? editedView(view.buildings, edits, editReport) : [];
   }, [showOpt, optimized, view, edits, editReport]);
 
-  useEffect(() => { setTip(null); }, [shown, colorMode, t]);
+  // Buildings stay put during edits, so the tooltip can follow a click.
+  useEffect(() => { setTip(null); }, [view, optimized, showOpt, colorMode, t]);
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -173,11 +172,10 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
       ctx.stroke();
       ctx.restore();
     };
-    for (const [x, y] of shown.freed) hatch(x, y, cell, cell);
     ctx.lineWidth = 1;
     ctx.strokeStyle = p.border;
-    for (const b of shown.buildings) {
-      const score = scores?.byId.get(String(b.id));
+    for (const b of shown) {
+      const score = scoreById?.get(String(b.id));
       const linked = headId !== undefined && score?.row.chain?.head === headId;
       ctx.globalAlpha = b.off ? 0.25 : focus && !linked ? dimmed : 1;
       ctx.fillStyle = colorMode === "score"
@@ -187,15 +185,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
           : b.townhall ? p.townhall : b.needs_road ? p.road_building : p.plain_building;
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.globalAlpha = 1;
-      if (b.moved) {
-        ctx.save();
-        ctx.strokeStyle = "#e07a5f";
-        ctx.lineWidth = Math.max(1, cell / 5);
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
-        ctx.restore();
-      } else {
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
-      }
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
       if (score?.row.reason === "chainLoose") {
         const unit = Math.min(b.w, b.h) / 32;
         ctx.save();
@@ -263,7 +253,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
       ctx.stroke();
       ctx.restore();
     }
-  }, [view, t, size, optimized, showOpt, shown, scores, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, t, size, optimized, showOpt, shown, scoreById, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -296,7 +286,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) return;
     const rect = canvasRef.current!.getBoundingClientRect();
     const { gx, gy } = screenToGrid(e.clientX - rect.left, e.clientY - rect.top, t, view.cell, view.origin);
-    const b = buildingAt(gx, gy, shown.buildings, view.origin, view.cell);
+    const b = buildingAt(gx, gy, shown, view.origin, view.cell);
     if (b && b.id !== undefined && !b.townhall) {
       setEdits(toggleRemove(edits, Number(b.id), city.buildings));
     }
@@ -314,7 +304,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     const rect = canvasRef.current!.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     const { gx, gy } = screenToGrid(sx, sy, t, view.cell, view.origin);
-    const b = buildingAt(gx, gy, shown.buildings, view.origin, view.cell);
+    const b = buildingAt(gx, gy, shown, view.origin, view.cell);
     setTip(b ? { x: sx, y: sy, b } : null);
   };
 
@@ -324,7 +314,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     const lvl = b.road_level ?? (meta(b) as BuildingView | undefined)?.road_level ?? 1;
     return lvl >= 2 ? T("map.twoLane") : L.needsRoad;
   };
-  const present = new Set(colorMode === "type" ? shown.buildings.map((b) =>
+  const present = new Set(colorMode === "type" ? shown.map((b) =>
     categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)) : []);
 
   return (
@@ -393,21 +383,21 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
                     {" · "}{T("ea.rank", { n: Math.round(tipScore.percentile) })}</>
                 : T("ea." + (tipScore?.reason ?? "unrated"))}
               {tipScore?.chain && <div>
-                {T("ea.chain", { n: tipScore.chain.size })} · {T("ea.ownPoints", {
+                {tipScore.chain.size > 1 && <>{T("ea.chain", { n: tipScore.chain.size })} · </>}{T("ea.ownPoints", {
                   points: analysis.fmt(tipScore.chain.ownTotal), area: analysis.fmt(tipScore.chain.ownArea),
                 })}
                 <br />
                 {T("ea.chainHead", { name: scores.byId.get(tipScore.chain.head)?.row.building.name ?? "—" })}
                 <br />
-                {preview ? T("ea.linkImpact", {
+                {preview ? T(restoring ? "ea.restoreImpact" : "ea.linkImpact", {
                   before: analysis.fmt(tipScore.efficiency), after: analysis.fmt(preview.efficiency),
                   change: changeLabel(tipScore.efficiency, preview.efficiency, analysis.fmt, true),
-                }) : T("ea.headImpact")}
+                }) : tipScore.chain.size > 1 && T("ea.headImpact")}
               </div>}
             </div>}
             {showOpt && optimized && tip.b.id !== undefined
               ? ` · ${movedNow.has(String(tip.b.id)) ? T("map.movedMark") : T("map.sameSpot")}` : ""}
-            {!showOpt && tip.b.id !== undefined && edits.remove.includes(Number(tip.b.id)) ? ` · ${L.removedClickToKeep}` : ""}
+            {!showOpt && isRemoved(tip.b.id) ? ` · ${L.removedClickToKeep}` : ""}
           </div>
         )}
       </div>
@@ -441,11 +431,10 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
           {showOpt && showMoved && <li><span className="swatch outline" style={{ borderColor: MOVED_OUTLINE }} />{T("map.movedMark")}</li>}
         </ul>
       )}
-      {editable && city && shown.hidden.map(id => (
-        <button type="button" className="map-restore" key={id}
-          onClick={() => setEdits(toggleRemove(edits, id, city.buildings))}>
-          {T("map.restore")} {viewById.get(String(id))?.name ?? id}
-        </button>
+      {editable && !showOpt && repairs.map(({ main, name, ok }) => (
+        <p className="map-note" role="status" key={main}>
+          {T(ok ? "map.chainRepair" : "map.chainBroken", { name })}
+        </p>
       ))}
     </div>
   );

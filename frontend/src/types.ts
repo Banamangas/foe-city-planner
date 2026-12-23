@@ -70,6 +70,8 @@ export type EditReport = {
   added: AddedBuilding[];
   warnings: string[];
   not_composable: { members: number[]; names: string[] }[];
+  /** Loose chain pieces attached to their main building. */
+  relinked?: { entity_id: number }[];
   seed: { possible: boolean; reason: string | null };
   space: { region_cells: number; building_cells: number; free_cells: number;
            removed_cells: number; added_cells: number; upload_roads: number;

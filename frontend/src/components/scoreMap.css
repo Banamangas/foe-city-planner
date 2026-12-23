@@ -24,7 +24,8 @@
   color: #173c2b;
   font: 14px system-ui, sans-serif;
 }
-.citymap .score-status, .map-restore {
+.citymap .score-status, .citymap .map-note {
+  margin: 0;
   padding: 7px 10px;
   font-size: 13px;
 }

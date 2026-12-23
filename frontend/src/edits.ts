@@ -139,50 +139,43 @@ export function withAdded(
   return m;
 }
 
-/** The current map under an edit set. Removed buildings and the patches a
- *  removed main sends to store are `off` (drawn hatched). A removed patch's
- *  tail slides into its slot (`moved`), so the space that frees up is at the
- *  END of the chain, not where the user clicked: `freed` lists those cells
- *  (view coordinates, one per grid cell). The report is used only when it was
- *  made for exactly this removal set; otherwise just the removals show. */
-export function editedView(
-  buildings: BuildingView[], edits: Edits, report: EditReport | null, cell: number,
-): { buildings: (BuildingView & { off?: boolean; moved?: boolean })[]; freed: [number, number][] } {
+/** The report, only if it was made for exactly this removal set. */
+export function freshReport(edits: Edits, report: EditReport | null): EditReport | null {
   const removed = new Set(edits.remove);
-  const fresh = report !== null && report.removed.length === removed.size
-    && report.removed.every((id) => removed.has(id));
-  const off = new Set(removed);
-  const shift = new Map<number, [number, number]>();
-  if (fresh) {
-    for (const c of report.cascades) for (const id of c.stored) off.add(id);
-    for (const r of report.reattached) {
-      if (!r.ok || !r.offset) continue;
-      for (const id of r.moved) shift.set(id, r.offset);
-    }
+  return report !== null && report.removed.length === removed.size
+    && report.removed.every((id) => removed.has(id)) ? report : null;
+}
+
+/** The current map under an edit set. Nothing moves: removed buildings and the
+ *  patches a removed main sends to store stay in place, `off` (drawn hatched).
+ *  The server closes the gap in a chain when it optimizes (see chainRepairs). */
+export function editedView(
+  buildings: BuildingView[], edits: Edits, report: EditReport | null,
+): (BuildingView & { off?: boolean })[] {
+  const off = new Set(edits.remove);
+  for (const c of freshReport(edits, report)?.cascades ?? []) for (const id of c.stored) off.add(id);
+  return buildings.map((b) => (off.has(Number(b.id)) ? { ...b, off: true } : b));
+}
+
+/** The chains a removal cut in two, by main building, and whether the run can
+ *  close the gap. `lost`: pieces that stay cut off from their main building. */
+export function chainRepairs(
+  edits: Edits, report: EditReport | null,
+): { repairs: { main: number; name: string; ok: boolean }[]; lost: number[] } {
+  const fresh = freshReport(edits, report);
+  const repairs = new Map<number, { main: number; name: string; ok: boolean }>();
+  const lost = new Set<number>();
+  if (!fresh) return { repairs: [], lost: [] };
+  const removed = new Set(edits.remove);
+  const attached = new Set((fresh.relinked ?? []).map((r) => r.entity_id));
+  for (const r of fresh.reattached) {
+    const left = r.moved.filter((id) => !removed.has(id));
+    if (r.relinked || r.to === null || left.length === 0) continue;
+    const cut = r.ok ? [] : left.filter((id) => !attached.has(id));
+    for (const id of cut) lost.add(id);
+    const ok = cut.length === 0 && !fresh.not_composable.some((c) => c.members.includes(r.to!))
+      && repairs.get(r.to)?.ok !== false;
+    repairs.set(r.to, { main: r.to, name: r.to_name ?? String(r.to), ok });
   }
-  const out: (BuildingView & { off?: boolean; moved?: boolean })[] = [];
-  const cellsOf = (b: BuildingView) => {
-    const cs: string[] = [];
-    for (let x = b.x; x < b.x + b.w; x += cell) for (let y = b.y; y < b.y + b.h; y += cell) cs.push(`${x},${y}`);
-    return cs;
-  };
-  const before = new Set<string>(), after = new Set<string>();
-  for (const b of buildings) {
-    const id = Number(b.id);
-    const d = shift.get(id);
-    if (d) {
-      const nb = { ...b, x: b.x + d[0] * cell, y: b.y + d[1] * cell, moved: true };
-      cellsOf(b).forEach((c) => before.add(c));
-      cellsOf(nb).forEach((c) => after.add(c));
-      out.push(nb);
-    } else if (shift.size && removed.has(id) && fresh
-               && report!.reattached.some((r) => r.ok && r.offset && r.removed === id)) {
-      cellsOf(b).forEach((c) => before.add(c));   // its slot is taken by the tail
-    } else {
-      out.push(off.has(id) ? { ...b, off: true } : b);
-    }
-  }
-  const freed = [...before].filter((c) => !after.has(c))
-    .map((c) => c.split(",").map(Number) as [number, number]);
-  return { buildings: out, freed };
+  return { repairs: [...repairs.values()], lost: [...lost] };
 }

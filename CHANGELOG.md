@@ -5,6 +5,18 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.3
+
+- **Removing a chain piece is clearer.** In step 2, the piece you remove now
+  stays where it is, greyed out like any other building. Click it again to
+  bring it back. The other pieces no longer slide around, and the orange
+  outlines are gone.
+- A message below the map tells you that the remaining pieces will be
+  reconnected when you optimize.
+- **The score follows your clicks.** The chain's score, percentile and colour
+  update as soon as you remove or restore a piece, right under your mouse.
+  Hover over a removed piece to see what bringing it back would change.
+
 ## v1.1.2
 
 - **Safer building list updates.** The publisher checks available API quota

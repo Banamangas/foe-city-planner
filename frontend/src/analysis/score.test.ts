@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeLabel, removalPreview, effectiveArea, heat, percentile, rank, type Snapshot, type Stats } from "./score";
+import { changeLabel, removalPreview, restorePreview, withRemovals, effectiveArea, heat, percentile, rank, type Snapshot, type Stats } from "./score";
 import type { BuildingView } from "../types";
 
 const large: Stats = [3, 5, true, false, [0, 100, 1, 5]];
@@ -92,6 +92,27 @@ it("ranks a connected chain once and keeps each patch's own contribution", () =>
   expect(patch.color).toBe(ranked.byId.get("1")!.color);
   expect(patch.row.percentile).toBe(0);
   expect(rank(map, members, "raw", { fp: 1 }, "total", "city").byId.get("2")!.row.percentile).toBe(100);
+});
+
+it("rescores only the chain that planned removals shorten", () => {
+  const members: Snapshot = { ...data, buildings: {
+    1: { era: "IronAge", stats: [5, 6, true, false, [0, 270]], group: "1" },
+    2: { era: "BronzeAge", stats: [2, 6, false, false, [0, 28]], group: "1" },
+    3: { era: "IronAge", stats: small },
+  } };
+  const ranked = rank(map, members, "raw", { fp: 1 }, "efficiency", "city");
+  const removed = withRemovals(ranked, "efficiency", [2]);
+  for (const id of ["1", "2"]) expect(removed.get(id)!.row).toMatchObject({ total: 270, area: 32.5, chain: { size: 1 } });
+  expect(restorePreview(removed.get("2")!.row)).toEqual({ total: 298, area: 44.5, efficiency: 298 / 44.5 });
+  expect(removed.get("3")).toBe(ranked.byId.get("3"));
+  expect(ranked.byId.get("1")!.row.total).toBe(298);
+  // A piece that can't reach its main building counts as disconnected.
+  const lost = withRemovals(ranked, "efficiency", [], [2]);
+  expect(lost.get("1")!.row.total).toBe(270);
+  expect(lost.get("2")).toMatchObject({ color: heat(null), row: { reason: "chainLoose", percentile: null } });
+  // Without its main building there is no chain to rescore.
+  expect(withRemovals(ranked, "efficiency", [1])).toBe(ranked.byId);
+  expect(withRemovals(ranked, "efficiency", [3])).toBe(ranked.byId);
 });
 
 it("formats efficiency changes without dividing by zero or reversing negative baselines", () => {
