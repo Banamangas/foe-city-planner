@@ -15,7 +15,10 @@ export function normalizeEdits(e: Edits | null | undefined): Edits {
   };
 }
 
-export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0;
+/** The server accepts at most this many copies per addition (MAX_ADD_COUNT). */
+export const MAX_COPIES = 50;
+
+export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
 
 const isTownhall = (buildings: BuildingSummary[], id: number) =>
   buildings.some((b) => Number(b.entity_id) === id && b.is_townhall);
@@ -59,7 +62,7 @@ export const isPatch = (e: CatalogEntry): boolean => !!e.chain_id && !e.is_chain
 
 export function catalogAdd(entry: CatalogEntry, count: number, linkTo?: number): AddSpec {
   const spec: AddSpec = {
-    cityentity_id: entry.id, count: Math.max(1, Math.min(50, Math.round(count) || 1)),
+    cityentity_id: entry.id, count: Math.max(1, Math.min(MAX_COPIES, Math.round(count) || 1)),
     label: entry.name, size: `${entry.length}x${entry.width}`,
   };
   if (linkTo !== undefined) spec.link_to = linkTo;
@@ -72,7 +75,7 @@ export function customAdd(
   const w = Math.round(width), l = Math.round(length);
   return {
     width: w, length: l, needs_road: needsRoad, name: name.trim() || undefined,
-    count: Math.max(1, Math.min(50, Math.round(count) || 1)),
+    count: Math.max(1, Math.min(MAX_COPIES, Math.round(count) || 1)),
     label: name.trim() || `Custom ${w}x${l}`, size: `${w}x${l}`,
   };
 }

@@ -1,0 +1,6 @@
+.space-summary dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 8px 0; }
+.space-summary dt { font-weight: 400; }
+.space-summary dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.space-summary .space-net { font-weight: 600; }
+.space-summary .space-note { margin: 4px 0; font-size: 0.85em; color: #555; }
+.preview-status .btn { margin: 6px 6px 0 0; }

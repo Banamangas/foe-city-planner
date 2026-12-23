@@ -329,16 +329,46 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             search_cache = (key, bundle, (catalog, stored))
             return catalog, stored
 
-    def _edit_city(city: dict, edits, relink_chains: bool = False, *, layout=None,
-                   catalog=None) -> tuple:
-        """(edited layout, report) for a cached city, or raise EditError."""
-        if not isinstance(edits, dict):
-            raise EditError("edits must be an object {remove: [...], add: [...]}")
+    # The loader swaps the whole bundle on refresh. Keep a strong reference
+    # so a recycled Python object address can never validate an old preview.
+    preview_bundle = None
+    bundle_revision = None
+    preview_lock = threading.Lock()
+
+    def _preview_id(city, edits, relink_chains):
+        nonlocal preview_bundle, bundle_revision
+        with preview_lock:
+            bundle = loader._bundled_catalog()
+            if preview_bundle is not bundle:
+                preview_bundle, bundle_revision = bundle, uuid.uuid4().hex
+            inputs = [city["id"], city["upload_revision"], bundle_revision,
+                      edits.get("remove", []), edits.get("add", []),
+                      edits.get("relink", {}), relink_chains]
+        return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+    def _validate_edit_shape(edits, relink_chains):
+        if not isinstance(edits, dict) or edits.keys() - {"remove", "add", "relink"}:
+            raise EditError("expected an edits object with remove, add or relink")
+        if not isinstance(relink_chains, bool):
+            raise EditError("relink_chains must be true or false")
+        for field in ("remove", "add"):
+            if field in edits and not isinstance(edits[field], list):
+                raise EditError(f"{field} must be a list")
+        if "relink" in edits and not isinstance(edits["relink"], dict):
+            raise EditError("relink must map removed chain heads to kept heads")
+
+    def _edit_city(city, edits, relink_chains, *, layout=None, catalog=None):
+        """Recompute the edited layout even for clients without preview IDs."""
+        _validate_edit_shape(edits, relink_chains)
+        token = _preview_id(city, edits, relink_chains)
         if layout is None:
             layout = load_layout_from_dict(city["payload"])
-        return apply_edits(layout, edits.get("remove") or [], edits.get("add") or [],
-                           catalog=catalog or _catalog_for(city), relink=edits.get("relink") or {},
-                           relink_loose=relink_chains)
+        result, report = apply_edits(
+            layout, edits.get("remove", []), edits.get("add", []),
+            catalog=catalog or _catalog_for(city), relink=edits.get("relink", {}),
+            relink_loose=relink_chains)
+        report["preview_id"] = token
+        return result, report
 
     def _edit_error(exc: EditError):
         return jsonify(error=str(exc), **exc.detail), 400
@@ -412,7 +442,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if not isinstance(data, dict):
             return jsonify(error="expected a JSON object"), 400
         city_id = data.get("city_id")
-        if not city_id:
+        if not isinstance(city_id, str) or not city_id:
             return jsonify(error="city_id is required"), 400
         city = cache.get_city(city_id)
         if city is None:
@@ -433,14 +463,16 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if not isinstance(keep, list) or not all(
                 isinstance(i, int) and not isinstance(i, bool) for i in keep):
             return jsonify(error="keep_unconnected must be a list of entity ids"), 400
-        edits = data.get("edits")
-        relink_chains = data.get("relink_chains", True) is not False
+        edits = data.get("edits", {})
+        relink_chains = data.get("relink_chains", True)
+        try:
+            _validate_edit_shape(edits, relink_chains)
+        except EditError as exc:
+            return _edit_error(exc)
         layout = load_layout_from_dict(city["payload"])
         catalog = _catalog_for(city) if relink_chains else None
         has_loose = relink_chains and bool(loose_chain_pieces(layout, catalog))
-        if not has_loose and (not edits or (isinstance(edits, dict)
-                                            and not edits.get("remove")
-                                            and not edits.get("add"))):
+        if not has_loose and not any(edits.values()) and "preview_id" not in data:
             # Unedited city: exactly the historical path.
             try:
                 job_id = jobs.submit(layout, off_road=_off_road(layout, keep), **options)
@@ -453,6 +485,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                                         layout=layout, catalog=catalog)
         except EditError as exc:
             return _edit_error(exc)
+        if "preview_id" in data and data["preview_id"] != report["preview_id"]:
+            return jsonify(error="City, catalogue or edits changed. Retry the preview.",
+                           stale_preview=True), 409
         space = report["space"]
         if not space["fits_without_roads"]:
             return jsonify(
@@ -489,25 +524,32 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         """What an edit set would do, without running anything: buildings to
         store, chain reattachments, the space pre-check and the seed verdict."""
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or not data.get("city_id"):
+        if not isinstance(data, dict) or not isinstance(data.get("city_id"), str) or not data["city_id"]:
             return jsonify(error="city_id is required"), 400
         city = cache.get_city(data["city_id"])
         if city is None:
             return jsonify(error="city not found, load it first"), 400
         try:
-            _, report = _edit_city(city, data.get("edits") or {},
-                                  data.get("relink_chains", True) is not False)
+            _, report = _edit_city(city, data.get("edits", {}),
+                                  data.get("relink_chains", True))
         except EditError as exc:
             return _edit_error(exc)
         return jsonify(report=report)
 
     @app.put("/api/cities/<city_id>/edits")
     def api_cities_edits(city_id):
-        if cache.get_city(city_id) is None:
+        city = cache.get_city(city_id)
+        if city is None:
             return jsonify(error="not found"), 404
         edits = request.get_json(silent=True)
-        if not isinstance(edits, dict):
-            return jsonify(error="expected a JSON object"), 400
+        try:
+            _, report = _edit_city(city, edits, True)
+        except EditError as exc:
+            return _edit_error(exc)
+        if request.headers.get("X-Preview-Id", report["preview_id"]) != report["preview_id"]:
+            return jsonify(error="Retry the preview before saving"), 409
+        # A plan that does not fit yet is still the player's work in progress:
+        # keep it. Preview and /api/optimize are what stop it from running.
         cache.set_edits(city_id, edits)
         return jsonify(ok=True)
 

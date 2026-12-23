@@ -26,6 +26,8 @@ def bundle(destination):
             stats_meta = efficiency.fetch_manifest()
             if stats_meta.get("chain_version") != 1:
                 raise ValueError("Run Building list on main before packaging chain statistics")
+            if stats_meta.get("choice_version") != 1:
+                raise ValueError("Run Building list on main after the API reports 24h productions")
             stats, data = efficiency.download_verified(stats_meta)
             verify_chains(catalog, data)
             # Release builds must have usable offline data even on the first launch.

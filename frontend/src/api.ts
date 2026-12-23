@@ -52,6 +52,11 @@ export function improvementToView(
   return { optimized_roads, buildings };
 }
 
+/** The server answered and said no: sending the same thing again cannot help. */
+export class RefusedError extends Error {
+  constructor(message: string, readonly body: any) { super(message); }
+}
+
 async function jsonPost(path: string, body: unknown): Promise<any> {
   const r = await fetch(path, {
     method: "POST",
@@ -59,6 +64,7 @@ async function jsonPost(path: string, body: unknown): Promise<any> {
     body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 400 && data.error) throw new RefusedError(data.error, data);
   if (!r.ok) throw new Error(data.error ?? `${path} failed (${r.status})`);
   return data;
 }
@@ -123,10 +129,12 @@ export const apiCatalog = (q: string, cityId?: string, lang?: string): Promise<{
   jsonGet(`/api/catalog?q=${encodeURIComponent(q)}${cityId ? `&city_id=${encodeURIComponent(cityId)}` : ""}${lang ? `&lang=${encodeURIComponent(lang)}` : ""}`);
 export const apiPreviewEdits = (cityId: string, edits: Edits): Promise<{ report: EditReport }> =>
   jsonPost("/api/edits/preview", { city_id: cityId, edits });
-export async function apiSaveEdits(cityId: string, edits: Edits): Promise<void> {
-  await fetch(`/api/cities/${encodeURIComponent(cityId)}/edits`, {
-    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edits),
+export async function apiSaveEdits(cityId: string, edits: Edits, preview?: string): Promise<void> {
+  const r = await fetch(`/api/cities/${encodeURIComponent(cityId)}/edits`, {
+    method: "PUT", headers: { "Content-Type": "application/json",
+      ...(preview ? { "X-Preview-Id": preview } : {}) }, body: JSON.stringify(edits),
   });
+  if (!r.ok) throw new Error("Cannot save edits");
 }
 export const apiStop = (jobId: string): Promise<any> => jsonPost(`/api/stop/${jobId}`, {});
 export const apiCities = (): Promise<CityListItem[]> => jsonGet("/api/cities");

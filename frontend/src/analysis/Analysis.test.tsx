@@ -187,7 +187,7 @@ it("rescores a chain in place when a piece is removed and restores it with a sec
   expect(tiles.get(0)?.color).not.toBe(before);
   expect(tiles.get(0)?.color).toBe(tiles.get(40)?.color);
   act(() => useCityStore.getState().setEditReport({
-    removed: [1], cascades: [], not_composable: [], space: { fits_without_roads: true },
+    removed: [1], to_store: [], added: [], cascades: [], not_composable: [], space: { fits_without_roads: true },
     reattached: [{ removed: 1, moved: [2], to: 0, to_name: "Farm", ok: true, offset: [-2, 0] }],
   } as unknown as EditReport));
   screen.getByText("Farm: the remaining pieces of this chain will be reconnected when you optimize.");

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiOptimizeResult, apiOptions, apiStop, openStream } from "../../api";
+import { PreviewStatus, useEditPreview, canSubmitEdits } from "../../components/EditPreview";
+import { forServer } from "../../edits";
 import { useCityStore } from "../../stores/cityStore";
 import {
   afterRun, buildOptimizeBody, CUSTOM_MAX, CUSTOM_MIN, DEFAULT_MINUTES, PHASE_STEPS, phaseIndex,
@@ -48,6 +50,7 @@ export function OptimizeStep() {
   const keepUnconnected = useWizardStore((s) => s.keepUnconnected);
   const city = useCityStore((s) => s.city);
   const edits = useCityStore((s) => s.edits);
+  const ready = useEditPreview();
 
   const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
   const [custom, setCustom] = useState(false);
@@ -169,23 +172,25 @@ export function OptimizeStep() {
   };
 
   const start = async () => {
-    if (!city || !best || starting) return;
+    const state = useCityStore.getState();
+    if (!city || !best || starting || state.edits !== edits || !canSubmitEdits(state)) return;
     setNotice(null);
     setStarting(true);
     const body = buildOptimizeBody({
       cityId: city.city_id,
       best,
       minutes,
-      edits,
+      edits: forServer(edits),
       keepUnconnected: keepUnconnected ?? [],
       allCores,
     });
+    if (state.editReport) body.preview_id = state.editReport.preview_id;
     let r = await apiOptimizeResult(body);
     let decision = startDecision(r, false);
     if (typeof decision === "object") {
       const finished = await stopAndWait(decision.stopThenRetry);
       if (!aliveRef.current) return;
-      if (!finished) {
+      if (!finished || useCityStore.getState().edits !== edits) {
         setStarting(false);
         setNotice({ kind: "busy" });
         return;
@@ -193,8 +198,16 @@ export function OptimizeStep() {
       r = await apiOptimizeResult(body);
       decision = startDecision(r, true);
     }
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || useCityStore.getState().edits !== edits) {
+      if (r.ok) apiStop(r.job_id).catch(() => {});
+      if (aliveRef.current) setStarting(false);
+      return;
+    }
     setStarting(false);
+    if (!r.ok && r.body?.stale_preview) {
+      state.setEditReport(null, "retry");
+      return;
+    }
     if (decision !== "started" || !r.ok) {
       const space = !r.ok ? r.body?.space : null;
       if (space && space.fits_without_roads === false) {
@@ -244,6 +257,7 @@ export function OptimizeStep() {
   return (
     <section className="step-body">
       <h2>{t("step.optimize")}</h2>
+      {!ready && <PreviewStatus />}
       {!running && (
         <div className="run-setup">
           <h3>{t("run.title")}</h3>
@@ -299,7 +313,7 @@ export function OptimizeStep() {
           <button
             type="button"
             className="btn primary"
-            disabled={!city || !best || starting}
+            disabled={!city || !best || starting || !ready}
             onClick={start}
           >
             {starting ? t("run.starting") : t("run.start")}

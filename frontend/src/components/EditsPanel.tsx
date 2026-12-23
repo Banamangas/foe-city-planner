@@ -1,9 +1,11 @@
+import { PreviewStatus, useEditPreview } from "./EditPreview";
+import { SpaceSummary } from "./SpaceSummary";
 import { BuildingPicture } from "./BuildingPicture";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
-import { apiCatalog, apiPreviewEdits, apiSaveEdits } from "../api";
+import { apiCatalog } from "../api";
 import {
-  addAt, catalogAdd, chainMains, chainNotices, customAdd, dropAddAt, forServer, isEmptyEdits,
+  addAt, catalogAdd, chainMains, chainNotices, customAdd, dropAddAt, isEmptyEdits,
   isPatch, setRelink, setRemoved,
 } from "../edits";
 import type { CatalogEntry } from "../types";
@@ -17,32 +19,8 @@ export function EditsPanel() {
   const edits = useCityStore((s) => s.edits);
   const setEdits = useCityStore((s) => s.setEdits);
   const report = useCityStore((s) => s.editReport);
-  const editError = useCityStore((s) => s.editError);
-  const setEditReport = useCityStore((s) => s.setEditReport);
   const summaryById = useCityStore((s) => s.summaryById);
-  const savedFor = useRef<string | null>(null);
-
-  // Save + preview, debounced. The first run after a city load only previews
-  // (the edits came from the server).
-  useEffect(() => {
-    if (!city) return;
-    const cityId = city.city_id;
-    const skipSave = savedFor.current !== cityId;
-    savedFor.current = cityId;
-    const t = setTimeout(() => {
-      const body = forServer(edits);
-      if (!skipSave) apiSaveEdits(cityId, body).catch(() => {});
-      if (isEmptyEdits(edits)) { setEditReport(null); return; }
-      apiPreviewEdits(cityId, body)
-        .then((r) => { if (useCityStore.getState().city?.city_id === cityId) setEditReport(r.report); })
-        .catch((err) => {
-          if (useCityStore.getState().city?.city_id === cityId) {
-            setEditReport(null, err instanceof Error ? err.message : String(err));
-          }
-        });
-    }, 250);
-    return () => clearTimeout(t);
-  }, [city?.city_id, edits]);
+  useEditPreview(true);
 
   if (!city) return null;
   const nameOf = (id: number) => summaryById.get(String(id))?.name ?? String(id);
@@ -52,11 +30,7 @@ export function EditsPanel() {
   return (
     <div className="panel">
       <h3>City edits</h3>
-      <div className="edit-summary">
-        <span>removed {edits.remove.length}{sp ? ` (${sp.removed_cells} cells)` : ""}</span>
-        <span>added {edits.add.reduce((n, a) => n + a.count, 0)}{sp ? ` (${sp.added_cells} cells)` : ""}</span>
-        {sp && <span>free after edits {sp.free_cells}</span>}
-      </div>
+      <SpaceSummary />
       {isEmptyEdits(edits) && (
         <div className="sub">Click buildings on the map or use "remove" in the list; add new ones below.</div>
       )}
@@ -80,7 +54,7 @@ export function EditsPanel() {
             : `No instant first result: ${report.seed.reason}.`}
         </div>
       )}
-      {editError && <div className="error">{editError}</div>}
+      <PreviewStatus />
 
       {notices.map((n, i) => (
         <div key={i} className={n.kind === "warn" ? "edit-notice warn" : "edit-notice"}>

@@ -345,3 +345,55 @@ def test_relink_loose_never_raises_and_reports_not_rigid(monkeypatch):
     out, rep = apply_edits(lay, [], catalog=CAT, relink_loose=True)
     assert rep["relink_failed"][0]["reason"] == "not_rigid"
     assert rep["relinked"] == [] and _pos(out, 11) == (12, 3)
+
+
+# -- SPACE-03: the numbers in the changes panel -------------------------------
+
+def _balance(layout, remove=(), add=()):
+    out, rep = apply_edits(layout, list(remove), list(add), catalog=CAT)
+    sp = rep["space"]
+    before = len(layout.region.cells) - sum(
+        b.footprint.width * b.footprint.length for b in layout.buildings)
+    # The balance always explains the change in free squares.
+    assert sp["free_cells"] == before + sp["removed_cells"] - sp["added_cells"]
+    ids = [b["entity_id"] for b in rep["to_store"]]
+    assert len(ids) == len(set(ids))
+    assert len(out.buildings) == len(layout.buildings) - len(ids) + len(rep["added"])
+    return sp, ids
+
+
+def _plain(eid, x, y, w, l):
+    return Building(eid, f"P{w}x{l}", "decoration", Footprint(x, y, w, l), False, 1,
+                    False, None, None, f"P#{eid}")
+
+
+def test_three_2x3_out_and_four_2x2_in_leave_two_more_free_squares():
+    lay = _city()
+    lay.buildings.extend(_plain(50 + i, 2 * i, 4, 2, 3) for i in range(3))
+    sp, ids = _balance(lay, [50, 51, 52], [{"width": 2, "length": 2, "count": 4}])
+    assert (len(ids), sp["removed_cells"], sp["added_cells"]) == (3, 18, 16)
+    assert sp["removed_cells"] - sp["added_cells"] == 2
+
+
+def test_space_balance_of_chains_roads_and_limits():
+    lay = _city()
+    zero, _ = _balance(lay)
+    assert zero["removed_cells"] == zero["added_cells"] == 0
+    # The main building takes its three 1x2 pieces along, once each, even
+    # when one of them was also clicked.
+    for clicked in ([10], [10, 12], [12, 10]):
+        sp, ids = _balance(lay, clicked)
+        assert sorted(ids) == [10, 11, 12, 13] and sp["removed_cells"] == 4 + 3 * 2
+    # A middle piece leaves alone: the rest slide and cost nothing.
+    sp, ids = _balance(lay, [12])
+    assert ids == [12] and sp["removed_cells"] == 2
+    # Exact fit, then one square too many.
+    free = zero["free_cells"]
+    fill = [{"width": 1, "length": 1, "count": min(50, free - i)} for i in range(0, free, 50)]
+    sp, _ = _balance(lay, [], fill)
+    assert sp["free_cells"] == 0 and sp["fits_without_roads"] and sp["overflow"] == 0
+    sp, _ = _balance(lay, [], fill + [{"width": 1, "length": 1}])
+    assert not sp["fits_without_roads"] and sp["overflow"] == 1
+    # Double-lane roads are counted as the squares they cover.
+    lay.roads.update({(x, 3): 2 for x in range(20)} | {(x, 2): 2 for x in range(20)})
+    assert _balance(lay)[0]["upload_roads"] == 40

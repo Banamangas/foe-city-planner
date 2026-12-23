@@ -4,6 +4,7 @@ Run as python -m scripts.update_efficiency. Only the scheduled publisher needs
 FOE_API_KEY. The player app never imports this module.
 """
 import argparse
+from collections import Counter
 import gzip
 import hashlib
 import json
@@ -30,6 +31,13 @@ def compact(item):
     raw = {**a["extra"], **a["metrics"]}
     if "population" in raw:
         raw["Population"] = raw["population"]
+    # "Pick one of these productions": the plain totals add up every option.
+    # The API gives the totals of the 24h option as replacements, not deltas.
+    choice = a.get("production_choice") or {}
+    if choice.get("status") == "resolved":
+        if choice.get("selected_seconds") != 86400 or not choice.get("values"):
+            raise ValueError(f"Unusable production choice for {cid} at {era}")
+        raw.update(choice["values"])
     values = []
     for i, key in enumerate(METRICS):
         n = raw.get(key, 0)
@@ -70,12 +78,17 @@ def pages_needed(meta, previous, force, *, require_chains=True):
         raise ValueError("Chain-aware API required for publication")
     if chain_version not in (0, 1) or (previous or {}).get("chain_version", 0) > chain_version:
         raise ValueError("Chain-aware API required. Keeping previous statistics.")
+    # An API without the 24h totals is accepted until the first snapshot has them.
+    choice_version = meta.get("production_choice_version", 0)
+    if choice_version not in (0, 1) or (previous or {}).get("choice_version", 0) > choice_version:
+        raise ValueError("The API no longer reports 24h productions. Keeping previous statistics.")
     total = meta["record_counts"]["building_eras"]
     if not version or type(total) is not int or not 0 < total <= 250_000:
         raise ValueError("Invalid source manifest")
     if (not force and previous and not previous.get("bootstrap")
             and previous.get("schema") == SCHEMA
             and previous.get("chain_version") == chain_version
+            and previous.get("choice_version", 0) == choice_version
             and previous.get("version") == version and previous.get("total") == total):
         return 0
     return math.ceil(total / PAGE_SIZE)
@@ -91,6 +104,8 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
         return False
     version = meta["data_updated_at"]
     chain_version = meta.get("chain_bonus_version", 0)
+    choice_version = meta.get("production_choice_version", 0)
+    choices = Counter()
     total = meta["record_counts"]["building_eras"]
     offset, rows = 0, []
     source_keys = set()
@@ -108,6 +123,8 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
             row = compact(item)
             if row is not None:
                 rows.append(row)
+                if choice := item["analysis"].get("production_choice"):
+                    choices[choice["status"]] += 1
                 collect_chain(chains, item)
                 for section in ("metrics", "extra"):
                     source_keys.update(k for k, v in item["analysis"][section].items()
@@ -119,7 +136,12 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
     links = {cid for cid, member in chains.items() if member["role"] == "link"}
     if (chain_version and not links) or len(links) < (previous or {}).get("chain_links", 0):
         raise ValueError("Incomplete chain data")
+    if choice_version and choices["resolved"] < max(1, (previous or {}).get("choices", 0) * .9):
+        raise ValueError("Incomplete 24h production data")
     data = {"schema": SCHEMA, "version": version, "metrics": METRICS, "rows": rows, "chains": chains}
+    if choice_version:
+        data["choice_version"] = choice_version
+    print(f"24h productions: {choices['resolved']} resolved, {choices['unresolved']} unresolved")
     blob = gzip.compress(json.dumps(data, separators=(",", ":"), allow_nan=False).encode(), mtime=0)
     decode(blob)
     if catalog is not None:
@@ -128,6 +150,7 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
         report_chains(chains)
     manifest = {"schema": SCHEMA, "version": version, "count": len(rows),
                 "chain_version": chain_version, "chain_links": len(links),
+                "choice_version": choice_version, "choices": choices["resolved"],
                 "total": total, "quality": quality, "sha256": hashlib.sha256(blob).hexdigest()}
     output.mkdir(parents=True, exist_ok=True)
     (output / ASSET).write_bytes(blob)

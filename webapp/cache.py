@@ -31,6 +31,8 @@ class CityCache:
             );
         """)
         cols = {r[1] for r in self._conn.execute("PRAGMA table_info(cities)")}
+        if "upload_revision" not in cols:
+            self._conn.execute("ALTER TABLE cities ADD COLUMN upload_revision TEXT")
         if "edits" not in cols:   # databases created before plan E
             self._conn.execute("ALTER TABLE cities ADD COLUMN edits TEXT")
         if "name" not in cols:    # databases created before plan X
@@ -44,8 +46,9 @@ class CityCache:
             # Upsert, not REPLACE: re-loading the same file keeps its saved edits
             # (and its file name when the reload does not say one).
             self._conn.execute(
-                "INSERT INTO cities (id, payload, buildings, region_cells, road_estimate, name) "
-                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+                "INSERT INTO cities (id, payload, buildings, region_cells, road_estimate, name, upload_revision) "
+                "VALUES (?, ?, ?, ?, ?, ?, hex(randomblob(16))) ON CONFLICT(id) DO UPDATE SET "
+                "upload_revision = excluded.upload_revision, "
                 "payload = excluded.payload, buildings = excluded.buildings, "
                 "region_cells = excluded.region_cells, road_estimate = excluded.road_estimate, "
                 "name = COALESCE(excluded.name, cities.name)",
@@ -68,6 +71,7 @@ class CityCache:
         return {
             "id": row["id"],
             "payload": json.loads(row["payload"]),
+            "upload_revision": row["upload_revision"],
             "buildings": json.loads(row["buildings"]),
             "region_cells": row["region_cells"],
             "road_estimate": row["road_estimate"],

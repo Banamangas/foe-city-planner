@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addOne, changesSummary, removeAdded } from "./edits";
+import { addOne, atLimit, changesSummary, removeAdded } from "./edits";
 import { clickTogglesRemoval, mapLabels } from "../components/CityMap";
 import type { CatalogEntry, Edits } from "../types";
 
@@ -21,6 +21,14 @@ describe("step 2 edit helpers", () => {
     expect(twice.add).toHaveLength(1);
     expect(twice.add[0].count).toBe(2);
     expect(addOne(twice, entry("B")).add).toHaveLength(2);
+  });
+  it("atLimit flips at the 50th copy of that building only", () => {
+    let e = empty();
+    for (let i = 0; i < 49; i++) e = addOne(e, entry("A"));
+    expect(atLimit(e, entry("A"))).toBe(false);
+    e = addOne(e, entry("A"));
+    expect(atLimit(e, entry("A"))).toBe(true);
+    expect(atLimit(e, entry("B"))).toBe(false);
   });
   it("removeAdded drops the row", () => {
     const e = addOne(addOne(empty(), entry("A")), entry("B"));

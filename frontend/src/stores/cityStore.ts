@@ -59,7 +59,8 @@ export const useCityStore = create<CityState>((set, get) => ({
   edits: normalizeEdits(null),
   editReport: null,
   editError: "",
-  setEdits: (edits) => set({ edits }),
+  // A fresh object also invalidates requests for a previous identical upload.
+  setEdits: (edits) => set({ edits: normalizeEdits(edits), editReport: null, editError: "" }),
   setEditReport: (report, error = "") => set({ editReport: report, editError: error }),
   setCity: (resp) =>
     set({
