@@ -72,6 +72,10 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 
 ## v1.1.3 — Make edit previews trustworthy
 
+**Chain removal on the step 2 map**
+
+- [ ] **CHAIN-05** Keep a removed chain piece in place, greyed out and clickable. Update the chain's score, percentile and colour from the planned removals, and say below the map that the remaining pieces are reconnected during the run. Never promise a repair the edit report marks as failed. Keep the comparison group and Analyze city on the original upload.
+
 **PR A · Validation and tests**
 
 - [ ] **SAFE-01** Expand [Planner checks](../.github/workflows/checks.yml) beyond the current Python subset. Cover editing, API previews, optimizer submission, chains, legality, v3 export and reload, sessions and cancellation. Keep frontend tests and the production build. Run the longer suite separately. Test the checks with a deliberately failing fixture on a temporary branch.
@@ -283,6 +287,7 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-23 | BASE-06–08 | [#53](https://github.com/Banamangas/foe-city-planner/pull/53) mapped player feedback to releases. Inspected Great Building levels, multiplier flags, production options and land data. | PROD-01 first. Confirm INPUT-04–06 before claiming complete effects or unlock eligibility. |
 | 2026-12-23 | PUB-02, CHAIN-03 | #52 merged. The [first forced run](https://github.com/Banamangas/foe-city-planner/actions/runs/51335409982) stopped on HTTP 429 after uploading geometry. [#54](https://github.com/Banamangas/foe-city-planner/pull/54) covered that case offline and saved 25 admitted requests in the replay. | Deploy API headers and verify a live refresh after #54 merges. Keep CHAIN-03 and CHAIN-04 open. |
 | 2026-12-23 | CHAIN-03–04, PUB-03 | [Desktop #12](https://github.com/Banamangas/foe-city-planner/actions/runs/51344121630) packaged the successful #33 retry. Windows, Linux and macOS contained identical data. Each native test produced 30 layouts and reduced road tiles from 24 to 4. Release notes extracted successfully. | Review the native apps, tag the tested revision and verify the draft. Check quota headers with the next normal refresh. |
+| 2026-12-23 | CHAIN-05 | Branch `claude/project-thread-w3hbjw` on [a183a06](https://github.com/Banamangas/foe-city-planner/commit/a183a06). All 54 mid-chain removals tried across 30 local exports were reconnected by the server. A synthetic run returned every layout with the chain reconnected. Before and after compared in the browser, in English and French. | Review, then check the packaged app. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 

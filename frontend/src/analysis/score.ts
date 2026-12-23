@@ -125,7 +125,40 @@ export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
   // Build once per ranking. Panning, hovering and marking removals can
   // then look up individual colours without searching or reranking rows.
   const byId = new Map(rows.map(row => [row.id, { row, color: heat(row.percentile) }]));
-  return { rows, byId, count: scored.length, population: population.length };
+  return { rows, byId, count: scored.length, population: population.length, scale: population };
+}
+
+type Ranked = Pick<ReturnType<typeof rank>, "byId" | "scale">;
+
+/** Scores of the chains that planned removals shorten, over the original
+ *  ranking. The comparison group stays the original city, so other buildings
+ *  keep their colour. `lost` pieces no longer reach their main building.
+ *  A chain whose main building is removed keeps its original score. */
+export function withRemovals({ byId, scale }: Ranked, metric: Metric, remove: number[], lost: number[] = []) {
+  const removed = new Set(remove.map(String)), loose = new Set(lost.map(String));
+  const heads = new Set<string>();
+  for (const id of [...removed, ...loose]) {
+    const head = byId.get(id)?.row.chain?.head;
+    if (head !== undefined && !removed.has(head)) heads.add(head);
+  }
+  if (!heads.size) return byId;
+  const next = new Map(byId);
+  for (const head of heads) {
+    const members = [...byId.values()].map(s => s.row).filter(r => r.chain?.head === head);
+    const kept = members.filter(r => !removed.has(r.id) && !loose.has(r.id));
+    const total = kept.reduce((sum, r) => sum + r.chain!.ownTotal, 0);
+    const area = kept.reduce((sum, r) => sum + r.chain!.ownArea, 0);
+    const values = { total, area, efficiency: total / area };
+    const rank = percentile(scale, values[metric]);
+    for (const row of members) {
+      const cut = loose.has(row.id) && !removed.has(row.id);
+      const updated: Row = cut
+        ? { ...row, stats: undefined, chain: undefined, percentile: null, reason: "chainLoose" }
+        : { ...row, ...values, percentile: rank, chain: { ...row.chain!, size: kept.length } };
+      next.set(row.id, { row: updated, color: heat(updated.percentile) });
+    }
+  }
+  return next;
 }
 
 const stops = [[216, 72, 60], [243, 145, 66], [250, 216, 102], [143, 201, 111], [30, 163, 109]];
@@ -146,6 +179,13 @@ export function removalPreview(row: Row) {
   const area = row.area - part.ownArea;
   const efficiency = total / area;
   return { total, area, efficiency };
+}
+
+/** Putting a removed piece back into its shortened chain. */
+export function restorePreview(row: Row) {
+  const total = row.total + row.chain!.ownTotal;
+  const area = row.area + row.chain!.ownArea;
+  return { total, area, efficiency: total / area };
 }
 
 export function changeLabel(before: number, after: number, fmt: (n: number) => string, percent = false) {
