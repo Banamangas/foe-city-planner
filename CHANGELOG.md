@@ -7,6 +7,10 @@ text, and refuses to make a release without one: add a section
 
 ## v1.1.2
 
+- **Safer building list updates.** The publisher checks available API quota
+  before bulk downloads and stops before uploading either dataset if the API
+  throttles the refresh after a short retry or asks for a longer wait.
+
 - **Compare complete chains.** Connected pieces share one score and colour
   with their main building. Select a member in Analyze city or hover on
   the playstyle map to highlight the chain. A diamond marks the main building.
