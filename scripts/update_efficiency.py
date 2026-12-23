@@ -8,20 +8,13 @@ import gzip
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
-from urllib.request import Request, urlopen
 
 from foeopt.efficiency import ASSET, MANIFEST, METRICS, ORDER, SCHEMA, decode
+from scripts.catalog_api import Client
 from scripts.statistics_quality import check, read_previous, report_chains, verify_chains
 
-BASE = "https://foe-buildings.duckdns.org/api/v1/catalogue/"
-
-
-def request(path):
-    req = Request(BASE + path, headers={"X-API-Key": os.environ["FOE_API_KEY"]})
-    with urlopen(req, timeout=90) as response:
-        return json.load(response)
+PAGE_SIZE = 1000
 
 
 def compact(item):
@@ -70,28 +63,42 @@ def collect_chain(chains, item):
         member.setdefault("bonuses", {})[era] = values
 
 
-def build(output, previous=None, force=False, fetch=request, *, catalog=None):
-    meta = fetch("manifest")
+def pages_needed(meta, previous, force, *, require_chains=True):
     version = meta["data_updated_at"]
     chain_version = meta.get("chain_bonus_version", 0)
-    if catalog is not None and chain_version != 1:
+    if require_chains and chain_version != 1:
         raise ValueError("Chain-aware API required for publication")
     if chain_version not in (0, 1) or (previous or {}).get("chain_version", 0) > chain_version:
         raise ValueError("Chain-aware API required. Keeping previous statistics.")
     total = meta["record_counts"]["building_eras"]
-    if not version or not 0 < total <= 250_000:
+    if not version or type(total) is not int or not 0 < total <= 250_000:
         raise ValueError("Invalid source manifest")
     if (not force and previous and not previous.get("bootstrap")
             and previous.get("schema") == SCHEMA
             and previous.get("chain_version") == chain_version
             and previous.get("version") == version and previous.get("total") == total):
-        return False
+        return 0
+    return math.ceil(total / PAGE_SIZE)
 
+
+def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=None, client=None):
+    if fetch is None:
+        client = client or Client()
+        fetch = client.catalogue
+    if meta is None:
+        meta = fetch("manifest")
+    if not pages_needed(meta, previous, force, require_chains=catalog is not None):
+        return False
+    version = meta["data_updated_at"]
+    chain_version = meta.get("chain_bonus_version", 0)
+    total = meta["record_counts"]["building_eras"]
     offset, rows = 0, []
     source_keys = set()
     chains = {}
     while offset < total:
-        page = fetch(f"buildings?view=analysis&include_raw=false&limit=1000&offset={offset}")
+        if client is not None:
+            client.require(math.ceil((total - offset) / PAGE_SIZE))
+        page = fetch(f"buildings?view=analysis&include_raw=false&limit={PAGE_SIZE}&offset={offset}")
         items = page["buildings"]
         if (page["data_updated_at"] != version or page["total"] != total
                 or page["offset"] != offset or page["count"] != len(items)
