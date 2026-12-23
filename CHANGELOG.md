@@ -7,6 +7,15 @@ text, and refuses to make a release without one: add a section
 
 ## v1.1.3
 
+- **Removing a chain piece is clearer.** In step 2, the piece you remove now
+  stays where it is, greyed out like any other building. Click it again to
+  bring it back. The other pieces no longer slide around, and the orange
+  outlines are gone.
+- A message below the map tells you that the remaining pieces will be
+  reconnected when you optimize.
+- **The score follows your clicks.** The chain's score, percentile and colour
+  update as soon as you remove or restore a piece, right under your mouse.
+  Hover over a removed piece to see what bringing it back would change.
 - **Check changes before starting.** Both editors clear stale previews when
   you change or reload a city. Retry a failed check or undo the changes.
   The server rechecks the plan before saving edits or starting a run.

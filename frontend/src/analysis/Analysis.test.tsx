@@ -166,31 +166,38 @@ it("paints the same ranks as the dialog and lets players remove and restore the 
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it("targets the visible chain piece and keeps the hidden piece restorable", async () => {
-  const { canvas, click } = editor();
+it("rescores a chain in place when a piece is removed and restores it with a second click", async () => {
+  request.mockResolvedValue({ ok: true, json: async () => ({ ...data,
+    reference: [...data.reference, [2, 2, false, false, [0, 2.7]]], buildings: {
+    0: { ...data.buildings[0], group: "0" }, 1: { ...data.buildings[1], group: "0" },
+    2: { ...data.buildings[1], group: "0" },
+  } }) });
+  const { canvas, tiles, click } = editor();
   fireEvent.change(screen.getByLabelText("Colours"), { target: { value: "score" } });
   await screen.findByLabelText("Playstyle");
-  click(160);
+  const before = tiles.get(0)?.color;
+  fireEvent.mouseMove(canvas, { clientX: 450, clientY: 320 });
+  screen.getByText(/3.75 → 3.125 per tile/);
+  click(450);
+  // The tooltip stays open and the rest of the chain takes its new colour.
+  screen.getByText("3.125");
+  screen.getByText(/With this piece back · 3.125 → 3.75 per tile/);
+  screen.getByText(/removed \(click to keep\)/);
+  expect(tiles.get(20)?.alpha).toBe(0.25);
+  expect(tiles.get(0)?.color).not.toBe(before);
+  expect(tiles.get(0)?.color).toBe(tiles.get(40)?.color);
   act(() => useCityStore.getState().setEditReport({
-    removed: [0], cascades: [], space: { fits_without_roads: true },
-    reattached: [{ removed: 0, moved: [1], ok: true, offset: [-2, 0] }],
+    removed: [1], cascades: [], not_composable: [], space: { fits_without_roads: true },
+    reattached: [{ removed: 1, moved: [2], to: 0, to_name: "Farm", ok: true, offset: [-2, 0] }],
   } as unknown as EditReport));
+  screen.getByText("Farm: the remaining pieces of this chain will be reconnected when you optimize.");
+  expect([...tiles.keys()].sort((a, b) => a - b)).toEqual([0, 20, 40]);
   fireEvent.mouseMove(canvas, { clientX: 160, clientY: 320 });
-  screen.getByText("Forge");
-  screen.getByText("Restore Farm");
-  click(450); // now vacant
-  expect(useCityStore.getState().edits.remove).toEqual([0]);
-  click(160); // now Forge
-  expect(useCityStore.getState().edits.remove).toEqual([0, 1]);
-  click(450); // undo second removal
-  expect(useCityStore.getState().editReport).toBeNull();
-  // Once the fresh preview shifts Forge again, Farm needs its separate action.
-  act(() => useCityStore.getState().setEditReport({
-    removed: [0], cascades: [], space: { fits_without_roads: true },
-    reattached: [{ removed: 0, moved: [1], ok: true, offset: [-2, 0] }],
-  } as unknown as EditReport));
-  fireEvent.click(screen.getByText("Restore Farm"));
+  screen.getByText(/Chain of 2/);
+  click(450);
   expect(useCityStore.getState().edits.remove).toEqual([]);
+  expect(tiles.get(0)?.color).toBe(before);
+  expect(screen.queryByText(/will be reconnected/)).toBeNull();
 });
 
 it("retries a missing snapshot in French and leaves normal colours available", async () => {

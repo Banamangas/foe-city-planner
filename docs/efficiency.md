@@ -3,12 +3,15 @@
 On step 2, **Buildings**, select **Colours → Playstyle** above the map.
 Choose a preset, comparison group and ranking metric. Hover over a building
 to see its score and percentile. Click to mark it for removal and click
-again to keep it. Hatching marks removals. If a chain slides into a removed
-piece’s slot, use **Restore** below the map to bring that piece back.
+again to keep it. Hatching marks removals. A removed chain piece stays in
+place, and a message below the map says that the rest of its chain will be
+reconnected during the optimization.
 
 Choose **Analyze city** for the larger view and weight editor. The map and
-dialog share the same controls and colours. Scores use the original upload
-so marking removals never changes the reference group. The same controls
+dialog share the same controls. The comparison group is always the original
+upload, so marking removals never changes how other buildings rank. Removing
+a chain piece updates the score and colour of that chain on the step 2 map.
+**Analyze city** keeps showing the original city. The same controls
 are available on the current city in advanced mode.
 
 In the full analysis, start with the lowest entries on the right, or select a building on the map.
@@ -42,8 +45,9 @@ Select a piece to compare the total, effective area and score per tile with
 and without that piece. The efficiency change is a percentage for positive
 starting scores and an absolute change otherwise. The estimate assumes the
 other pieces stay connected. Removing the main building can put pieces
-into storage or move them to another main. Both maps use the original city
-throughout editing and preview one removal at a time.
+into storage or move them to another main. On the step 2 map, the preview
+starts from the chain without the pieces you already removed. Hovering over
+a removed piece shows the effect of putting it back.
 
 A broken link on grey marks a disconnected piece. A connected group stays
 unrated if its main building is ambiguous, required data is absent or the
