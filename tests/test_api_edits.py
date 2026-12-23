@@ -242,3 +242,43 @@ def test_catalog_reuse_does_not_bleed_into_another_city(client, city_id):
     for key, name in [(city_id, "House"), (cid, "Special dwelling"), (city_id, "House")]:
         rows = client.get(f"/api/catalog?city_id={key}&q=house").get_json()["results"]
         assert next(row for row in rows if row["id"] == "HOUSE")["name"] == name
+
+
+@pytest.mark.parametrize("edits", [
+    [], {"remove": "2"}, {"remove": [2.4]}, {"remove": [True]}, {"add": {}},
+    {"add": [{"cityentity_id": ["HOUSE"]}]}, {"relink": [2]}, {"relink": {"2": 3}},
+    {"remove": [3], "add": [{"width": 1, "length": 1, "count": True}]},
+    {"add": [{"cityentity_id": "DECO", "count": 1.5}]}, {"addition": [2]},
+])
+def test_bad_edits_never_queue_or_overwrite(client, city_id, spy, edits):
+    saved = {"remove": [3]}
+    url = f"/api/cities/{city_id}/edits"
+    assert client.put(url, json=saved).status_code == 200
+    for route in ("/api/edits/preview", "/api/optimize"):
+        response = client.post(route, json={"city_id": city_id, "edits": edits})
+        assert response.status_code == 400 and response.get_json()["error"]
+    assert client.put(url, json=edits).status_code == 400
+    assert client.get(f"/api/cities/{city_id}").get_json()["edits"] == saved
+    assert not spy
+
+
+def test_preview_revision(client, city_id, spy):
+    from foeopt import loader
+    body = {"city_id": city_id, "edits": {"remove": [3]}}
+    def preview():
+        return client.post("/api/edits/preview", json=body).get_json()["report"]["preview_id"]
+
+    token = preview()
+    for change in ({"edits": {"remove": [2]}}, {"relink_chains": False}, {"edits": {}}):
+        res = client.post("/api/optimize", json={**body, **change, "preview_id": token})
+        assert res.status_code == 409 and res.get_json()["stale_preview"]
+    client.post("/api/load", json=_payload())
+    assert client.post("/api/optimize", json={**body, "preview_id": token}).status_code == 409
+    assert client.put(f"/api/cities/{city_id}/edits", json=body["edits"],
+                      headers={"X-Preview-Id": token}).status_code == 409
+    token = preview()
+    loader._bundled_catalog.cache_clear()
+    assert client.post("/api/optimize", json={**body, "preview_id": token}).status_code == 409
+    assert not spy
+    assert client.post("/api/optimize", json={**body, "preview_id": preview()}).status_code == 200
+    assert len(spy) == 1

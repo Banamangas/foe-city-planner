@@ -15,7 +15,7 @@ export function normalizeEdits(e: Edits | null | undefined): Edits {
   };
 }
 
-export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0;
+export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
 
 const isTownhall = (buildings: BuildingSummary[], id: number) =>
   buildings.some((b) => Number(b.entity_id) === id && b.is_townhall);

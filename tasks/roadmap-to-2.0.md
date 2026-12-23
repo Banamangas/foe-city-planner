@@ -12,7 +12,7 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | --- | --- | --- | --- |
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
 | v1.1.2 | Chains, offline upgrade and one-piece comparison | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) merged, automated desktop checks passed | Release owner review and tagging |
-| v1.1.3 | Regression checks, square counts and the 24h production fix | Next | Edit report and verified API projection |
+| v1.1.3 | Regression checks, square counts and the 24h production fix | In progress | Edit report and verified API projection |
 | v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Planned in stages | v1.1.3 and game evidence |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
@@ -74,9 +74,9 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 
 **PR A · Validation and tests**
 
-- [ ] **SAFE-01** Expand [Planner checks](../.github/workflows/checks.yml) beyond the current Python subset. Cover editing, API previews, optimizer submission, chains, legality, v3 export and reload, sessions and cancellation. Keep frontend tests and the production build. Run the longer suite separately. Test the checks with a deliberately failing fixture on a temporary branch.
-- [ ] **SAFE-02** Tie each preview to the loaded upload revision, normalized edits, relinking choices and data revision. Ignore stale responses after a new edit, reimport or undo. Clear outdated totals immediately. Prevent an edited run from advancing with a pending, failed or mismatched preview. Provide Retry and Undo. Keep the unedited route working.
-- [ ] **SAFE-03** Validate on the server again before queuing work. Exercise direct requests that bypass the UI. Return an actionable error with no job, partial edit or damaged saved layout.
+- [x] **SAFE-01** Expand [Planner checks](../.github/workflows/checks.yml) beyond the current Python subset. Cover editing, API previews, optimizer submission, chains, legality, v3 export and reload, sessions and cancellation. Keep frontend tests and the production build. Run the longer suite separately. Test the checks with a deliberately failing fixture on a temporary branch.
+- [x] **SAFE-02** Tie each preview to the loaded upload revision, normalized edits, relinking choices and data revision. Ignore stale responses after a new edit, reimport or undo. Clear outdated totals immediately. Prevent an edited run from advancing with a pending, failed or mismatched preview. Provide Retry and Undo. Keep the unedited route working.
+- [x] **SAFE-03** Validate on the server again before queuing work. Exercise direct requests that bypass the UI. Return an actionable error with no job, partial edit or damaged saved layout.
 
 **PR B · Changes panel in both editors**
 
@@ -292,3 +292,4 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | 50 | 50 added | 4.05 ms | 6.00 ms | 63.9 KiB |
 | 50 + 50, same ID | 100 added | 12.63 ms | 18.85 ms | 122.5 KiB |
 | 51 or 999, single row | Rejected | — | — | — |
+| 2026-12-23 | SAFE-01–03 | [Preview safety](https://github.com/Banamangas/foe-city-planner/tree/codex/v1.1.3-preview) from a183a06. A disposable failing test triggered the expanded selector. Regression tests cover invalid requests, delayed responses, repeated imports, undo, retries and changed catalogue generations. | Review both CI jobs. SPACE and PROD follow separately. |

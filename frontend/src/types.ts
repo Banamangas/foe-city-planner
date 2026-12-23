@@ -61,6 +61,7 @@ export type AddedBuilding = {
 
 /** Server report of what an edit set does (foeopt.editing.apply_edits). */
 export type EditReport = {
+  preview_id?: string;
   removed: number[];
   to_store: StoredBuilding[];
   reattached: { removed: number; moved: number[]; to: number | null; to_name: string | null;

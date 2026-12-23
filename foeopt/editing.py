@@ -405,9 +405,16 @@ def loose_chain_pieces(layout: Layout, catalog: Catalog | None) -> list[int]:
                   and not catalog.is_chain_head(b.cityentity_id))
 
 
+def _whole(value) -> int:
+    # Decimal strings occur in JSON object keys and older clients.
+    if type(value) is int or (isinstance(value, str) and value.isdecimal()):
+        return int(value)
+    raise ValueError
+
+
 def _int_ids(values, what: str) -> list[int]:
     try:
-        return [int(v) for v in values]
+        return [_whole(v) for v in values]
     except (TypeError, ValueError):
         raise EditError(f"{what} must be a list of building ids")
 
@@ -416,14 +423,14 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
     if not isinstance(spec, dict):
         raise EditError("each addition must be an object")
     try:
-        count = int(spec.get("count", 1))
+        count = _whole(spec.get("count", 1))
     except (TypeError, ValueError):
         raise EditError(f"count must be a whole number, got {spec.get('count')!r}")
     if not 1 <= count <= MAX_ADD_COUNT:
         raise EditError(f"count must be 1..{MAX_ADD_COUNT}, got {count}")
     cid = spec.get("cityentity_id")
     if cid:
-        if catalog is None or cid not in catalog.ids():
+        if not isinstance(cid, str) or catalog is None or cid not in catalog.ids():
             raise EditError(f"unknown building type {cid!r}", unknown_entity=cid)
         size = catalog.size(cid)
         etype = catalog.entity_type(cid)
@@ -439,7 +446,7 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
         link_to = spec.get("link_to")
         if link_to is not None:
             try:
-                link_to = int(link_to)
+                link_to = _whole(link_to)
             except (TypeError, ValueError):
                 raise EditError(f"link_to must be a building id, got {link_to!r}")
         return {"count": count, "_proto": proto, "link_to": link_to,
@@ -447,15 +454,17 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
     if "width" not in spec or "length" not in spec:
         raise EditError("an addition needs a cityentity_id, or a width and length")
     try:
-        w, l = int(spec["width"]), int(spec["length"])
+        w, l = _whole(spec["width"]), _whole(spec["length"])
     except (TypeError, ValueError):
         raise EditError(f"width and length must be whole numbers, got "
                         f"{spec.get('width')!r} x {spec.get('length')!r}")
     if w < 1 or l < 1 or w > 20 or l > 20:
         raise EditError(f"building size must be 1x1 .. 20x20, got {l}x{w}")
-    needs = bool(spec.get("needs_road", False))
+    needs = spec.get("needs_road", False)
+    if not isinstance(needs, bool):
+        raise EditError("needs_road must be true or false")
     try:
-        level = int(spec.get("road_level", 1) or 1) if needs else 1
+        level = _whole(spec.get("road_level", 1)) if needs else 1
     except (TypeError, ValueError):
         raise EditError("road_level must be 1 or 2")
     if level not in (1, 2):
@@ -494,7 +503,7 @@ def apply_edits(layout: Layout, remove_ids, add: list | None = None,
     relink_map: dict[int, int] = {}
     for k, v in (relink or {}).items():
         try:
-            main, target = int(k), int(v)
+            main, target = _whole(k), _whole(v)
         except (TypeError, ValueError):
             raise EditError("relink maps a removed main building id to another main's id")
         if main not in remove or target not in known or target in remove:
@@ -502,6 +511,9 @@ def apply_edits(layout: Layout, remove_ids, add: list | None = None,
                             "second kept")
         if known[main].chain_id is None or known[main].chain_id != known[target].chain_id:
             raise EditError(f"relink {main} -> {target}: not the same chain")
+        if catalog and not all(catalog.is_chain_head(known[e].cityentity_id)
+                               for e in (main, target)):
+            raise EditError("relink requires two chain heads")
         relink_map[main] = target
     specs = [_parse_add(s, catalog) for s in add]
 

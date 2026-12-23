@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
 import type { Job } from "../stores/cityStore";
+import { canSubmitEdits } from "./EditPreview";
 import { apiOptimize, apiOptions, apiStop, openStream } from "../api";
 import { forServer, isEmptyEdits } from "../edits";
 import {
@@ -133,6 +134,7 @@ export function OptimizePanel() {
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const edits = useCityStore((s) => s.edits);
+  const ready = useCityStore(canSubmitEdits);
   const esRef = useRef<EventSource | null>(null);
   // The server-side run this panel owns. A ref, not store state: loading a new
   // city clears the store's job BEFORE the cleanup below runs.
@@ -175,16 +177,18 @@ export function OptimizePanel() {
     setValues((prev) => ({ ...prev, [name]: v }));
 
   const start = async () => {
-    if (!city || running) return;   // no double submit
+    const state = useCityStore.getState();
+    if (!city || running || edits !== state.edits || !canSubmitEdits(state)) return;
     const cityId = city.city_id;
     setError("");
-    setJob({ id: "", cityId, state: "submitting", elapsed: 0 });
+    const pending: Job = { id: "", cityId, state: "submitting", elapsed: 0 };
+    setJob(pending);
     try {
       // Plan E: an edited city sends its edit set; an unedited one sends
       // exactly the historical body.
       const edited = !isEmptyEdits(edits);
       const res = await apiOptimize(edited
-        ? { city_id: cityId, ...values, edits: forServer(edits) }
+        ? { city_id: cityId, ...values, edits: forServer(edits), preview_id: state.editReport!.preview_id }
         : { city_id: cityId, ...values });
       const job_id = res.job_id;
       const seed = (res as { report?: { seed?: { possible: boolean; reason: string | null } } }).report?.seed;
@@ -195,7 +199,8 @@ export function OptimizePanel() {
         const j = useCityStore.getState().job;
         return j !== null && j.id === job_id && j.cityId === cityId;
       };
-      if (useCityStore.getState().city?.city_id !== cityId) {
+      if (useCityStore.getState().edits !== edits) {
+        if (useCityStore.getState().job === pending) setJob(null);
         apiStop(job_id).catch(() => {});   // the user moved on while submitting
         return;
       }
@@ -224,6 +229,8 @@ export function OptimizePanel() {
         },
       });
     } catch (err) {
+      if (useCityStore.getState().job !== pending) return;
+      if (edits === useCityStore.getState().edits && !isEmptyEdits(edits)) state.setEditReport(null, "retry");
       setJob(null);
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -283,7 +290,7 @@ export function OptimizePanel() {
         </div>
       )}
       <div className="row">
-        <button className="primary" onClick={start} disabled={running || !spec}>Start</button>
+        <button className="primary" onClick={start} disabled={running || !spec || !ready}>Start</button>
         <button onClick={stop} disabled={!running}>Stop</button>
         {running && (
           <span className="status">

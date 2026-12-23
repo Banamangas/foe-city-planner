@@ -183,6 +183,12 @@ it("targets the visible chain piece and keeps the hidden piece restorable", asyn
   click(160); // now Forge
   expect(useCityStore.getState().edits.remove).toEqual([0, 1]);
   click(450); // undo second removal
+  expect(useCityStore.getState().editReport).toBeNull();
+  // Once the fresh preview shifts Forge again, Farm needs its separate action.
+  act(() => useCityStore.getState().setEditReport({
+    removed: [0], cascades: [], space: { fits_without_roads: true },
+    reattached: [{ removed: 0, moved: [1], ok: true, offset: [-2, 0] }],
+  } as unknown as EditReport));
   fireEvent.click(screen.getByText("Restore Farm"));
   expect(useCityStore.getState().edits.remove).toEqual([]);
 });

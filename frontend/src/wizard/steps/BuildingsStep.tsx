@@ -2,9 +2,8 @@ import { useAnalysis } from "../../analysis/useAnalysis";
 import { AnalysisButton } from "../../analysis/AnalysisButton";
 import { BuildingPicture } from "../../components/BuildingPicture";
 import { useEffect, useState } from "react";
-import { apiPreviewEdits } from "../../api";
+import { PreviewStatus, useEditPreview } from "../../components/EditPreview";
 import { CityMap } from "../../components/CityMap";
-import { forServer, normalizeEdits } from "../../edits";
 import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
 import { addOne, changesSummary, removeAdded } from "../edits";
@@ -19,31 +18,14 @@ export function BuildingsStep() {
   const edits = useCityStore((s) => s.edits);
   const setEdits = useCityStore((s) => s.setEdits);
   const editReport = useCityStore((s) => s.editReport);
-  const setEditReport = useCityStore((s) => s.setEditReport);
+  const ready = useEditPreview();
   const [adding, setAdding] = useState(false);
-  const [previewFailed, setPreviewFailed] = useState(false);
   const setViewMode = useCityStore((s) => s.setViewMode);
 
   // Back from Choose leaves the optimized layout on the map; clicks remove buildings only on the current one.
   useEffect(() => { setViewMode("current"); }, [setViewMode]);
 
   const cityId = city?.city_id;
-  useEffect(() => {
-    if (!cityId) return;
-    if (edits.remove.length === 0 && edits.add.length === 0) {
-      setEditReport(null);
-      setPreviewFailed(false);
-      return;
-    }
-    let stale = false;
-    const timer = setTimeout(() => {
-      apiPreviewEdits(cityId, forServer(normalizeEdits(edits)))
-        .then((r) => { if (!stale) { setEditReport(r.report); setPreviewFailed(false); } })
-        .catch(() => { if (!stale) setPreviewFailed(true); });
-    }, 400);
-    return () => { stale = true; clearTimeout(timer); };
-  }, [cityId, edits, setEditReport]);
-
   const labels = {
     current: t("map.current"), optimized: t("map.optimized"), fit: t("map.fit"),
     townhall: t("map.townhall"), needsRoad: t("map.needsRoad"),
@@ -84,7 +66,7 @@ export function BuildingsStep() {
           {editReport?.cascades.map((c) => (
             <p key={c.main} className="cascade-note">{t("buildings.cascade", { main: c.main_name })}</p>
           ))}
-          {previewFailed && <p className="field-error">{t("buildings.previewError")}</p>}
+          <PreviewStatus />
         </aside>
       </div>
       {adding && cityId && (
@@ -94,7 +76,7 @@ export function BuildingsStep() {
           onClose={() => setAdding(false)}
         />
       )}
-      <StepNav canBack={true} canNext={!tooBig} onBack={() => go(1)} onNext={() => go(3)} />
+      <StepNav canBack={true} canNext={ready} onBack={() => go(1)} onNext={() => go(3)} />
     </section>
   );
 }

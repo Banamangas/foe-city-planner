@@ -5,6 +5,12 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.3
+
+- **Check changes before starting.** Both editors clear stale previews when
+  you change or reload a city. Retry a failed check or undo the changes.
+  The server rechecks the plan before saving edits or starting a run.
+
 ## v1.1.2
 
 - **Safer building list updates.** The publisher checks available API quota
