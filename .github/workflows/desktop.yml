@@ -7,7 +7,6 @@ name: Desktop app
 on:
   workflow_dispatch:
   push:
-    branches: ["codex/v1.1.3-final-checks"]
     tags: ["v*"]
 
 permissions:
