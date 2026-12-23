@@ -22,6 +22,9 @@ text, and refuses to make a release without one: add a section
 - **See what your changes do to your space.** Both editors now show the
   squares you free, the squares you use, and what is left before roads. Linked
   pieces that leave with their main building are counted too.
+- **Fairer scores for buildings with a choice of productions.** When you pick
+  one of several productions, only the 24-hour one now counts. Before, all of
+  them were added together, so 33 buildings scored too high.
 - **A clear limit when you add buildings.** You can add up to 50 copies of one
   building, and the app now tells you when you reach that number.
 

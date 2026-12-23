@@ -100,27 +100,30 @@ def _validate(raw: bytes) -> dict:
 
 
 @lru_cache(maxsize=2)
-def _load(path: Path, mtime: int, size: int, require_chains: bool) -> dict | None:
+def _load(path: Path, mtime: int, size: int, require_current: bool) -> dict | None:
     raw = _inflate(path.read_bytes())
     # The publisher writes literal ASCII field names. Skip parsing a legacy
     # cache on upgrade. A matching key still requires full validation.
-    if require_chains and b'"chains"' not in raw:
+    if require_current and (b'"chains"' not in raw or b'"choice_version"' not in raw):
         return None
     data = _validate(raw)
-    return data if not require_chains or data.get("chains") else None
+    current = data.get("chains") and data.get("choice_version")
+    return data if current or not require_current else None
 
 
 def active() -> dict | None:
     cached = store.cache_dir() / ASSET
     bundled = BUNDLED / ASSET
+    # A cache from an older app can lack chains, or credit every production of
+    # a building that grants one. The bundle comes first then.
     # A legacy cache is still usable if the bundle is missing or damaged.
     candidates = [(cached, False)]
     if bundled.is_file():
         candidates = [(cached, True), (bundled, False), (cached, False)]
-    for path, require_chains in candidates:
+    for path, require_current in candidates:
         try:
             st = path.stat()
-            data = _load(path, st.st_mtime_ns, st.st_size, require_chains)
+            data = _load(path, st.st_mtime_ns, st.st_size, require_current)
             if data is not None:
                 return data
         except FileNotFoundError:
@@ -149,6 +152,8 @@ def download_verified(manifest: dict) -> tuple[bytes, dict]:
         links = sum(member["role"] == "link" for member in new.get("chains", {}).values())
         if not links or links != manifest.get("chain_links"):
             raise ValueError("Chain statistics manifest mismatch")
+    if new.get("choice_version", 0) != manifest.get("choice_version", 0):
+        raise ValueError("Production statistics manifest mismatch")
     return blob, new
 
 

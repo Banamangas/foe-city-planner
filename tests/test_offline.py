@@ -41,15 +41,26 @@ def test_quality_gate_preserves_previous_release(tmp_path, failure):
     assert blob.read_bytes() == before and json.loads(meta.read_bytes()) == old
 
 
-def chain_source(eras=efficiency.ERAS):
+FIVE_FP = {"status": "resolved", "selected_seconds": 86400, "durations_seconds": [300, 86400],
+           "values": {"coins": 0, "supplies": 0, "medals": 0, "goods": 0, "forge_points": 5}}
+
+
+def chain_source(eras=efficiency.ERAS, choices=True):
     rows = []
     for era in eras:
         head, link = item("W_Main", era), item("W_Patch", era)
         head["analysis"]["chain"] = {"role": "head", "id": "test"}
         link["analysis"]["chain"] = {"role": "link", "id": "test", "bonuses": {"forge_points": 5}}
+        head["analysis"]["metrics"].update(coins=1, supplies=1, medals=1, goods=1)
         rows.extend([head, link])
+        if choices:
+            workshop = item("W_Workshop", era, 5)
+            workshop["analysis"]["metrics"].update(coins=40, supplies=370, medals=9, goods=10)
+            workshop["analysis"]["production_choice"] = FIVE_FP
+            rows.append(workshop)
     fetch = pages(rows, [])
-    return lambda path: {**fetch(path), "chain_bonus_version": 1}
+    return lambda path: {**fetch(path), "chain_bonus_version": 1,
+                         "production_choice_version": int(choices)}
 
 
 def test_upgrade_prefers_chain_data_and_keeps_compatible_cache(tmp_path, monkeypatch):
@@ -63,6 +74,13 @@ def test_upgrade_prefers_chain_data_and_keeps_compatible_cache(tmp_path, monkeyp
     assert efficiency.active()["version"] == "v1"
     build(bundled, fetch=chain_source())
     assert efficiency.active()["chains"]["W_Patch"]["role"] == "link"
+    # A v1.1.2 cache has chains, but credits all six productions at once.
+    old = chain_source(choices=False)
+    build(cached, fetch=lambda path: {**old(path), "data_updated_at": "v9"})
+    assert efficiency.active()["version"] == "v1"
+    (bundled / efficiency.ASSET).write_bytes(b"bad")
+    assert efficiency.active()["version"] == "v9"
+    build(bundled, fetch=chain_source())
     newer = chain_source()
     build(cached, fetch=lambda path: {**newer(path), "data_updated_at": "v2"})
     assert efficiency.active()["version"] == "v2"
@@ -81,6 +99,9 @@ def test_bundle_offline_stages_both_or_neither(tmp_path, monkeypatch):
     monkeypatch.setattr(catalog_store, "_get", lambda url, timeout: (src / url.split("/")[-1]).read_bytes())
     build(src, fetch=pages(source(), []))
     with pytest.raises(ValueError, match="Building list"):
+        bundle(dest)
+    build(src, fetch=chain_source(choices=False))
+    with pytest.raises(ValueError, match="24h productions"):
         bundle(dest)
     build(src, fetch=chain_source(["IronAge"]))
     with pytest.raises(ValueError, match="era coverage"):
@@ -147,3 +168,53 @@ def test_publication_accepts_full_coverage(tmp_path):
     assert build(tmp_path, fetch=chain_source(), catalog=cat)
     manifest = json.loads((tmp_path / efficiency.MANIFEST).read_bytes())
     assert manifest["chain_version"] == manifest["chain_links"] == 1
+
+
+def _stats(folder, cid="W_Workshop"):
+    row = next(r for r in efficiency.decode((folder / efficiency.ASSET).read_bytes())["rows"]
+               if r[0] == cid)
+    return {efficiency.METRICS[i]: n for i, n in zip(row[6][::2], row[6][1::2])}
+
+
+def test_one_daily_production_is_credited_and_nothing_else_changes(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    source = chain_source()
+
+    def without(path):
+        page = json.loads(json.dumps(source(path)))
+        page.pop("production_choice_version")
+        for row in page.get("buildings", []):
+            row["analysis"].pop("production_choice", None)
+        return page
+
+    build(before, fetch=without)
+    manifest = json.loads((before / efficiency.MANIFEST).read_bytes())
+    # The source timestamp is the same. The new API version alone triggers it.
+    assert build(after, manifest, fetch=source)
+    # Only the choice is corrected: passive effects and population stay.
+    assert _stats(after) == {"forge_points": 5, "Red Attack": 5, "Population": -3}
+    assert _stats(before)["supplies"] == 370
+    assert _stats(after, "W_Main") == _stats(before, "W_Main")
+    manifest = json.loads((after / efficiency.MANIFEST).read_bytes())
+    assert (manifest["choice_version"], manifest["choices"]) == (1, len(efficiency.ERAS))
+    assert not build(after, manifest, fetch=source)
+    # An API rollback, or one that loses the field, must not bring the error back.
+    for bad in (without, lambda path: {**without(path), "production_choice_version": 1}):
+        with pytest.raises(ValueError, match="24h production"):
+            build(after, manifest, force=True, fetch=bad)
+
+
+@pytest.mark.parametrize("change", [{"selected_seconds": 3600}, {"values": {}}])
+def test_an_unusable_choice_stops_the_publication(tmp_path, change):
+    rows = source()
+    rows[0]["analysis"]["production_choice"] = {**FIVE_FP, **change}
+    with pytest.raises(ValueError, match="Unusable production choice"):
+        build(tmp_path, fetch=pages(rows, []))
+    assert not (tmp_path / efficiency.ASSET).exists()
+
+
+def test_an_unresolved_choice_keeps_the_plain_totals(tmp_path):
+    rows = source()
+    rows[0]["analysis"]["production_choice"] = {"status": "unresolved", "reason": "no_24h_option"}
+    build(tmp_path, fetch=pages(rows, []))
+    assert _stats(tmp_path, "W_MultiAge_WILD21A8b")["goods"] == 20
