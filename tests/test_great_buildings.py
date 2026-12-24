@@ -130,3 +130,33 @@ def test_combined_upload_can_report_missing_effects_without_guessing(client):
                              CityEntities=defs))
     assert rows["9"] == dict(source="CityMapData", level=None, max_level=80,
                              effects=[], partial=True)
+
+
+@pytest.mark.parametrize("kind,cid", [("greatbuilding", "OtherId"), ("residential", "X_Test")])
+def test_great_buildings_are_never_stored(client, monkeypatch, kind, cid):
+    import webapp.app as app
+    from foeopt.export_v3 import ExportError
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid edit submitted to the optimizer")
+    monkeypatch.setattr(app.JobManager, "submit", unexpected)
+    doc = city()
+    doc["cityData"]["a"].update(type=kind, cityentity_id=cid)
+    doc["helper_data"]["CityEntities"][cid] = dict(width=2, length=2, type=kind)
+    city_id = client.post("/api/load", json=doc).get_json()["city_id"]
+    edits = {"remove": [9, 10]}
+    for path in ("/api/edits/preview", "/api/optimize"):
+        response = client.post(path, json={"city_id": city_id, "edits": edits})
+        assert response.status_code == 400
+        assert response.get_json()["protected_id"] == 9
+    assert client.put(f"/api/cities/{city_id}/edits", json=edits).status_code == 400
+    assert client.get(f"/api/cities/{city_id}").get_json()["edits"] is None
+    # An old saved result or a direct request can bypass the editor entirely.
+    layout = load_layout_from_dict(doc)
+    with pytest.raises(ExportError, match="Great Building"):
+        to_v3(doc, layout, [{"entity_id": 9}], [])
+    result = {"buildings": {"1": [0, 0, 6, 7], "3": [10, 0, 2, 2], "10": [13, 0, 2, 2]},
+              "roads": [], "to_store": [{"entity_id": 9}]}
+    response = client.post("/api/export/v3", json={"city_id": city_id, "layout": result})
+    assert response.status_code == 400
+    assert "Great Building" in response.get_json()["error"]

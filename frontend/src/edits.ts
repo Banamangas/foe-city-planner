@@ -1,6 +1,7 @@
 /** Plan E: pure helpers for the per-city edit set (remove / add buildings).
  *  The chain logic (reattach, store, end-of-chain slots) lives on the server
  *  (foeopt/editing.py); the UI only builds the edit set and shows the report. */
+import { categoryOf } from "./overview";
 import type {
   AddSpec, AddedBuilding, BuildingSummary, BuildingView, CatalogEntry, EditReport, Edits,
 } from "./types";
@@ -20,20 +21,26 @@ export const MAX_COPIES = 50;
 
 export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
 
-const isTownhall = (buildings: BuildingSummary[], id: number) =>
-  buildings.some((b) => Number(b.entity_id) === id && b.is_townhall);
+export const isGreatBuilding = (b: BuildingSummary) => categoryOf(b.cityentity_id, b.type) === "great";
 
-/** Toggle one building's removal; the Town Hall is never removable. */
+/** Toggle one building's removal; let older drafts undo a Great Building removal. */
 export function toggleRemove(edits: Edits, id: number, buildings: BuildingSummary[]): Edits {
-  if (isTownhall(buildings, id)) return edits;
+  const b = buildings.find(b => Number(b.entity_id) === id);
   const on = edits.remove.includes(id);
-  return setRemoved(edits, [id], !on, buildings);
+  if (b && (b.is_townhall || (!on && isGreatBuilding(b)))) return edits;
+  return updateRemovals(edits, [id], !on);
 }
 
 export function setRemoved(
   edits: Edits, ids: number[], on: boolean, buildings: BuildingSummary[],
 ): Edits {
-  const want = ids.filter((id) => !isTownhall(buildings, id));
+  const locked = new Set(buildings.filter(b => b.is_townhall || (on && isGreatBuilding(b)))
+    .map(b => Number(b.entity_id)));
+  const want = ids.filter(id => !locked.has(id));
+  return updateRemovals(edits, want, on);
+}
+
+function updateRemovals(edits: Edits, want: number[], on: boolean): Edits {
   const cur = new Set(edits.remove);
   for (const id of want) (on ? cur.add(id) : cur.delete(id));
   const relink = { ...(edits.relink ?? {}) };
@@ -44,7 +51,7 @@ export function setRemoved(
 /** Every building of the same type as `b` (same catalog id, else same name and size). */
 export function sameTypeIds(buildings: BuildingSummary[], b: BuildingSummary): number[] {
   return buildings
-    .filter((o) => !o.is_townhall && (b.cityentity_id
+    .filter((o) => !o.is_townhall && !isGreatBuilding(o) && (b.cityentity_id
       ? o.cityentity_id === b.cityentity_id
       : o.name === b.name && o.width === b.width && o.length === b.length))
     .map((o) => Number(o.entity_id));

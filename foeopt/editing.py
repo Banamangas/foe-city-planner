@@ -29,6 +29,7 @@ from dataclasses import replace
 
 from foeopt.catalog import Catalog
 from foeopt.chains import make_composite
+from foeopt.great_buildings import is_great_building
 from foeopt.legality import chain_links, check as legality_check, two_lane_connected
 from foeopt.model import Building, Footprint, Layout
 from foeopt.validate import connected_road_cells
@@ -139,7 +140,10 @@ class _Editor:
         return bool(self.adjacency().get(e, set()) & others)
 
     def store(self, e: int, reason: str, **extra) -> None:
-        b = self.work.pop(e)
+        b = self.work[e]
+        if is_great_building(b.cityentity_id, b.type):
+            raise EditError("A Great Building cannot be stored", protected_id=e)
+        del self.work[e]
         self.stored.append(_info(b, reason=reason, **extra))
 
     # -- removal ------------------------------------------------------------

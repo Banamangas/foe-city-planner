@@ -2,7 +2,7 @@
 // (one file, overwritten) and offered back on the next start. In the developer setup the
 // session routes don't exist and all of this is skipped silently.
 import { apiCities, apiCity, apiLoadResult, apiSessionDelete, apiSessionGet, apiSessionPut } from "../api";
-import { normalizeEdits } from "../edits";
+import { isGreatBuilding, normalizeEdits } from "../edits";
 import { useCityStore } from "../stores/cityStore";
 import type { Edits } from "../types";
 import { startPinging } from "./desktop";
@@ -81,7 +81,12 @@ export async function restoreSession(s: Session, lang: string): Promise<boolean>
   useWizardStore.getState().invalidateRun();
   useCityStore.getState().setCity(r.resp);
   useCityStore.getState().setEdits(normalizeEdits(s.edits));
-  const keepLayouts = s.layouts.length > 0 && s.runKey !== null;
+  // Older drafts could store a Great Building. Keep the edits recoverable,
+  // but never restore an unexportable result as the active plan.
+  const protectedIds = new Set(r.resp.buildings.filter(isGreatBuilding).map(b => Number(b.entity_id)));
+  const needsRepair = s.edits.remove.some(id => protectedIds.has(Number(id))) ||
+    s.layouts.some(l => Array.isArray(l.to_store) && l.to_store.some(b => protectedIds.has(Number(b?.entity_id))));
+  const keepLayouts = !needsRepair && s.layouts.length > 0 && s.runKey !== null;
   useWizardStore.setState({
     fileName: s.fileName,
     keepUnconnected: s.keepUnconnected,
@@ -96,7 +101,7 @@ export async function restoreSession(s: Session, lang: string): Promise<boolean>
       : null,
     resume: null,
   });
-  useWizardStore.getState().go(!keepLayouts && s.step > 3 ? 3 : s.step);
+  useWizardStore.getState().go(needsRepair ? 2 : !keepLayouts && s.step > 3 ? 3 : s.step);
   return true;
 }
 

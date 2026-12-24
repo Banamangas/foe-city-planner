@@ -93,7 +93,20 @@ export type CityScreen = {
   building_area: number;
 };
 
+export type GreatEffect = {
+  type: string; category: "productionBonus" | "passiveBonus";
+  value: number; unit: "number" | "percent" | null;
+  amount: number | null; amount_unit: "number" | "percent" | null;
+  target: string | null; multiplier: boolean;
+};
+
+export type GreatBuilding = {
+  level: number | null; max_level: number | null;
+  source: string; effects: GreatEffect[]; partial: boolean;
+};
+
 export type LoadResponse = {
+  great_buildings?: Record<string, GreatBuilding>;
   city_id: string;
   buildings: BuildingSummary[];
   region_cells: number;

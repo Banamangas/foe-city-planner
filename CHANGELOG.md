@@ -5,6 +5,16 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.2.0
+
+- **Inspect your Great Buildings.** Open the list in step 1 or select a
+  Great Building on the step 2 map to see its current level, production
+  and bonuses from your export. The planner shows conditional effects and
+  military multipliers separately and flags incomplete data. These figures
+  do not yet change the city totals or scores.
+- **Great Buildings stay in your city.** The optimizer can move them.
+  If an older plan put one in storage, restore it in step 2 and optimize again.
+
 ## v1.1.3
 
 - **Saved plans keep their own changes.** Editing or undoing a draft leaves
