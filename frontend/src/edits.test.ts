@@ -155,3 +155,16 @@ describe("editedView: what the current map shows for an edit set", () => {
     expect(chainRepairs(edits(2), report({ not_composable: [{ members: [1, 3, 4], names: [] }] })).repairs[0].ok).toBe(false);
   });
 });
+
+describe("Great Building storage", () => {
+  it("protects a Great Building by prefix or type while allowing an old removal to be undone", () => {
+    const rows = [...buildings, B(8, { type: "greatbuilding" }), B(9, { cityentity_id: "X_Test" })];
+    const draft = setRemoved(emptyEdits(), [2, 8, 9], true, rows);
+    expect(draft.remove).toEqual([2]);
+    for (const id of [8, 9]) {
+      expect(toggleRemove(draft, id, rows)).toBe(draft);
+      expect(sameTypeIds(rows, rows.find(b => b.entity_id === id)!)).toEqual([]);
+      expect(toggleRemove({ ...draft, remove: [2, id] }, id, rows).remove).toEqual([2]);
+    }
+  });
+});

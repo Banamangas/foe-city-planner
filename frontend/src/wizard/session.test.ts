@@ -105,6 +105,16 @@ describe("restoreSession", () => {
     expect(useCityStore.getState().edits).toEqual(edits);
   });
 
+  it("keeps an old draft recoverable without restoring a stored Great Building result", async () => {
+    mockApi().mockResolvedValue({ ok: true, resp: {
+      ...city("c1"), buildings: [{ entity_id: 3, cityentity_id: "X_Test" }],
+    } });
+    expect(await restoreSession(session(), "en")).toBe(true);
+    expect(useWizardStore.getState().step).toBe(2);
+    expect(useWizardStore.getState().layouts).toEqual([]);
+    expect(useCityStore.getState().edits.remove).toEqual([3]);
+  });
+
   it("goes back to step 3 when there are no layouts", async () => {
     mockApi();
     expect(await restoreSession(session({ layouts: [], selectedId: null }), "en")).toBe(true);

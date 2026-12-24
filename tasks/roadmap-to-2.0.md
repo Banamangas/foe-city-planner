@@ -1,6 +1,6 @@
 # FoE City Planner implementation plan through v2.0
 
-Updated 2026-12-23 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
+Updated 2026-12-24 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
 
 **Goal for v2.0** — A player can import a city, describe what they own, choose a playstyle, compare feasible changes, and export a layout they can actually build. Every recommendation must account for space, roads, population, ownership and competing kit uses. Show production, boosts and population from the first step. The current road optimizer stays usable without an inventory. See [where each player request lands](#where-each-player-request-lands).
 
@@ -13,7 +13,7 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
 | [v1.1.2](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.2) | Chains, offline upgrade and one-piece comparison | Published | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) |
 | v1.1.3 | Regression checks, square counts and the 24h production fix | [Tagged](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.3) at b35ecb0 | Verify published downloads |
-| v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Great Building inputs in progress | v1.1.3 and game evidence |
+| v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Great Building import and inspection in review | v1.1.3 and game evidence |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
 | v1.5.0 | Joint allocation of buildings, upgrades and selection kits | Planned | Inventory and verified kit rules |
@@ -299,6 +299,8 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-23 | SAFE-04, SPACE-04, PROD-03 | [v1.1.3 corrections](https://github.com/Banamangas/foe-city-planner/pull/57) from 33c1164. Verified saved history after undo, matching cascade counts, English and French at 320–1366 px, rejected unsupported versions, missing and ambiguous production checks. | Review CI and desktop checks before tagging. QTY-03 remains scheduled for v1.2. |
 | 2026-12-24 | GB-01–02, COMBAT-01 | Started `codex/v1.2.0-great-buildings` from v1.1.3 (`b35ecb0`). Cross-check Forge Hammer values against foe-website before exposing them. | Validate imported effects on the 31-city corpus. |
 | 2026-12-24 | GB-01, GB-02, COMBAT-01 | [Importer](../docs/great-buildings.md) verified across 31 cities. All 1,064 exported bonuses on 413 Great Buildings matched the website column units and values at the current level. Preserved all 159 multiplier flags. | GB-02 corrections and COMBAT-01 channel expansion remain open. Next, inspection and storage protection. |
+| 2026-12-24 | GB-03, VIEW-01, VIEW-04 | Started `codex/v1.2.0-gb-inspection` on [#58](https://github.com/Banamangas/foe-city-planner/pull/58) (`f94977b`). Reproduced storage via editor and direct requests. | Verify inspection and recovery of older drafts. |
+| 2026-12-24 | GB-03, VIEW-01, VIEW-04 (partial) | [Inspection and storage protection](https://github.com/Banamangas/foe-city-planner/tree/codex/v1.2.0-gb-inspection) verified in EN and FR at 390 and 1366 px. Rejected 413 storage attempts on 31 cities. Tested older sessions and exports. | Keep these tasks open for totals, rankings, kits and inspection of all buildings. Next, signed population coverage. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 

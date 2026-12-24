@@ -28,6 +28,7 @@ import copy
 from collections import Counter
 
 from foeopt.catalog import Catalog
+from foeopt.great_buildings import is_great_building
 from foeopt.loader import _OFF_GRID_TYPES, _bundled_catalog, is_v3
 from foeopt.model import Layout
 
@@ -166,6 +167,8 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
         eid, cid = e["id"], e.get("cityentity_id", "")
         era = e.get("era") or current_era
         if eid in stored_ids:
+            if is_great_building(cid, e.get("type")):
+                raise ExportError(f"Great Building {eid} cannot be stored. Restore it and optimize again.")
             stored.append(_entry(cid, e.get("x", 0), e.get("y", 0), era, False))
         elif eid in pos:
             x, y = pos[eid]
