@@ -135,6 +135,7 @@ export function OptimizePanel() {
   const [showHelp, setShowHelp] = useState(false);
   const edits = useCityStore((s) => s.edits);
   const ready = useCityStore(canSubmitEdits);
+  const report = useCityStore((s) => s.editReport);
   const esRef = useRef<EventSource | null>(null);
   // The server-side run this panel owns. A ref, not store state: loading a new
   // city clears the store's job BEFORE the cleanup below runs.
@@ -284,9 +285,9 @@ export function OptimizePanel() {
         </label>
       )}
 
-      {!isEmptyEdits(edits) && (
+      {report && !isEmptyEdits(edits) && (
         <div className="sub">
-          Runs on the edited city: {edits.remove.length} removed, {edits.add.reduce((n, a) => n + a.count, 0)} added.
+          Runs on the edited city: {report.to_store.length} removed, {report.added.length} added.
         </div>
       )}
       <div className="row">

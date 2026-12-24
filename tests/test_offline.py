@@ -6,7 +6,7 @@ import pytest
 from foeopt import catalog_build, catalog_store, efficiency
 from scripts.bundle_offline import bundle, verify_chains
 from scripts.statistics_quality import read_previous
-from scripts.update_efficiency import build
+from scripts.update_efficiency import build, previous_coverage
 from tests.test_efficiency import item, sample, pages
 
 
@@ -213,8 +213,67 @@ def test_an_unusable_choice_stops_the_publication(tmp_path, change):
     assert not (tmp_path / efficiency.ASSET).exists()
 
 
-def test_an_unresolved_choice_keeps_the_plain_totals(tmp_path):
-    rows = source()
-    rows[0]["analysis"]["production_choice"] = {"status": "unresolved", "reason": "no_24h_option"}
-    build(tmp_path, fetch=pages(rows, []))
-    assert _stats(tmp_path, "W_MultiAge_WILD21A8b")["goods"] == 20
+@pytest.mark.parametrize("failure", ["missing", "unresolved", "unknown", "swapped"])
+def test_one_missing_daily_choice_preserves_both_files(tmp_path, failure):
+    source = chain_source()
+    build(tmp_path, fetch=source)
+    paths = [tmp_path / name for name in (efficiency.ASSET, efficiency.MANIFEST)]
+    original = [p.read_bytes() for p in paths]
+    prior = json.loads(original[1])
+    workshop = source("buildings?offset=2")["buildings"][0]["analysis"]
+    del workshop["production_choice"]
+    if failure in ("unresolved", "unknown"):
+        workshop["production_choice"] = {"status": failure}
+    elif failure == "swapped":
+        source("buildings?offset=0")["buildings"][0]["analysis"]["production_choice"] = FIVE_FP
+    with pytest.raises(ValueError, match="production"):
+        build(tmp_path, previous=prior, force=True, fetch=source)
+    assert [p.read_bytes() for p in paths] == original
+
+
+def test_new_unresolved_choice_never_scores_combined_rewards(tmp_path):
+    source = chain_source()
+    row = source("buildings?offset=2")["buildings"][0]
+    row["analysis"]["production_choice"] = {"status": "unresolved", "reason": "duplicate_time"}
+    build(tmp_path, fetch=source)
+    data = efficiency.decode((tmp_path / efficiency.ASSET).read_bytes())
+    assert not any(r[:2] == ["W_Workshop", "BronzeAge"] for r in data["rows"])
+    assert _stats(tmp_path)["forge_points"] == 5
+
+
+@pytest.mark.parametrize("version", [2, -1, True, 1.0, "1", None])
+def test_unsupported_choice_versions_cannot_override_bundle(tmp_path, monkeypatch, version):
+    cached, bundled = tmp_path / "cache", tmp_path / "app"
+    monkeypatch.setattr(catalog_store, "cache_dir", lambda: cached)
+    monkeypatch.setattr(efficiency, "BUNDLED", bundled)
+    build(bundled, fetch=chain_source())
+    cached.mkdir()
+    original = efficiency.decode((bundled / efficiency.ASSET).read_bytes())
+    raw = gzip.compress(json.dumps({**original, "choice_version": version, "version": "bad"}).encode())
+    (cached / efficiency.ASSET).write_bytes(raw)
+    assert efficiency.active() == original
+    with pytest.raises(ValueError):
+        efficiency.decode(raw)
+    monkeypatch.setattr(catalog_store, "_get", lambda *args: json.dumps(
+        {"schema": 1, "choice_version": version}).encode())
+    with pytest.raises(ValueError):
+        efficiency.fetch_manifest()
+
+
+def test_first_refresh_after_count_only_manifest_still_rejects_one_loss(tmp_path):
+    source = chain_source()
+    build(tmp_path, fetch=source)
+    previous = json.loads((tmp_path / efficiency.MANIFEST).read_bytes())
+    del previous["choice_coverage"]
+    del source("buildings?offset=2")["buildings"][0]["analysis"]["production_choice"]
+    with pytest.raises(ValueError, match="Incomplete 24h production"):
+        build(tmp_path, previous=previous, force=True, fetch=source)
+
+
+def test_verified_count_only_snapshot_has_a_migration_baseline():
+    prior = {"choices": 759, "sha256": "aa37f62c5b152afe0957c0544375aa7eeb851cb9a868bbc41120f9a9dd379d4d"}
+    masks = previous_coverage(prior)
+    assert len(masks) == 33 and sum(mask.bit_count() for mask in masks.values()) == 759
+    assert masks["W_MultiAge_Expedition16aBase"] & (1 << efficiency.ORDER["BronzeAge"])
+    assert previous_coverage({**prior, "sha256": "unrelated"}) == {}
+    assert previous_coverage({**prior, "choice_coverage": {"W_New": 1}}) == {"W_New": 1}

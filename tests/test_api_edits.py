@@ -296,3 +296,37 @@ def test_the_copy_limit_is_machine_readable(client, city_id):
     r = client.post("/api/edits/preview", json={"city_id": city_id, "edits": {
         "add": [{"cityentity_id": "DECO", "count": 51}]}})
     assert r.status_code == 400 and r.get_json()["max_count"] == 50
+
+
+def test_save_reuses_only_an_exact_successful_preview(client, city_id, spy, monkeypatch):
+    import webapp.app as app_mod
+    from unittest.mock import Mock
+
+    edited = {"remove": [10]}
+    body = {"city_id": city_id, "edits": edited}
+    apply = Mock(wraps=app_mod.apply_edits)
+    monkeypatch.setattr(app_mod, "apply_edits", apply)
+    token = client.post("/api/edits/preview", json=body).get_json()["report"]["preview_id"]
+    url = f"/api/cities/{city_id}/edits"
+    headers = {"X-Preview-Id": token}
+    assert client.put(url, json=edited, headers=headers).status_code == 200
+    assert apply.call_count == 1
+    assert client.post("/api/optimize", json={**body, "preview_id": token}).status_code == 200
+    assert apply.call_count == 2
+    assert spy[0][1]["edit_info"]["edits"] == edited
+    assert client.put(url, json={"remove": [2]}, headers=headers).status_code == 409
+    assert client.put(url, json={"remove": [1]}).status_code == 400
+    assert client.get(f"/api/cities/{city_id}").get_json()["edits"] == edited
+    client.post("/api/load", json=_payload())
+    assert client.put(url, json=edited, headers=headers).status_code == 409
+
+
+def test_preview_invalidated_by_catalog_change_before_save(client, city_id):
+    from foeopt import loader
+
+    edits = {"remove": [3]}
+    body = {"city_id": city_id, "edits": edits}
+    token = client.post("/api/edits/preview", json=body).get_json()["report"]["preview_id"]
+    loader._bundled_catalog.cache_clear()
+    assert client.put(f"/api/cities/{city_id}/edits", json=edits,
+                      headers={"X-Preview-Id": token}).status_code == 409

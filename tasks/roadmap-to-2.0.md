@@ -11,8 +11,8 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | Release | Outcome | State | Depends on |
 | --- | --- | --- | --- |
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
-| v1.1.2 | Chains, offline upgrade and one-piece comparison | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) merged, automated desktop checks passed | Release owner review and tagging |
-| v1.1.3 | Regression checks, square counts and the 24h production fix | In progress | Edit report and verified API projection |
+| [v1.1.2](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.2) | Chains, offline upgrade and one-piece comparison | Published | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) |
+| v1.1.3 | Regression checks, square counts and the 24h production fix | [#57](https://github.com/Banamangas/foe-city-planner/pull/57) in review | Edit report and verified API projection |
 | v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Planned in stages | v1.1.3 and game evidence |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
@@ -82,17 +82,21 @@ Baseline [98c958d](https://github.com/Banamangas/foe-city-planner/commit/98c958d
 - [x] **SAFE-02** Tie each preview to the loaded upload revision, normalized edits, relinking choices and data revision. Ignore stale responses after a new edit, reimport or undo. Clear outdated totals immediately. Prevent an edited run from advancing with a pending, failed or mismatched preview. Provide Retry and Undo. Keep the unedited route working.
 - [x] **SAFE-03** Validate on the server again before queuing work. Exercise direct requests that bypass the UI. Return an actionable error with no job, partial edit or damaged saved layout.
 
+- [x] **SAFE-04** Keep the submitted edits on every result through undo, save, reopen and resave. Reuse an exact preview on save only while its upload and catalogue are current. Revalidate every optimization.
+
 **PR B · Changes panel in both editors**
 
 - [x] **SPACE-01** Use the same normalized report for both editors. Show removed and added building counts, squares freed, squares added, net free-square change and free squares before roads. Count actual stored instances from `to_store`, including cascades exactly once. Explain direct removals versus additional stored pieces. Reattached pieces cost no additional squares.
 - [x] **SPACE-02** Keep physical area separate from the theoretical road share used for scores. Show the uploaded road footprint separately and measured final road squares after optimization. A positive area balance cannot guarantee a legal layout.
 - [x] **SPACE-03** Test removing three 2×3 buildings and adding four 2×2 buildings. The panel must show 18 freed, 16 added and **+2 free squares**. Also test zero edits, exact fit, overflow, chain cascades, shifted links, double-lane roads and reverting a batch. Verify the same numbers in both languages.
 
+- [x] **SPACE-04** Use actual storage counts in Advanced mode's Run panel. Check both languages on narrow screens without horizontal page scrolling.
+
 **PR C · Correct mutually exclusive production choices before showing city totals**
 
 - [x] **PROD-01** Add an API regression fixture for `W_MultiAge_Expedition16aBase` in Bronze Age. The six alternatives are 40 coins (5m), 110 supplies (15m), 260 supplies (1h), 9 medals (4h), 10 goods (8h) or 5 FP (24h). The local snapshot credited everything together. Under the default, one daily collection grants **5 FP only** from this choice. Preserve independent passive effects and population.
-- [ ] **PROD-02** In an API PR, expose a versioned, machine-readable production choice or dedicated 24h projection in bulk analysis. Match 86,400 seconds by duration, independent of order. Resolve era-specific and `AllAge` components without losing common products. Keep the six display options available for other clients. Distinguish alternatives from simultaneous rewards and probability-weighted outcomes. Test duplicates, missing times, no 24h option, fixed cycles and random rewards. Expose ambiguous choices as unresolved.
-- [ ] **PROD-03** In a separate planner PR, consume the verified projection in the scheduled snapshot. Ensure the change triggers a rebuild even if the source timestamp is unchanged. Check older caches, catalogue references, mixed versions, compressed size and offline fallback. Trace the fixture through API → published statistics → both maps. Compare all timed variants and require unchanged results for unaffected rows. No per-building private API requests.
+- [x] **PROD-02** In an API PR, expose a versioned, machine-readable production choice or dedicated 24h projection in bulk analysis. Match 86,400 seconds by duration, independent of order. Resolve era-specific and `AllAge` components without losing common products. Keep the six display options available for other clients. Distinguish alternatives from simultaneous rewards and probability-weighted outcomes. Test duplicates, missing times, no 24h option, fixed cycles and random rewards. Expose ambiguous choices as unresolved.
+- [x] **PROD-03** In a separate planner PR, consume the verified projection in the scheduled snapshot. Ensure the change triggers a rebuild even if the source timestamp is unchanged. Check older caches, catalogue references, mixed versions, compressed size and offline fallback. Trace the fixture through API → published statistics → both maps. Compare all timed variants and require unchanged results for unaffected rows. No per-building private API requests.
 
 Exit when a delayed or failed preview cannot submit stale work and the summary agrees with the actual edited layout after reload. Verify the 24h fixture against the published projection before using it for city totals.
 
@@ -230,7 +234,7 @@ These items remain open without blocking v2.0. Schedule them separately after th
 
 ## Verification rules
 
-These are proposed merge and release requirements. [Current CI](../.github/workflows/checks.yml) runs a Python subset, frontend tests and a build. SAFE-01 tracks expansion. Until automated, attach manual results to the PR. A green subset cannot establish full coverage.
+These are proposed merge and release requirements. [Current CI](../.github/workflows/checks.yml) runs the regular and slow Python suites, frontend tests and a build. Attach manual results and explain skipped cases in the PR.
 
 ### For each change
 
@@ -291,6 +295,8 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-23 | SAFE-02–03, SPACE-01–03 | Continued on `claude/project-thread-4drk2x`, merged with main 6acff50. A refusal by the server now states its reason and offers no Retry, additions stop at 50 copies with a message, and the advanced editor again saves a plan that does not fit yet (it still cannot run). Both editors share one space summary. Tests cover 18 freed, 16 used, +2, zero edits, exact fit, overflow, cascades, shifted links and double roads in both languages. Checked in a browser at 390 and 1366 pixels. | PROD-01–02 in the API, then PROD-03. |
 | 2026-12-23 | PROD-01–03 | API side in [foe_buildings_database_api#39](https://github.com/Banamangas/foe_buildings_database_api/pull/39). Planner side in [#56](https://github.com/Banamangas/foe-city-planner/pull/56). Replayed the published 32,154 rows with the API branch: 759 rows across 33 IDs changed, the other 31,395 and all chains are identical, and the rebuild starts although the source timestamp is unchanged. The two remaining IDs of BASE-07 have no era rows, so they are not in the statistics. | Deploy the API, run Building list on main, then check the published fixture on both maps before ticking PROD-02 and PROD-03. |
 | 2026-12-23 | CHAIN-05 | Branch `claude/project-thread-w3hbjw` on [a183a06](https://github.com/Banamangas/foe-city-planner/commit/a183a06). All 54 mid-chain removals tried across 30 local exports were reconnected by the server. A synthetic run returned every layout with the chain reconnected. Before and after compared in the browser, in English and French. | Review, then check the packaged app. |
+| 2026-12-23 | PROD-02–03 | [Building list #34](https://github.com/Banamangas/foe-city-planner/actions/runs/51389210161) published 759 daily projections across 33 IDs. Replay matched all 448,931 bytes. All 31 cities agreed across clean installs and upgrades. Both maps showed 0.016 per tile for the Bronze Age farm using the default preset. | The next changed snapshot records per-era coverage. A forced refresh is unnecessary. |
+| 2026-12-23 | SAFE-04, SPACE-04, PROD-03 | [v1.1.3 corrections](https://github.com/Banamangas/foe-city-planner/pull/57) from 33c1164. Verified saved history after undo, matching cascade counts, English and French at 320–1366 px, rejected unsupported versions, missing and ambiguous production checks. | Review CI and desktop checks before tagging. QTY-03 remains scheduled for v1.2. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 

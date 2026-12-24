@@ -3,14 +3,12 @@ import { useCityStore } from "../stores/cityStore";
 import { apiSaveLayout, apiLayouts, apiLayout, apiExportV3 } from "../api";
 import { saveFile } from "../wizard/desktop";
 import type { LayoutListItem } from "../types";
-import { forServer } from "../edits";
 
 export function ResultPanel() {
   const city = useCityStore((s) => s.city);
   const optimized = useCityStore((s) => s.optimized);
   const optimizedRaw = useCityStore((s) => s.optimizedRaw);
   const applyImprovement = useCityStore((s) => s.applyImprovement);
-  const edits = useCityStore((s) => s.edits);
   const [history, setHistory] = useState<LayoutListItem[]>([]);
   const [msg, setMsg] = useState("");
 
@@ -30,10 +28,9 @@ export function ResultPanel() {
     if (!optimizedRaw) return;
     await apiSaveLayout({
       city_id: city.city_id, k: optimizedRaw.k, achieved: optimizedRaw.achieved,
-      // A layout made for an edited city keeps its edit set, so reopening it
-      // says which edits it was made for.
-      layout_json: optimizedRaw.to_store || optimizedRaw.added
-        ? { ...optimizedRaw, edits: optimizedRaw.edits ?? forServer(edits) } : optimizedRaw,
+      // Preserve the run's edits, even when the draft changed or was undone.
+      // Never infer missing history on legacy results from today's draft.
+      layout_json: optimizedRaw,
       roads_count: optimizedRaw.achieved,
     });
     setMsg("saved");

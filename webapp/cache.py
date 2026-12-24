@@ -86,11 +86,14 @@ class CityCache:
                 "SELECT edits FROM cities WHERE id = ?", (city_id,)).fetchone()
         return json.loads(row["edits"]) if row is not None and row["edits"] else None
 
-    def set_edits(self, city_id: str, edits: dict | None) -> None:
+    def save_edits(self, city_id: str, edits: dict, upload_revision: str | None) -> bool:
+        """Only write against the exact upload that passed validation."""
         with self._lock:
-            self._conn.execute("UPDATE cities SET edits = ? WHERE id = ?",
-                               (json.dumps(edits) if edits else None, city_id))
+            cursor = self._conn.execute(
+                "UPDATE cities SET edits = ? WHERE id = ? AND upload_revision IS ?",
+                (json.dumps(edits) if edits else None, city_id, upload_revision))
             self._conn.commit()
+            return cursor.rowcount == 1
 
     def list_cities(self) -> list[dict]:
         """Newest first. `label` is the uploaded file's stem; when several

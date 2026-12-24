@@ -1,4 +1,4 @@
-"""Publication checks. Only aggregate counts go in the public manifest."""
+"""Publication checks. The public manifest contains aggregates and coverage for public building IDs."""
 from collections import Counter
 import hashlib
 import json
