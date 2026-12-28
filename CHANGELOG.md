@@ -11,6 +11,8 @@ text, and refuses to make a release without one: add a section
   it is in the game and a planned layout. When the two differ, for example in
   a file you saved with this app, step 1 now asks which one to start from.
   Before, the planner always opened the city in the game without telling you.
+- **Continue where you left off.** Reopening a saved city keeps your edits
+  and no longer asks you to load the same file again.
 
 ## v1.1.3
 

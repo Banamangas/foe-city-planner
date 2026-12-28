@@ -659,7 +659,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         city = cache.get_city(city_id)
         if city is None:
             return jsonify(error="not found"), 404
-        return jsonify(city)
+        # Session restore re-uploads this payload. Sorting mapData or helper
+        # fields would change the existing city ID and orphan the saved edits.
+        payload = app.json.dumps(city, sort_keys=False, separators=(",", ":"))
+        return Response(payload, mimetype="application/json")
 
     @app.get("/api/cities/<city_id>/efficiency")
     def api_efficiency(city_id):
