@@ -1,6 +1,6 @@
 # FoE City Planner implementation plan through v2.0
 
-Updated 2026-12-24 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
+Updated 2026-12-28 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
 
 **Goal for v2.0** — A player can import a city, describe what they own, choose a playstyle, compare feasible changes, and export a layout they can actually build. Every recommendation must account for space, roads, population, ownership and competing kit uses. Show production, boosts and population from the first step. The current road optimizer stays usable without an inventory. See [where each player request lands](#where-each-player-request-lands).
 
@@ -302,6 +302,7 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-24 | GB-03, VIEW-01, VIEW-04 | Started `codex/v1.2.0-gb-inspection` on [#58](https://github.com/Banamangas/foe-city-planner/pull/58) (`f94977b`). Reproduced storage via editor and direct requests. | Verify inspection and recovery of older drafts. |
 | 2026-12-24 | GB-03, VIEW-01, VIEW-04 (partial) | [Inspection and storage protection #59](https://github.com/Banamangas/foe-city-planner/pull/59) verified in EN and FR at 390 and 1366 px. Rejected 413 storage attempts on 31 cities. Tested older sessions and exports. | Keep these tasks open for totals, rankings, kits and inspection of all buildings. Next, signed population coverage. |
 | 2026-12-24 | POP-02 (partial) | [API #40](https://github.com/Banamangas/foe_buildings_database_api/pull/40) resolves era-specific values before using common defaults. Replayed 32,154 pairs on `4c001fe` and `21eb113`. Changed 21 population values for Steelport Warship level 2 only. The 13,501 rows without a compact population value still lack a coverage signal. | After deployment and data refresh verify 13,500 in Arctic Future and 39,563 in Stellar Age Discovery. Distinguish missing data from zero before enforcing balances. |
+| 2026-12-28 | GB-01, GB-02 (partial) | #58 review on `f94977b`. Reproduced off-grid duplicates and conflicting bonus values. All 23 importer tests passed after the fix. Verified 413 Great Buildings and 1,064 effects across 31 cities. | Check session recovery and inspection on #59. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 

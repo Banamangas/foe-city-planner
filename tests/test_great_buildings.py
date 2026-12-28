@@ -132,6 +132,39 @@ def test_combined_upload_can_report_missing_effects_without_guessing(client):
                              effects=[], partial=True)
 
 
+@pytest.mark.parametrize("position", [{"y": 100}, {"coords": {"x": 7, "y": 100}}])
+def test_unplaced_duplicate_does_not_hide_placed_source(client, position):
+    doc = city()
+    expected = read(client, doc)["9"]
+    doc["cityData"]["outside"] = dict(doc["cityData"]["a"], level=99, **position)
+    assert read(client, doc)["9"] == expected
+
+
+@pytest.mark.parametrize("x", [7, 16])
+def test_two_placed_sources_are_ambiguous_even_at_different_positions(client, x):
+    doc = city()
+    doc["cityData"]["duplicate"] = dict(doc["cityData"]["a"], x=x, level=99)
+    row = read(client, doc)["9"]
+    assert row["level"] is None and row["effects"] == [] and row["partial"]
+
+
+def test_identical_bonus_is_shown_once_and_flagged(client):
+    doc = city()
+    doc["cityData"]["a"]["bonuses"] *= 2
+    row = read(client, doc)["9"]
+    assert row["partial"] and [e["value"] for e in row["effects"]] == [40]
+
+
+def test_conflicting_bonuses_are_omitted_even_if_repeated(client):
+    doc = city()
+    doc["cityData"]["a"]["bonuses"] = [
+        bonus("population", 40), bonus("happiness", 5), bonus("population", 55),
+        bonus("population", 40), bonus("double_collection", 57, amount=9),
+        bonus("double_collection", 57, amount=10)]
+    row = read(client, doc)["9"]
+    assert row["partial"] and [e["type"] for e in row["effects"]] == ["happiness"]
+
+
 @pytest.mark.parametrize("kind,cid", [("greatbuilding", "OtherId"), ("residential", "X_Test")])
 def test_great_buildings_are_never_stored(client, monkeypatch, kind, cid):
     import webapp.app as app

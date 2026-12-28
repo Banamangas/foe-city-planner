@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 
+from foeopt.loader import _entity_coords
 from foeopt.model import Layout
 
 
@@ -83,21 +84,22 @@ def _effect(raw):
 def _record(entity: dict) -> dict:
     raw = entity.get("bonuses")
     partial = not isinstance(raw, list) or not raw
-    effects = []
-    seen = set()
+    by_key = {}
     for entry in raw if isinstance(raw, list) else ():
         effect = _effect(entry)
         if effect is None:
             partial = True
             continue
         key = (effect["type"], effect["target"], effect["category"], effect["multiplier"])
-        if key in seen:
+        if key in by_key:
             partial = True
+            if by_key[key] != effect:
+                by_key[key] = None  # a later repeat cannot resolve a conflict
             continue
-        seen.add(key)
+        by_key[key] = effect
         if not effect["unit"] or (effect["amount"] is None) != (effect["amount_unit"] is None):
             partial = True
-        effects.append(effect)
+    effects = [effect for effect in by_key.values() if effect is not None]
     return dict(level=_integer(entity.get("level")), max_level=_integer(entity.get("max_level")),
                 effects=effects, partial=partial)
 
@@ -112,9 +114,10 @@ def index_sources(data: dict) -> dict:
     result = {}
     for e in rows:
         cid = e.get("cityentity_id") or e.get("entityId") or ""
-        if not e.get("isInInventory") and is_great_building(cid, e.get("type")):
-            key = (str(e.get("id")), cid)
-            # Never guess which of two conflicting source rows is correct.
+        if is_great_building(cid, e.get("type")) and not e.get("isInInventory") and e.get("type") != "street":
+            # Match the loader's anchor so an unplaced copy cannot mask a placed one.
+            xy = (e.get("x", 0), e.get("y", 0)) if source == "entities" else _entity_coords(e)
+            key = (str(e.get("id")), cid, *xy)
             result[key] = (source, e if key not in result else {})
     return result
 
@@ -125,8 +128,9 @@ def placed(index: dict, layout: Layout) -> dict:
         return {}
     result = {}
     for b in layout.buildings:
-        key = (str(b.entity_id), b.cityentity_id)
+        key = (str(b.entity_id), b.cityentity_id, b.footprint.x, b.footprint.y)
         if key in index:
             source, entity = index[key]
-            result[key[0]] = {"source": source, **_record(entity)}
+            # Even at different anchors, two placed rows cannot share an instance ID.
+            result[key[0]] = {"source": source, **_record({} if key[0] in result else entity)}
     return result

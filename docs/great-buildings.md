@@ -2,7 +2,9 @@
 
 The load response includes `great_buildings`, keyed by the same instance IDs as
 `buildings`. Join the two by ID, never by position, display name or array index.
-Only placed Great Buildings are included. Each record reports its source section,
+Only placed Great Buildings are included. Off-grid copies cannot mask a
+placed building. Two placed copies with the same instance ID have unknown
+levels and effects. Each record reports its source section,
 current level, separately reported maximum, list of effects and a `partial` flag
 for incomplete effects. Missing levels are null independently of effect coverage.
 The original export remains the source of truth for saving and restoring a city.
@@ -18,7 +20,10 @@ The road solver receives the same geometry as before.
   is the number of collections and the value is a percentage. For Temple of
   Relics, the amount is the percentage. Never add the two columns.
 - Unrecognized units, malformed records, absent bonuses and duplicate effects
-  mark coverage partial. Values with unknown semantics are for inspection only.
+  mark coverage partial. Identical bonuses appear once. When bonuses with the
+  same type, target, category and multiplier disagree on value or amount,
+  omit the entire conflicting bonus and keep unrelated effects.
+  Values with unknown semantics are for inspection only.
   No effective combat multiplier, population balance or boosted production is
   calculated here. No effects are inferred from a maximum level or a nearby row.
 
