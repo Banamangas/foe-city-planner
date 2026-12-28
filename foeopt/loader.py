@@ -26,6 +26,24 @@ def _entity_coords(e: dict) -> tuple[int, int]:
     return (e.get("x", 0), e.get("y", 0))
 
 
+def index_sources(data: dict) -> dict:
+    """Index original non-road entities. Map keys need not be instance IDs."""
+    # Use the same format precedence as load_layout_from_dict.
+    source = "entities" if "entities" in data else (
+        "cityData" if "cityData" in data and "mapData" in data else "CityMapData")
+    entities = data.get(source) or {}
+    rows = entities.values() if isinstance(entities, dict) else entities
+    result = {}
+    for e in rows:
+        cid = _cid(e)
+        if not e.get("isInInventory") and e.get("type") != "street":
+            # Match the loader's anchor so an unplaced copy cannot mask a placed one.
+            xy = (e.get("x", 0), e.get("y", 0)) if source == "entities" else _entity_coords(e)
+            key = (str(e.get("id")), cid, *xy)
+            result[key] = (source, e if key not in result else {})
+    return result
+
+
 def _entity_size(e: dict, catalog: Catalog) -> tuple[int, int] | None:
     size = e.get("size")
     if isinstance(size, dict) and size.get("width") and size.get("length"):

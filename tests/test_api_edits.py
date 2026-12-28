@@ -330,3 +330,18 @@ def test_preview_invalidated_by_catalog_change_before_save(client, city_id):
     loader._bundled_catalog.cache_clear()
     assert client.put(f"/api/cities/{city_id}/edits", json=edits,
                       headers={"X-Preview-Id": token}).status_code == 409
+
+
+def test_population_counts_actual_cascade_once(client, monkeypatch):
+    from foeopt import loader
+    data = _payload()
+    effects = {"TH": 0, "HOUSE": 0, "DECO": 0, "FARM": 50, "FIELD": -5}
+    catalog = {cid: dict(data["CityEntities"][cid], population_v1={"AllAge": n})
+               for cid, n in effects.items()}
+    monkeypatch.setattr(loader, "_bundled_catalog", lambda: catalog)
+    loaded = client.post("/api/load", json=data).get_json()
+    r = client.post("/api/edits/preview", json={"city_id": loaded["city_id"], "edits": {"remove": [10]}})
+    report = r.get_json()["report"]
+    assert {b["entity_id"] for b in report["to_store"]} == {10, 11}
+    assert report["population"]["delta"] == -45
+    assert report["population"]["after"]["free"] == 0

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import math
 
-from foeopt.loader import _entity_coords
 from foeopt.model import Layout
 
 
@@ -104,24 +103,6 @@ def _record(entity: dict) -> dict:
                 effects=effects, partial=partial)
 
 
-def index_sources(data: dict) -> dict:
-    """Capture source entities before conversion. Map keys need not be instance IDs."""
-    # Use the same format precedence as load_layout_from_dict.
-    source = "entities" if "entities" in data else (
-        "cityData" if "cityData" in data and "mapData" in data else "CityMapData")
-    entities = data.get(source) or {}
-    rows = entities.values() if isinstance(entities, dict) else entities
-    result = {}
-    for e in rows:
-        cid = e.get("cityentity_id") or e.get("entityId") or ""
-        if is_great_building(cid, e.get("type")) and not e.get("isInInventory") and e.get("type") != "street":
-            # Match the loader's anchor so an unplaced copy cannot mask a placed one.
-            xy = (e.get("x", 0), e.get("y", 0)) if source == "entities" else _entity_coords(e)
-            key = (str(e.get("id")), cid, *xy)
-            result[key] = (source, e if key not in result else {})
-    return result
-
-
 def placed(index: dict, layout: Layout) -> dict:
     """Only materialize effects for the actual on-grid instances."""
     if not index:
@@ -129,7 +110,7 @@ def placed(index: dict, layout: Layout) -> dict:
     result = {}
     for b in layout.buildings:
         key = (str(b.entity_id), b.cityentity_id, b.footprint.x, b.footprint.y)
-        if key in index:
+        if is_great_building(b.cityentity_id, b.type) and key in index:
             source, entity = index[key]
             # Even at different anchors, two placed rows cannot share an instance ID.
             result[key[0]] = {"source": source, **_record({} if key[0] in result else entity)}

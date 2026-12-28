@@ -18,7 +18,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from foeopt.catalog_build import sanity
+from foeopt.catalog_build import population_matches, sanity
 
 RELEASE_BASE = "https://github.com/Banamangas/foe-city-planner/releases/download/catalog/"
 _DATA = Path(__file__).with_name("data")
@@ -181,6 +181,8 @@ def check_for_update(base_url: str = RELEASE_BASE, timeout: float = 10.0) -> str
         new = json.loads(raw)
         previous = json.loads(active_path.read_text(encoding="utf-8"))
         if not isinstance(new, dict) or sanity(new, previous):
+            return "failed"
+        if not population_matches(new, remote):
             return "failed"
         d = cache_dir()
         d.mkdir(parents=True, exist_ok=True)

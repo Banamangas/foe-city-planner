@@ -229,3 +229,26 @@ def test_default_paths_need_a_bundle_file(monkeypatch, tmp_path):
                                       str(bundle), "SSL_CERT_DIR", str(certs))
     monkeypatch.setattr(cs.ssl, "get_default_verify_paths", lambda: paths)
     assert cs._default_paths_exist() is True
+
+
+@pytest.mark.parametrize("change", [{"population_entries": 2}, {"population_version": 2},
+                                     {"population_version": True}, {"population_entries": True}])
+def test_bad_population_release_keeps_active_catalog(tmp_path, server, cache, change):
+    cat = _newer(tmp_path)
+    cat["Z_NEW_BUILDING"]["population_v1"] = {"IronAge": 0}
+    d, m = _release(tmp_path, cat)
+    (d / "catalog-manifest.json").write_text(json.dumps({**m, **change}))
+    assert cs.check_for_update(server["url"]) == "failed"
+    assert not cache.exists()
+
+
+def test_upgrade_from_pre_population_release(tmp_path, server):
+    cat = _newer(tmp_path)
+    d, m = _release(tmp_path, cat, "2800-01-01T00:00:00Z")
+    del m["population_version"], m["population_entries"]
+    (d / "catalog-manifest.json").write_text(json.dumps(m))
+    assert cs.check_for_update(server["url"]) == "updated"
+    cat["Z_NEW_BUILDING"]["population_v1"] = {"IronAge": -3}
+    _release(tmp_path, cat)
+    assert cs.check_for_update(server["url"]) == "updated"
+    assert _bundled_catalog()["Z_NEW_BUILDING"]["population_v1"] == {"IronAge": -3}

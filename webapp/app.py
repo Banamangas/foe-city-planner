@@ -13,7 +13,7 @@ import uuid
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
-from foeopt import efficiency, great_buildings
+from foeopt import efficiency, great_buildings, population
 import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
@@ -256,6 +256,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                        unknown_buildings=[{"cityentity_id": c, "count": n}
                                           for c, n in counts.items()]), 422
 
+    # Keep only the last city's direct effects. A v3 city ID alone does not
+    # distinguish uploads with different eras, levels or bonuses.
+    population_cache = None
+
     def _parse_and_cache(data, helper_data: dict | None = None,
                          name: str | None = None, custom=None,
                          lang: str | None = None) -> dict:
@@ -271,22 +275,28 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # so later loads (optimize, export, re-import) still resolve sizes,
             # road levels and chains. Only CityEntities is needed.
             data = {**data, "helper_data": {"CityEntities": helper_data.get("CityEntities", {})}}
-        sources = great_buildings.index_sources(data)
         layout = load_layout_from_dict(data)
+        sources = loader.index_sources(data)
+        monuments = great_buildings.placed(sources, layout)
+        bundle = loader._bundled_catalog()
+        effects = population.placed(data, layout, sources, monuments, Catalog(bundle))
         payload = json.dumps(data).encode()
         city_id = city_id_for(data)
         catalog = Catalog(city_catalog_defs(data))
         buildings = _buildings_summary(layout, catalog)
         stats = city_stats(layout)
         estimate = road_estimate(layout)
-        cache.store_city(city_id, payload, buildings,
-                         len(layout.region.cells), estimate, name=name)
+        revision = cache.store_city(city_id, payload, buildings,
+                                    len(layout.region.cells), estimate, name=name)
+        nonlocal population_cache
+        population_cache = (city_id, revision, bundle, effects)
         if data_dir is not None:
             cache.keep_only_city(city_id)
         return {
             "city_id": city_id,
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
-            "great_buildings": great_buildings.placed(sources, layout),
+            "great_buildings": monuments,
+            "population": population.balance(effects),
             "exportable": can_export(data),
             "region_cells": len(layout.region.cells),
             "road_estimate": estimate,
@@ -535,8 +545,21 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if city is None:
             return jsonify(error="city not found, load it first"), 400
         try:
+            payload = city["payload"]
+            layout = load_layout_from_dict(payload)
             _, report = _edit_city(city, data.get("edits", {}),
-                                  data.get("relink_chains", True))
+                                   data.get("relink_chains", True), layout=layout)
+            bundle = loader._bundled_catalog()
+            cat = Catalog(bundle)
+            saved = population_cache
+            if (saved and saved[0] == city["id"] and saved[1] == city["upload_revision"]
+                    and saved[2] is bundle):
+                effects = saved[3]
+            else:
+                sources = loader.index_sources(payload)
+                monuments = great_buildings.placed(sources, layout)
+                effects = population.placed(payload, layout, sources, monuments, cat)
+            report["population"] = population.preview(payload, effects, report, cat)
         except EditError as exc:
             return _edit_error(exc)
         if data.get("relink_chains", True):
