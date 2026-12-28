@@ -18,8 +18,6 @@ from webapp.trace import RunTrace
 # The packing step (foeopt/free_space.py) comes off the end of the time box only
 # in boxes this long; `packing_extra` is added after any box.
 PACKING_MIN_BOX_S = 300.0
-# When the search used its whole box, packing still gets this long.
-PACKING_FLOOR_S = 5.0
 # Tied best layouts compared before packing the one with the biggest free area.
 MAX_LEADERS = 30
 
@@ -27,7 +25,7 @@ MAX_LEADERS = 30
 def packing_seconds(packing: float, extra: float, time_box: float, left: float) -> float:
     """How long to pack: the run's own share, within what is `left` of the
     box, plus the extra time the player asked for."""
-    own = min(packing, max(PACKING_FLOOR_S, left)) if time_box >= PACKING_MIN_BOX_S else 0.0
+    own = min(packing, max(0.0, left)) if time_box >= PACKING_MIN_BOX_S else 0.0
     return own + extra
 
 
@@ -249,14 +247,19 @@ class JobManager:
             but never costs the player the search's own layouts."""
             def rank(lay):
                 return rect_rank(*largest_rect(free_cells(lay)))
-            source, k = max(leaders["layouts"], key=lambda c: rank(c[0]))
-            before = largest_rect(free_cells(source))
-            info = {"seconds": round(seconds, 1), "roads": len(source.roads),
-                    "before": list(before), "after": list(before), "layouts": 0}
-            on_phase("packing")
-            threads = max(1, workers * probe_workers)
+            deadline = time.monotonic() + seconds
+            info = {"seconds": round(seconds, 1), "layouts": 0,
+                    "before": [0, 0], "after": [0, 0]}
             try:
-                found = gather_free_space(source, seconds=seconds, threads=threads,
+                on_phase("packing")
+                source, k = max(leaders["layouts"], key=lambda c: rank(c[0]))
+                before = list(largest_rect(free_cells(source)))
+                info.update(roads=len(source.roads), before=before, after=before)
+                threads = max(1, workers * probe_workers)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or should_stop():
+                    return info
+                found = gather_free_space(source, seconds=remaining, threads=threads,
                                           targets=max(2, min(4, threads)),
                                           should_stop=should_stop)
                 for p in found:

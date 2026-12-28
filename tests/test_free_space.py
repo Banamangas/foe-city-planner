@@ -90,7 +90,9 @@ def test_nothing_to_gain_and_stop():
 @pytest.mark.parametrize("args, want", [
     ((15, 0, 300, 17), 15),       # fits in what the search left
     ((15, 0, 300, 8), 8),         # the search used more: stay inside the box
-    ((15, 0, 300, -1), 5),        # the floor
+    ((15, 0, 300, -1), 0),        # no time left
+    ((15, 0, 300, 2), 2),         # only two seconds left
+    ((15, 60, 300, -1), 60),      # only the requested extra
     ((15, 60, 300, 17), 75),      # extra time comes on top
     ((15, 0, 120, 100), 0),       # a short run skips it
     ((15, 30, 120, 1), 30),       # unless the player asks
@@ -162,3 +164,26 @@ def test_options():
     assert BEST_PRESET["packing"] == 15.0
     assert DEFAULTS["packing"] == DEFAULTS["packing_extra"] == 0.0
     assert not {"packing", "packing_extra"} & set(search_kwargs({}, 60))
+
+
+def test_ranking_failure_keeps_completed_search(monkeypatch):
+    import webapp.runner as runner
+
+    def broken(_layout):
+        raise RuntimeError("ranking failed")
+
+    class CompletedSearch(_SeedOnly):
+        def run(self, on_layout, **kwargs):
+            city = self.layout
+            moved = [*city.buildings[:-1], _b(37, 10, 6, 2, 2)]
+            on_layout(Layout(city.region, moved, city.townhall, city.roads), 12, 12)
+            return {"best_achieved": 12}
+
+    monkeypatch.setattr(runner, "free_cells", broken)
+    jobs, jid = _run(monkeypatch, CompletedSearch, packing_extra=1.0)
+    assert jobs.status(jid)["state"] == "done"
+    result = jobs.result(jid)
+    assert result["best_achieved"] == 12
+    assert len(result["layouts"]) == 1 and not result["layouts"][0].get("packed")
+    assert result["packing"]["error"] == "RuntimeError: ranking failed"
+    assert result["packing"]["layouts"] == 0
