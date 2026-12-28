@@ -66,6 +66,18 @@ export type PopulationBalance = {
   total: number; unknown: string[];
 };
 
+/** Daily production of the loaded city (foeopt.production.overview). */
+export type ProductionOverview = {
+  era: string | null;
+  /** `percent`, `bonus` and `total` are null when the statistics do not cover the boost. */
+  resources: { key: string; base: number; boost: string | null; percent: number | null;
+               great: number; bonus: number | null; total: number | null }[];
+  /** Boost -> [instance id, percent] of every building that gives it. */
+  sources: Record<string, [string, number][]>;
+  /** Buildings whose output is missing or not verified. */
+  unknown: string[];
+};
+
 /** Server report of what an edit set does (foeopt.editing.apply_edits). */
 export type EditReport = {
   population?: {

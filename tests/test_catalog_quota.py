@@ -11,7 +11,7 @@ from scripts.update_efficiency import pages_needed
 
 META = {"data_updated_at": "v2", "record_counts": {"building_eras": 32154},
         "chain_bonus_version": 1}
-PRIOR = {"schema": 1, "version": "v2", "total": 32154, "chain_version": 1}
+PRIOR = {"schema": 1, "version": "v2", "total": 32154, "chain_version": 1, "boosts": 0}
 
 
 class Reply(io.BytesIO):

@@ -21,7 +21,7 @@ breakdown to see how much each stat contributed.
 Red means low rank for the selected playstyle, yellow is near the middle and
 green is high. A low rank is a reason to take a closer look. A building may
 still be important to a set or another part of your layout. This view does not change the layout,
-apply city boosts, calculate set bonuses or allocate inventory and kits.
+apply city boosts (see [Daily production](production.md)), calculate set bonuses or allocate inventory and kits.
 
 The coverage count excludes protected buildings. **Show unscored** filters
 the list to buildings that could not be evaluated. Select a row to see why.

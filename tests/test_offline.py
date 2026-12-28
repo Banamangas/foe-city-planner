@@ -54,6 +54,7 @@ def chain_source(eras=efficiency.ERAS, choices=True):
         head["analysis"]["metrics"].update(coins=1, supplies=1, medals=1, goods=1)
         rows.extend([head, link])
         if choices:
+            link["analysis"]["extra"]["FP boost"] = 2
             workshop = item("W_Workshop", era, 5)
             workshop["analysis"]["metrics"].update(coins=40, supplies=370, medals=9, goods=10)
             workshop["analysis"]["production_choice"] = FIVE_FP
