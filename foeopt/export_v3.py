@@ -21,6 +21,10 @@ The export (user decisions 2026-11-17, tasks/todo.md plan X):
   top-left). A street keeps the metaId/era of the city's street at the same
   cell (1x1) or tile anchor (2x2); new ones take the city's most used street
   of that level.
+
+When the player started from the file's plan (foeopt.planned), the export
+continues that plan: buildings it added stay custom, and what it had already
+stored stays in `storedBuildings`, next to the buildings removed since.
 """
 from __future__ import annotations
 
@@ -30,6 +34,7 @@ from collections import Counter
 from foeopt.catalog import Catalog
 from foeopt.loader import _OFF_GRID_TYPES, _bundled_catalog, is_v3
 from foeopt.model import Layout
+from foeopt.planned import ACTUAL_CITY, is_plan
 
 
 class ExportError(ValueError):
@@ -152,6 +157,9 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
                            **((original.get("helper_data") or {}).get("CityEntities") or {})})
     current_era = original.get("currentEra") or ""
     city = original["cityData"]
+    # Started from the plan: the in-game city, by entity id.
+    actual = ({e.get("id"): e for e in original[ACTUAL_CITY].values()}
+              if is_plan(original) else None)
     pos, roads = _normalize(result)
 
     stored_ids = {int(s["entity_id"]) for s in to_store}
@@ -159,6 +167,13 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
 
     buildings: list[dict] = []
     stored: list[dict] = []
+    if actual is not None:
+        stored = copy.deepcopy(original.get("storedBuildings") or [])
+        for a in added:     # taken back out of storage
+            i = next((i for i, s in enumerate(stored)
+                      if s.get("metaId") == a.get("cityentity_id")), None)
+            if i is not None:
+                del stored[i]
     seen: set[int] = set()
     for e in city.values():
         if e.get("type") == "street" or e.get("type") in _OFF_GRID_TYPES:
@@ -166,10 +181,13 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
         eid, cid = e["id"], e.get("cityentity_id", "")
         era = e.get("era") or current_era
         if eid in stored_ids:
-            stored.append(_entry(cid, e.get("x", 0), e.get("y", 0), era, False))
+            # A building that only the plan added was never owned: it just goes.
+            src = e if actual is None else actual.get(eid)
+            if src is not None:
+                stored.append(_entry(cid, src.get("x", 0), src.get("y", 0), era, False))
         elif eid in pos:
             x, y = pos[eid]
-            buildings.append(_entry(cid, x, y, era, False))
+            buildings.append(_entry(cid, x, y, era, bool(e.get("custom"))))
         else:
             # The loader drops nothing else on the grid; an entity the result
             # lacks would silently vanish from the plan.
@@ -211,6 +229,8 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
 
     out = copy.deepcopy(original)
     out.pop("helper_data", None)       # webapp-internal; not part of the v3 format
+    if actual is not None:
+        out["cityData"] = out.pop(ACTUAL_CITY)
     out["mapBuildings"] = buildings + road_entries
     out["storedBuildings"] = stored
     return out

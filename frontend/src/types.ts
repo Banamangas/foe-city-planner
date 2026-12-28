@@ -93,7 +93,14 @@ export type CityScreen = {
   building_area: number;
 };
 
+/** Which layout of a Forge Hammer file is loaded: the city in game or the planned one. */
+export type StartFrom = "city" | "plan";
+type LayoutSummary = { buildings: number | null; roads: number | null; usable: boolean };
+/** Sent instead of a city when the two layouts of the file differ. */
+export type LayoutChoice = Record<StartFrom, LayoutSummary>;
+
 export type LoadResponse = {
+  start_from?: StartFrom;
   city_id: string;
   buildings: BuildingSummary[];
   region_cells: number;

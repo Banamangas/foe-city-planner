@@ -1,7 +1,7 @@
 import type {
   LoadResponse, CityListItem, LayoutListItem, Improvement,
   BuildingSummary, BuildingView, RoadView, Palette, OptionsResponse,
-  CatalogEntry, EditReport, Edits,
+  CatalogEntry, EditReport, Edits, StartFrom,
 } from "./types";
 import type { LayoutEntry } from "./wizard/types";
 
@@ -64,7 +64,7 @@ async function jsonPost(path: string, body: unknown): Promise<any> {
     body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 400 && data.error) throw new RefusedError(data.error, data);
+  if ((r.status === 400 || data.layout_choice) && data.error) throw new RefusedError(data.error, data);
   if (!r.ok) throw new Error(data.error ?? `${path} failed (${r.status})`);
   return data;
 }
@@ -76,18 +76,25 @@ async function jsonGet(path: string): Promise<any> {
   return data;
 }
 
-/** `fileName` names the Forge Hammer export (`<name>-optimized.json`). */
-export const apiLoad = (slim: unknown, fileName?: string): Promise<LoadResponse> =>
-  jsonPost(fileName ? `/api/load?name=${encodeURIComponent(fileName)}` : "/api/load", slim);
+/** `fileName` names the Forge Hammer export (`<name>-optimized.json`). Without `startFrom`, a file
+ *  whose planned layout differs from the city is refused with `layout_choice` in the body. */
+export const apiLoad = (slim: unknown, fileName?: string, startFrom?: StartFrom): Promise<LoadResponse> => {
+  const q = [
+    ...(fileName ? [`name=${encodeURIComponent(fileName)}`] : []),
+    ...(startFrom ? [`start_from=${startFrom}`] : []),
+  ].join("&");
+  return jsonPost(q ? `/api/load?${q}` : "/api/load", slim);
+};
 export type CustomBuildings = Record<string, { width: number; length: number; road: 0 | 1 | 2 }>;
 
 /** Like apiLoad, but never throws: the wizard needs the status and body of a refusal. */
 export async function apiLoadResult(
   slim: unknown,
-  opts: { fileName?: string; lang: string; custom?: CustomBuildings },
+  opts: { fileName?: string; lang: string; custom?: CustomBuildings; startFrom?: StartFrom },
 ): Promise<{ ok: true; resp: LoadResponse } | { ok: false; status: number; body: any }> {
   const q = new URLSearchParams({ lang: opts.lang });
   if (opts.fileName) q.set("name", opts.fileName);
+  if (opts.startFrom) q.set("start_from", opts.startFrom);
   const body =
     opts.custom && Object.keys(opts.custom).length > 0
       ? { ...(slim as object), custom_buildings: opts.custom }

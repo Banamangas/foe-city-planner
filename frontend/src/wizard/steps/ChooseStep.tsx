@@ -91,7 +91,7 @@ export function ChooseStep() {
           onClick={() => select("player")}
         >
           {view && <LayoutThumb entry={null} view={view} />}
-          <span className="card-title">{t("choose.player", { n: before?.roads ?? "–" })}</span>
+          <span className="card-title">{t(city?.start_from === "plan" ? "choose.plan" : "choose.player", { n: before?.roads ?? "–" })}</span>
         </button>
       </div>
       <div className="buildings-layout">

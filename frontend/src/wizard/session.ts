@@ -75,7 +75,8 @@ export async function restoreSession(s: Session, lang: string): Promise<boolean>
   } catch {
     return false;
   }
-  const r = await apiLoadResult(stored?.payload, { fileName: s.fileName || undefined, lang });
+  // The player already chose a layout; a chosen plan is stored as such and stays one.
+  const r = await apiLoadResult(stored?.payload, { fileName: s.fileName || undefined, lang, startFrom: "city" });
   if (!r.ok || classifyLoadProblem({ resp: r.resp }) || r.resp.city_id !== s.cityId) return false;
 
   useWizardStore.getState().invalidateRun();

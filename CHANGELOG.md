@@ -5,6 +5,13 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.1.4
+
+- **Start from your planned layout.** A Forge Hammer file holds your city as
+  it is in the game and a planned layout. When the two differ, for example in
+  a file you saved with this app, step 1 now asks which one to start from.
+  Before, the planner always opened the city in the game without telling you.
+
 ## v1.1.3
 
 - **Saved plans keep their own changes.** Editing or undoing a draft leaves
