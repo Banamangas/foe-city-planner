@@ -397,3 +397,83 @@ def test_space_balance_of_chains_roads_and_limits():
     # Double-lane roads are counted as the squares they cover.
     lay.roads.update({(x, 3): 2 for x in range(20)} | {(x, 2): 2 for x in range(20)})
     assert _balance(lay)[0]["upload_roads"] == 40
+
+
+def _large_city():
+    lay = _city()
+    lay.region = Region(frozenset((x, y) for x in range(50) for y in range(50)))
+    return lay
+
+
+@pytest.mark.parametrize("count", [1, 49, 50, 51, 188, 998, 999, "0999"])
+def test_bulk_additions_preserve_seed_order_and_unique_ids(count):
+    lay = _large_city()
+    out, rep = apply_edits(lay, [], [{"cityentity_id": "DECO", "count": count}], CAT)
+    n = int(count)
+    assert len(_ids(out) - _ids(lay)) == len(rep["added"]) == n
+    assert rep["space"]["added_cells"] == n
+    free = lay.region.cells - lay.occupied_cells() - lay.roads.keys()
+    assert [(a["x"], a["y"]) for a in rep["added"]] == sorted(free, key=lambda p: p[::-1])[:n]
+    assert check(out, out).status == "valid"
+
+
+@pytest.mark.parametrize("bad", [0, -1, 1000, True, False, 1.9, 1.0, None, "1.5", "1e2", "", " 2", []])
+def test_bad_bulk_counts_are_never_clamped(bad):
+    with pytest.raises(EditError, match="count"):
+        apply_edits(_large_city(), [], [{"width": 1, "length": 1, "count": bad}], CAT)
+
+
+def test_merge_counts_for_validation_without_reordering_the_draft():
+    deco = {"cityentity_id": "DECO", "count": 500}
+    custom = {"width": 1, "length": 1, "count": 500}
+    _, rep = apply_edits(_large_city(), [], [deco, custom, dict(deco, count=499)], CAT)
+    assert [a["cityentity_id"] for a in rep["added"]] == ["DECO"]*500 + ["custom"]*500 + ["DECO"]*499
+    for extra in [dict(deco, link_to=10), dict(custom, name="renamed", road_level=2)]:
+        with pytest.raises(EditError) as err:
+            apply_edits(_large_city(), [], [deco, custom, extra], CAT)
+        assert err.value.detail["max_count"] == 999
+
+
+def test_custom_shape_and_road_rules_distinguish_additions():
+    spec = {"width": 1, "length": 1, "count": 500}
+    _, rep = apply_edits(_large_city(), [], [spec, dict(spec, width=2),
+        dict(spec, needs_road=True), dict(spec, needs_road=True, road_level=2)], CAT)
+    assert len(rep["added"]) == 2000 and rep["space"]["added_cells"] == 2500
+
+
+def test_split_rows_and_impossible_batches_stop_before_expansion(monkeypatch):
+    from foeopt.editing import _Editor
+    monkeypatch.setattr(_Editor, "add", lambda *_: pytest.fail("expanded rejected copies"))
+    with pytest.raises(EditError) as err:
+        apply_edits(_large_city(), [], [{"cityentity_id": "DECO", "count": 50}]*20, CAT)
+    assert err.value.detail["max_count"] == 999
+    with pytest.raises(EditError) as err:
+        apply_edits(_large_city(), [], [{"width": 20, "length": 20, "count": 999}], CAT)
+    assert err.value.detail["space"]["added_cells"] == 399600
+    with pytest.raises(EditError) as err:
+        apply_edits(_large_city(), [], [{"cityentity_id": "FIELD", "count": 500},
+                                       {"cityentity_id": "FIELD", "link_to": "10", "count": 500}], CAT)
+    assert err.value.detail["max_count"] == 999
+
+
+def test_bulk_add_after_cascade_counts_reclaimed_cells_once():
+    _, rep = apply_edits(_city(), [10, 11], [{"cityentity_id": "DECO", "count": 191}], CAT)
+    assert rep["space"]["removed_cells"] == 10
+    assert rep["space"]["free_cells"] == 0
+    assert not rep["seed"]["possible"]
+
+
+def test_unplaceable_long_chain_stops_at_map_boundary():
+    with pytest.raises(EditError, match="chain"):
+        apply_edits(_large_city(), [], [{"cityentity_id": "FIELD", "count": 51}], CAT)
+
+
+def test_different_patch_targets_have_independent_limits():
+    from foeopt.editing import _Editor, _check_batch, _parse_add
+    lay = _city(farms=((6, 0), (14, 0)), patches=0)
+    specs = [_parse_add(dict(cityentity_id="FIELD", count=500, link_to=i), CAT) for i in [10, 20]]
+    lay.region = _large_city().region
+    _check_batch(specs, _Editor(lay, CAT, {}))
+    _, report = apply_edits(lay, [], [dict(cityentity_id="FIELD", count=2, link_to=i)
+                                      for i in [10, 20]], CAT)
+    assert [a["link_to"] for a in report["added"]] == [10, 10, 20, 20]

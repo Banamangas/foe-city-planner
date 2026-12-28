@@ -19,7 +19,7 @@ import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
 from foeopt.catalog import Catalog
-from foeopt.editing import UNPLACEABLE_TYPES, EditError, apply_edits, loose_chain_pieces
+from foeopt.editing import MAX_ADD_COUNT, UNPLACEABLE_TYPES, EditError, apply_edits, loose_chain_pieces
 from foeopt.export_v3 import ExportError, can_export, to_v3
 from foeopt.planned import PlanError, check_plan, differs, is_plan, use_plan
 from foeopt.loader import (UnknownBuildings, city_catalog_defs, count_city_buildings, is_v3,
@@ -336,6 +336,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
             "great_buildings": monuments,
             "population": population.balance(effects),
+            "max_add_count": MAX_ADD_COUNT,
             "exportable": can_export(data),
             "start_from": "plan" if is_plan(data) else "city",
             "region_cells": len(layout.region.cells),

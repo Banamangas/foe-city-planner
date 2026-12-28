@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import replace
+from itertools import product
 
 from foeopt.catalog import Catalog
 from foeopt.chains import make_composite
@@ -34,7 +35,7 @@ from foeopt.legality import chain_links, check as legality_check, two_lane_conne
 from foeopt.model import Building, Footprint, Layout
 from foeopt.validate import connected_road_cells
 
-MAX_ADD_COUNT = 50
+MAX_ADD_COUNT = 999
 # Types that never sit on the buildable grid (loader._OFF_GRID_TYPES) + streets.
 UNPLACEABLE_TYPES = {"street", "off_grid", "outpost_ship", "friends_tavern", "hub_main",
                      "hub_part"}
@@ -81,9 +82,12 @@ class _Editor:
         return Layout(self.src.region, list(self.work.values()), self.src.townhall,
                       dict(self.src.roads))
 
-    def adjacency(self) -> dict[int, set[int]]:
+    def adjacency(self, chain_id: str | None = None) -> dict[int, set[int]]:
         adj: dict[int, set[int]] = {}
-        for a, b in chain_links(self._layout()):
+        members = list(self.work.values())
+        if chain_id:
+            members = [b for b in members if b.chain_id == chain_id]
+        for a, b in chain_links(Layout(self.src.region, members, self.src.townhall)):
             adj.setdefault(a, set()).add(b)
             adj.setdefault(b, set()).add(a)
         return adj
@@ -102,12 +106,12 @@ class _Editor:
         return [b for b in self.work.values()
                 if b.chain_id == chain_id and self.is_head(b) and b.entity_id not in exclude]
 
-    def free_slot(self, head_id: int, w: int, l: int) -> tuple[int, int] | None:
+    def free_slot(self, head_id: int, w: int, l: int, adj=None) -> tuple[int, int] | None:
         """Top-left of a link slot of size w x l at the END of head's chain: a
         linkPosition of a member that no member of the group occupies, taken
         from the member farthest from the main building."""
-        adj = self.adjacency()
-        group = self.component(adj, head_id)
+        if adj is None:
+            adj = self.adjacency(self.work[head_id].chain_id)
         depth = {head_id: 0}
         q = deque([head_id])
         while q:
@@ -117,9 +121,9 @@ class _Editor:
                     depth[n] = depth[e] + 1
                     q.append(n)
         occupied = set()
-        for e in group:
+        for e in depth:
             occupied |= self.work[e].footprint.cells()
-        for e in sorted(group, key=lambda e: (-depth.get(e, 0), e)):
+        for e in sorted(depth, key=lambda e: (-depth[e], e)):
             m = self.work[e]
             for (dx0, dy0, dx1, dy1) in m.link_positions:
                 rw, rl = dx1 - dx0 + 1, dy1 - dy0 + 1
@@ -151,8 +155,8 @@ class _Editor:
         if x_id not in self.work:
             return  # already stored with its main
         x = self.work[x_id]
-        adj = self.adjacency()
-        comp = self.component(adj, x_id) if x.chain_id else {x_id}
+        adj = self.adjacency(x.chain_id) if x.chain_id else {}
+        comp = self.component(adj, x_id)
         self.store(x_id, "removed")
         if len(comp) == 1:
             return
@@ -234,36 +238,46 @@ class _Editor:
 
     # -- additions ----------------------------------------------------------
     def add(self, specs: list[dict]) -> list[dict]:
+        if not specs:
+            return []
         next_id = max(self.work.keys() | {b.entity_id for b in self.src.buildings},
                       default=0) + 1
         xs = [x for x, _ in self.src.region.cells] or [0]
         ys = [y for _, y in self.src.region.cells] or [0]
         vx, vy = max(xs) + 6, min(ys)          # parking lot outside the region
         total = sum(s["count"] for s in specs)
+        span = None
         added: list[dict] = []
         # Mains and plain buildings first, so patches can link to a new main.
         for spec in sorted(specs, key=lambda s: s.get("_patch", False)):
+            proto = spec["_proto"]
+            link_to = self._pick_main(proto, spec["link_to"]) if spec["_patch"] else None
+            if link_to is not None and span is None:
+                span = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+            # Reuse the links just verified after the previous piece in this row.
+            adj = None
             for _ in range(spec["count"]):
-                b = spec["_proto"]
-                b = replace(b, entity_id=next_id)
+                b = replace(proto, entity_id=next_id)
                 next_id += 1
-                link_to = None
                 w, l = b.footprint.width, b.footprint.length
-                if spec.get("_patch"):
-                    link_to = self._pick_main(b, spec.get("link_to"))
-                    slot = self.free_slot(link_to, w, l)
+                if link_to is not None:
+                    slot = self.free_slot(link_to, w, l, adj)
                     if slot is None:
                         raise EditError(
                             f"{self.work[link_to].name} has no free {l}x{w} link slot at the "
                             f"end of its chain for {b.name}", entity=b.cityentity_id)
                     b = replace(b, footprint=Footprint(slot[0], slot[1], w, l))
                     self.work[b.entity_id] = b
-                    group = self.component(self.adjacency(), link_to)
-                    if b.entity_id not in group or make_composite(
-                            [self.work[e] for e in group]) is None:
+                    adj = self.adjacency(b.chain_id)
+                    group = self.component(adj, link_to)
+                    block = make_composite([self.work[e] for e in group])
+                    if b.entity_id not in group or block is None:
                         raise EditError(
                             f"adding {b.name} to {self.work[link_to].name}'s chain would not "
                             "give one rigid block; not supported", entity=b.cityentity_id)
+                    if block.footprint.width > span[0] or block.footprint.length > span[1]:
+                        raise EditError(f"The chain for {b.name} extends beyond the city",
+                                        entity=b.cityentity_id)
                     self.touched |= group
                 else:
                     b = replace(b, footprint=Footprint(vx, vy, w, l))
@@ -372,14 +386,25 @@ class _Editor:
         area = lambda u: sum(self.work[e].footprint.width * self.work[e].footprint.length for e in u)
         xs = sorted({x for x, _ in region})
         ys = sorted({y for _, y in region})
+        # Occupancy only grows. Equal single buildings with the same road
+        # requirement can resume the same row-major scan, even after a miss.
+        scans = {}
         for u in sorted(units, key=lambda u: -area(u)):
             if fits(u, 0, 0):           # an added patch whose slot is free in the upload
                 take(u)
                 continue
             x0 = min(self.work[e].footprint.x for e in u)
             y0 = min(self.work[e].footprint.y for e in u)
-            spot = next(((x - x0, y - y0) for y in ys for x in xs if fits(u, x - x0, y - y0)),
-                        None)
+            if len(u) == 1:
+                b = self.work[next(iter(u))]
+                key = (b.footprint.width, b.footprint.length, b.needs_road, b.road_level)
+                if key not in scans:
+                    scans[key] = product(ys, xs)
+                candidates = scans[key]
+            else:
+                candidates = product(ys, xs)
+            spot = next(((x - x0, y - y0) for y, x in candidates
+                         if fits(u, x - x0, y - y0)), None)
             if spot is None:
                 unplaced += sorted(u & new)
                 continue
@@ -481,6 +506,37 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
     return {"count": count, "_proto": proto, "link_to": None, "_patch": False}
 
 
+def _check_batch(specs: list[dict], editor: _Editor) -> None:
+    """Count by effective placement, retaining row order for IDs and exports."""
+    totals = {}
+    area = copies = 0
+    # An automatic link is valid only for a single main. In that case
+    # spelling out its ID cannot create a separate allowance.
+    automatic = {s["_proto"].cityentity_id for s in specs if s["_patch"] and s["link_to"] is None}
+    for spec in specs:
+        b, n = spec["_proto"], spec["count"]
+        fp = b.footprint
+        if b.type == "custom":
+            key = (fp.width, fp.length, b.needs_road, b.road_level)
+        else:
+            target = spec["link_to"] if spec["_patch"] and b.cityentity_id not in automatic else None
+            key = (b.cityentity_id, target)
+        totals[key] = totals.get(key, 0) + n
+        if totals[key] > MAX_ADD_COUNT:
+            raise EditError(f"Combined count exceeds {MAX_ADD_COUNT} for {b.name}",
+                            max_count=MAX_ADD_COUNT)
+        area += n * fp.width * fp.length
+        copies += n
+
+    # Keep recoverable overflow drafts and single-building previews. A batch
+    # larger than the entire region cannot fit even after further removals.
+    region = len(editor.src.region.cells)
+    if copies > 1 and area > region:
+        kept = sum(b.footprint.width * b.footprint.length for b in editor.work.values())
+        raise EditError("The new buildings do not fit even without roads",
+                        space=dict(added_cells=area, region_cells=region, overflow=kept + area - region))
+
+
 def apply_edits(layout: Layout, remove_ids, add: list | None = None,
                 catalog: Catalog | None = None,
                 relink: dict | None = None,
@@ -527,6 +583,8 @@ def apply_edits(layout: Layout, remove_ids, add: list | None = None,
     # would try to reattach them.
     for e in sorted(set(remove), key=lambda e: (not ed.is_head(known[e]), e)):
         ed.remove(e)
+    if specs:
+        _check_batch(specs, ed)
     added = ed.add(specs)
     new_ids = [a["entity_id"] for a in added]
     loose_moved = ed.relink_loose() if relink_loose else []
