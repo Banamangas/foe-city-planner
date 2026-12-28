@@ -72,7 +72,7 @@ export function AddBuildingDialog({ cityId, max, onPick, onClose }: Props) {
           <p className="private-note">{t(q.trim() === "" ? "buildings.searchHint" : "buildings.noneFound")}</p>
         )}
         <ul className="catalog-list">
-          {rows.map((r) => (
+          {!pending && !failed && rows.map((r) => (
             <li key={r.id}>
               <button type="button" className="catalog-row" onClick={() => pick(r)}>
                 <BuildingPicture cityentityId={r.id} size={40} />

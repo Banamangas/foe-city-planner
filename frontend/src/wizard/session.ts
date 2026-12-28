@@ -59,7 +59,7 @@ export function parseSession(raw: unknown, storedCityIds: string[]): Session | n
     typeof cityId === "string" && storedCityIds.includes(cityId)
     && typeof fileName === "string"
     && [1, 2, 3, 4, 5].includes(step as number)
-    && isObject(edits) && Array.isArray(edits.remove) && Array.isArray(edits.add)
+    && isObject(edits) && Array.isArray(edits.remove) && Array.isArray(edits.add) && edits.add.every(isObject)
     && (keepUnconnected === null || isNumberArray(keepUnconnected))
     && Array.isArray(layouts) && layouts.every((l) => isObject(l) && typeof l.id === "number")
     && (selectedId === null || selectedId === "player" || typeof selectedId === "number")
