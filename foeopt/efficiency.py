@@ -116,6 +116,10 @@ def _validate(raw: bytes) -> dict:
                     for era, values in bonuses.items()):
                 raise ValueError("Invalid chain bonus")
     _check_boosts(data.get("boosts", {}))
+    # An empty publication cannot establish that the city has zero boosts.
+    # Treat it like older statistics, including when choosing the best cache.
+    if not any(data.get("boosts", {}).values()):
+        data.pop("boosts", None)
     _check_boosts({cid: v.get("boosts", {}) for cid, v in chains.items()})
     if chains:
         heads = {v["id"] for v in chains.values() if v["role"] == "head"}
