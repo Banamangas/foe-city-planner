@@ -95,6 +95,7 @@
   "store.eraUnknown": "Era unknown",
   "store.linked": "linked to {main}",
   "store.counts": "{left} on the map, {stored} to store",
+  "store.withMain": "Stored with the main building ({n}). Put it back on the map first.",
   "store.store": "Store",
   "store.restore": "Put back",
   "store.which": "Choose which copies",

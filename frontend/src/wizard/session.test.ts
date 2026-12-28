@@ -54,6 +54,7 @@ describe("parseSession", () => {
     ["null", null],
     ["a bad step", { ...session(), step: 9 }],
     ["bad layouts", { ...session(), layouts: "x" }],
+    ["a null addition", { ...session(), edits: { ...edits, add: [null] } }],
     ["a bad selection", { ...session(), selectedId: "x" }],
   ])("rejects %s", (_n, raw) => {
     expect(parseSession(raw, ["c1"])).toBeNull();

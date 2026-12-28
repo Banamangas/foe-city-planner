@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { copyGroups, storeCopies, type CopyGroup } from "../bulkRemove";
-import { toggleRemove } from "../edits";
+import { storedWithMain, toggleRemove } from "../edits";
 import { useCityStore } from "../stores/cityStore";
 import type { LoadResponse } from "../types";
 import { useT } from "../wizard/wizardStore";
@@ -21,6 +21,10 @@ export function StoreCopiesButton() {
 function StoreCopiesDialog({ city, onClose }: { city: LoadResponse; onClose: () => void }) {
   const t = useT();
   const [q, setQ] = useState("");
+  const edits = useCityStore((s) => s.edits);
+  const report = useCityStore((s) => s.editReport);
+  const removed = useMemo(() => new Set(edits.remove), [edits.remove]);
+  const automatic = useMemo(() => storedWithMain(city.buildings, edits, report), [city, edits, report]);
   const groups = useMemo(() => copyGroups(city), [city]);
   const shown = groups.filter((g) => g.building.name.toLowerCase().includes(q.trim().toLowerCase()));
 
@@ -39,7 +43,7 @@ function StoreCopiesDialog({ city, onClose }: { city: LoadResponse; onClose: () 
           aria-label={t("buildings.search")} onChange={(e) => setQ(e.target.value)} />
         {shown.length === 0 && <p className="private-note">{t("buildings.noneFound")}</p>}
         <ul className="store-list">
-          {shown.map((g) => <Group key={g.key} group={g} city={city} />)}
+          {shown.map((g) => <Group key={g.key} group={g} city={city} automatic={automatic} removed={removed} />)}
         </ul>
         <button type="button" className="btn" onClick={onClose}>{t("buildings.done")}</button>
       </div>
@@ -47,14 +51,18 @@ function StoreCopiesDialog({ city, onClose }: { city: LoadResponse; onClose: () 
   );
 }
 
-function Group({ group, city }: { group: CopyGroup; city: LoadResponse }) {
+function Group({ group, city, automatic, removed }: {
+  group: CopyGroup; city: LoadResponse; automatic: Set<number>; removed: Set<number>;
+}) {
   const t = useT();
   const edits = useCityStore((s) => s.edits);
   const setEdits = useCityStore((s) => s.setEdits);
   const [open, setOpen] = useState(false);
   const { building: b, main, copies } = group;
-  const removed = new Set(edits.remove);
-  const stored = copies.filter((c) => removed.has(c.id)).length;
+  const available = { ...group, copies: copies.filter(c => !automatic.has(c.id)) };
+  const manual = available.copies.filter(c => removed.has(c.id)).length;
+  const locked = copies.length - available.copies.length;
+  const stored = manual + locked;
   const eraKey = `ea.era.${b.era}`;
   const era = !b.era ? t("store.eraUnknown") : t(eraKey) === eraKey ? b.era : t(eraKey);
   return (
@@ -65,18 +73,19 @@ function Group({ group, city }: { group: CopyGroup; city: LoadResponse }) {
           {b.name} ({b.length}x{b.width})
           <small>{era}{main && ` · ${t("store.linked", { main: main.name })}`}</small>
           <small>{t("store.counts", { left: copies.length - stored, stored })}</small>
+          {locked > 0 && <small>{t("store.withMain", { n: locked })}</small>}
         </span>
       </div>
-      <QuantityActions name={`${b.name}, ${era}`} actions={[
-        { label: t("store.store"), max: copies.length - stored, run: (n) => setEdits(storeCopies(edits, group, n, true, city)) },
-        { label: t("store.restore"), max: stored, run: (n) => setEdits(storeCopies(edits, group, n, false, city)) },
-      ]} />
+      {available.copies.length > 0 && <QuantityActions name={`${b.name}, ${era}`} actions={[
+        { label: t("store.store"), max: copies.length - stored, run: (n) => setEdits(storeCopies(edits, available, n, true, city)) },
+        { label: t("store.restore"), max: manual, run: (n) => setEdits(storeCopies(edits, available, n, false, city)) },
+      ]} />}
       <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>{t("store.which")}</summary>
         {open && <ul className="store-copies">
           {copies.map((c) => (
             <li key={c.id}><label>
-              <input type="checkbox" checked={removed.has(c.id)}
+              <input type="checkbox" disabled={automatic.has(c.id)} checked={automatic.has(c.id) || removed.has(c.id)}
                 onChange={() => setEdits(toggleRemove(edits, c.id, city.buildings))} />
               {" "}{t("store.position", { column: c.column, row: c.row })}
             </label></li>

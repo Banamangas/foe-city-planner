@@ -95,6 +95,7 @@
   "store.eraUnknown": "Âge inconnu",
   "store.linked": "lié à {main}",
   "store.counts": "{left} sur la carte, {stored} à stocker",
+  "store.withMain": "En stock avec le bâtiment principal ({n}). Remettez d’abord celui-ci sur la carte.",
   "store.store": "Stocker",
   "store.restore": "Remettre",
   "store.which": "Choisir les exemplaires",

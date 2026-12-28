@@ -62,3 +62,14 @@ describe("AddBuildingDialog", () => {
     expect(onPick.mock.calls.map((c) => c[1])).toEqual([120, 1]);
   });
 });
+
+it("removes the previous choices immediately when the search changes", async () => {
+  vi.spyOn(api, "apiCatalog").mockResolvedValue({ results: [
+    { id: "FLAG", name: "Flag", width: 1, length: 1, type: "decoration", chain_id: null,
+      is_chain_head: false, needs_road: false, road_level: 1 },
+  ] });
+  render(<AddBuildingDialog cityId="c1" max={999} onPick={() => ""} onClose={() => {}} />);
+  await screen.findByText("Flag");
+  fireEvent.change(screen.getByLabelText("Search for a building"), { target: { value: "tower" } });
+  expect(screen.queryByText("Flag")).toBeNull();
+});
