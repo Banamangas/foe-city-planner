@@ -51,6 +51,28 @@ function weighted(stats: Stats, factors: number[], names: string[], parts?: Cont
   return total;
 }
 
+export const LEVELS = ["high", "medium", "low", "noData", "ignored"] as const;
+export type Level = typeof LEVELS[number];
+
+/** How much each stat can weigh in a score: its weight times the best value one
+ *  building reaches, compared with the strongest stat of the preset. Half of it
+ *  or more is high, 15% or more is medium. In a normalised preset the best value
+ *  always scores the same, so the weights compare directly. */
+export function influence(data: Snapshot, preset: string, weights: Weights): Record<string, Level> {
+  const catalog = peaks(data.reference, data.metrics);
+  const city = peaks(Object.values(data.buildings).flatMap(b => b.stats ? [b.stats] : []), data.metrics);
+  const normalised = data.presets[preset].mode === "normalised";
+  const reach = data.metrics.map((k, i) => {
+    const peak = catalog[i] || city[i];
+    return (weights[k] ?? 0) * (normalised ? Number(peak > 0) : peak);
+  });
+  const top = Math.max(...reach);
+  return Object.fromEntries(data.metrics.map((k, i) => {
+    const share = top ? reach[i] / top : 0;
+    return [k, !weights[k] ? "ignored" : !share ? "noData" : share >= 0.5 ? "high" : share >= 0.15 ? "medium" : "low"];
+  }));
+}
+
 /** Mid-rank for ties, 50 for a uniform population, and endpoints for outliers. */
 export function percentile(sorted: number[], score: number): number {
   if (!sorted.length) return 50;

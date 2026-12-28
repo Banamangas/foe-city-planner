@@ -1,0 +1,13 @@
+.expansion-map { background: #fff; color: #173c32; border: 1px solid #c8d9cf; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+.expansion-map summary { cursor: pointer; color: #195e45; font-weight: 650; }
+.expansion-map p { color: #456157; font-size: .85em; line-height: 1.45; }
+.expansion-body { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 10px; }
+.expansion-body > svg { flex: 0 1 340px; width: 100%; min-width: 0; }
+.expansion-body > div { flex: 1 1 220px; }
+.expansion-body ul { list-style: none; margin: 0; padding: 0; }
+.expansion-body li { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.expansion-body li svg { width: 20px; height: 20px; flex: none; }
+.expansion-body .unlocked { fill: #3f8f66; }
+.expansion-body .locked { fill: #fff8e3; stroke: #b98212; stroke-width: .07; stroke-dasharray: .2 .1; }
+.expansion-body .blocked { fill: #e4e6e4; }
+.expansion-body .cross { fill: none; stroke: #8b948f; stroke-width: .06; }

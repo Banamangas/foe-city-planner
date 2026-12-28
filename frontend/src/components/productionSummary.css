@@ -22,3 +22,11 @@
   .production-summary td { display: flex; justify-content: space-between; }
   .production-summary td::before { content: attr(data-label); color: #456157; font-weight: 400; }
 }
+.production-summary.details-table { border: 0; background: none; padding: 0; margin: 0; }
+.building-facts { margin-top: 4px; }
+.building-facts .stat-icon { color: inherit; }
+.building-facts .stat-icon .line { stroke: #222; }
+.building-facts .stat-icon .cut { fill: #222; }
+.citymap .details-hint { flex-basis: 100%; }
+.gb-dialog .details-stats li { padding: 5px 0; }
+.gb-dialog .details-stats strong { font-size: 14px; }

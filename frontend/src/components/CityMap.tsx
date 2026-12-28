@@ -8,6 +8,9 @@ import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
 import type { BuildingView, GreatBuilding } from "../types";
 import { chainRepairs, editedView, isGreatBuilding, toggleRemove } from "../edits";
+import { PresetSummary } from "../analysis/PresetSummary";
+import { useProduction } from "../useProduction";
+import { BuildingDetailsDialog, BuildingFacts } from "./BuildingDetails";
 import { GreatBuildingDialog, levelText } from "./GreatBuildings";
 import { BuildingPicture } from "./BuildingPicture";
 import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "../overview";
@@ -15,6 +18,8 @@ import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "
 /** Extra map words, by key; the wizard passes its translator, the advanced page uses English. */
 export const MAP_TEXT_EN: Record<string, string> = {
   "gb.level": "Level {n}", "gb.noLevel": "Unknown level", "gb.inspect": "View bonuses",
+  "map.keys": "City map. Use the arrow keys to move between buildings and Enter to see their details.",
+  "map.click": "Click", "map.clickStore": "Store", "map.clickDetails": "Details",
   "map.colorBy": "Colours", "map.colorRoad": "Road need", "map.colorType": "Building type",
   "map.chainRepair": "{name}: the remaining pieces of this chain will be reconnected when you optimize.",
   "map.chainBroken": "{name}: some pieces of this chain can't be reconnected after this removal.",
@@ -83,6 +88,8 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const down = useRef<{ x: number; y: number } | null>(null);
 
   const [inspection, inspect] = useState<string>();
+  const [detailsMode, setDetailsMode] = useState(false);
+  const facts = useProduction(city);
   useEffect(() => { inspect(undefined); }, [city]);
   const view = city?.map_view ?? null;
   const showOpt = viewMode === "optimized" && optimized !== null;
@@ -303,6 +310,13 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     const rect = canvasRef.current!.getBoundingClientRect();
     const { gx, gy } = screenToGrid(e.clientX - rect.left, e.clientY - rect.top, t, view.cell, view.origin);
     const b = buildingAt(gx, gy, shown, view.origin, view.cell);
+    if (detailsMode) {
+      if (b && b.id !== undefined && viewById.has(String(b.id))) {
+        setTip(null);
+        inspect(String(b.id));
+      }
+      return;
+    }
     if (b && b.id !== undefined && !b.townhall) {
       if (greatBuilding(b) && !isRemoved(b.id)) {
         setTip(null);
@@ -311,6 +325,22 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
       }
       const next = toggleRemove(edits, Number(b.id), city.buildings);
       if (next !== edits) setEdits(next);
+    }
+  };
+
+  // Arrow keys walk through the buildings, Enter opens the details. Never stores one.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (e.key === "Enter" && !showOpt && tip?.b.id !== undefined && viewById.has(String(tip.b.id))) {
+      e.preventDefault();  // or the same key press closes the dialog
+      inspect(String(tip.b.id));
+      setTip(null);
+    } else if (step && shown.length) {
+      e.preventDefault();
+      const order = [...shown].sort((a, b) => a.y - b.y || a.x - b.x);
+      const at = tip ? order.findIndex((b) => b.id === tip.b.id) : step > 0 ? -1 : 0;
+      const b = order[(at + step + order.length) % order.length];
+      setTip({ b, x: (b.x + b.w / 2) * t.scale + t.offsetX, y: (b.y + b.h / 2) * t.scale + t.offsetY });
     }
   };
 
@@ -339,11 +369,18 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const present = new Set(colorMode === "type" ? shown.map((b) =>
     categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)) : []);
 
+  const inspected = inspection === undefined ? undefined : viewById.get(inspection);
+  const inspectedGB = inspected && greatBuilding(inspected);
+  const inspectedHead = inspection && analysis?.result?.byId.get(inspection)?.row.chain?.head;
+
   return (
     <div className="citymap">
-      {inspection && <GreatBuildingDialog
-        name={summaryById.get(inspection)?.name ?? T("cat.great")} gb={city?.great_buildings?.[inspection] ?? missingGB}
+      {inspectedGB && <GreatBuildingDialog
+        name={summaryById.get(inspection!)?.name ?? T("cat.great")} gb={inspectedGB}
         close={() => inspect(undefined)} />}
+      {inspected && !inspectedGB && <BuildingDetailsDialog data={facts} id={inspection!}
+        name={inspected.name} size={inspected.size} road={inspected.townhall ? L.townhall : roadNeed(inspected)}
+        chain={inspectedHead ? viewById.get(inspectedHead)?.name : undefined} close={() => inspect(undefined)} />}
       <div className="citymap-toolbar">
         {optimized && (
           <div className="switch">
@@ -354,6 +391,13 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
           </div>
         )}
         <button onClick={fit}>{L.fit}</button>
+        {clickTogglesRemoval(editable, showOpt) && <div className="switch" role="group" aria-label={T("map.click")}>
+          <span>{T("map.click")}</span>
+          <button type="button" className={detailsMode ? "" : "on"} aria-pressed={!detailsMode}
+            onClick={() => setDetailsMode(false)}>{T("map.clickStore")}</button>
+          <button type="button" className={detailsMode ? "on" : ""} aria-pressed={detailsMode}
+            onClick={() => setDetailsMode(true)}>{T("map.clickDetails")}</button>
+        </div>}
         <label className="map-opt">
           {T("map.colorBy")}{" "}
           <select value={colorMode} onChange={e => {
@@ -366,6 +410,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
           </select>
         </label>
         {scores && <div className="map-scoring"><ScoreControls scores={scores} /></div>}
+        {scores && <PresetSummary data={scores.data} preset={scores.preset} weights={scores.weights} />}
         {showOpt && (
           <>
             <label className="map-opt">
@@ -386,13 +431,18 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
           ref={canvasRef}
           width={size.w}
           height={size.h}
+          tabIndex={0} role="application" aria-label={T("map.keys")}
+          onKeyDown={onKeyDown} onBlur={() => setTip(null)}
           onMouseDown={onMouseDown}
           onMouseUp={onMouseUp}
           onMouseLeave={() => { drag.current = null; setTip(null); }}
           onMouseMove={onMouseMove}
         />
         {tip && (
-          <div className="citymap-tip" style={{
+          <div className="citymap-tip" role="status" style={size.w < 480 ? {
+            // A narrow map has no room beside the pointer: use the free half.
+            left: 4, right: 4, width: "auto", maxWidth: "none", [above ? "top" : "bottom"]: 4,
+          } : {
             left: tip.x + (left ? -12 : 12), top: tip.y + (above ? -12 : 12),
             transform: `translate(${left ? "-100%" : "0"}, ${above ? "-100%" : "0"})`,
           }}>
@@ -403,6 +453,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
             {tip.b.townhall ? "" : ` · ${roadNeed(tip.b)}`}
             {tipGB && <div>{levelText(tipGB, T)}
               {clickTogglesRemoval(editable, showOpt) && !isRemoved(tip.b.id) && <> · {T("gb.inspect")}</>}</div>}
+            {facts && !tipGB && tip.b.id !== undefined && <BuildingFacts data={facts} id={String(tip.b.id)} />}
             {scores && analysis && <div className="map-score">
               <span className="swatch" style={{ background: heat(tipScore?.percentile ?? null) }} />
               {tipScore && tipScore.percentile !== null

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { apiProduction } from "../api";
-import type { LoadResponse, ProductionOverview } from "../types";
+import { useMemo } from "react";
+import type { LoadResponse } from "../types";
+import { useProduction } from "../useProduction";
+import { StatIcon } from "./StatIcon";
 import { useT, useWizardStore } from "../wizard/wizardStore";
 import "./productionSummary.css";
 
@@ -13,17 +14,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
     const short = new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 });
     return (n: number) => (Math.abs(n) >= 1e6 ? short : whole).format(n);
   }, [lang]);
-  const [state, setState] = useState<{ city: LoadResponse; data: ProductionOverview | null }>();
-
-  useEffect(() => {
-    let active = true;
-    apiProduction(city.city_id)
-      .then((data) => { if (active) setState({ city, data }); })
-      .catch(() => { if (active) setState({ city, data: null }); });
-    return () => { active = false; };
-  }, [city]);
-
-  const data = state?.city === city ? state.data : undefined;
+  const data = useProduction(city);
   const byId = useMemo(() => new Map(city.buildings.map((b) => [String(b.entity_id), b.name])), [city]);
   /** Names with their number of copies, the most frequent first. */
   const count = (ids: string[]) => {
@@ -49,7 +40,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
           <tbody>
             {data.resources.map((r) => (
               <tr key={r.key}>
-                <th scope="row">{t(`prod.${r.key}`)}</th>
+                <th scope="row"><StatIcon name={r.key} /> {t(`prod.${r.key}`)}</th>
                 <td data-label={t("prod.base")}>{format(r.base)}</td>
                 <td data-label={t("prod.boost")}>
                   {r.percent === null ? "?" : r.boost === null || !r.percent ? "—" : `+${format(r.percent)}%`}

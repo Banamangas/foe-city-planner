@@ -56,15 +56,19 @@ def boosted(base: float, percent: float) -> float:
 
 def overview(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> dict:
     """`projection` is foeopt.efficiency.project for the same buildings, so the
-    era, the exact variant and the chain bonuses match the playstyle scores."""
+    era, the exact variant and the chain bonuses match the playstyle scores.
+    `buildings` holds the same numbers per building: raw statistics (pairs of
+    metric index and value), [resource, base, boosted] and the boosts it gives."""
     player, chains = projection["era"], data.get("chains", {})
     known = data.get("boosts")
     percent = {k: 0 for k in RESOURCES.values() if k}
     sources = {k: [] for k in percent}
     unknown, output, great = [], [], {k: 0 for k in RESOURCES}
+    details: dict[str, dict] = {}
 
     def give(kind, entity, value):
         if value:
+            details.setdefault(entity, {}).setdefault("gives", []).append([kind, value])
             percent[kind] += value
             sources[kind].append([entity, value])
 
@@ -91,6 +95,7 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
             unknown.append(entity)
             continue
         era, values = row["era"], row["stats"][-1]
+        details[entity] = {"era": era, "stats": values}
         out: dict[str, float] = {}
         for name, n in ((METRICS[i], n) for i, n in zip(values[::2], values[1::2])):
             if name in _METRIC_BOOSTS:
@@ -99,7 +104,7 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
             key = goods_bucket(era, _GOODS[name], player) if name in _GOODS else name
             if key in RESOURCES:
                 out[key] = out.get(key, 0) + n
-        output.append((cid, out))
+        output.append((entity, cid, out))
         if known is not None:
             own = known.get(cid, {}).get(era, [0] * len(BOOSTS))
             # A linked piece adds its conditional boosts, like its other bonuses.
@@ -110,17 +115,23 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
 
     resources = []
     for key, kind in RESOURCES.items():
-        base = sum(out.get(key, 0) for _, out in output)
+        base = sum(out.get(key, 0) for _, _, out in output)
         if not base and not great[key]:
             continue
         rate = 0 if kind is None else percent[kind]
         if known is None and kind in _SNAPSHOT_BOOSTS.values():
             rate = None   # statistics older than boost support
-        after = None if rate is None else sum(
-            boosted(out[key], 0 if any(s in cid for s in _NEVER_BOOSTED) else rate)
-            for cid, out in output if key in out)
+        after = None if rate is None else 0
+        for entity, cid, out in output:
+            if key not in out:
+                continue
+            own = None if rate is None else boosted(
+                out[key], 0 if any(s in cid for s in _NEVER_BOOSTED) else rate)
+            if after is not None:
+                after += own
+            details[entity].setdefault("production", []).append([key, out[key], own])
         resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=great[key],
                               bonus=None if after is None else after - base,
                               total=None if after is None else after + great[key]))
-    return dict(era=player, resources=resources, unknown=unknown,
+    return dict(era=player, resources=resources, unknown=unknown, buildings=details,
                 sources={k: v for k, v in sources.items() if v})

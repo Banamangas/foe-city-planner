@@ -20,6 +20,19 @@ text, and refuses to make a release without one: add a section
   give you each boost. This is an estimate for one collection a day. It
   leaves out happiness, allies and Blue Galaxy, and tells you which buildings
   it could not fully count.
+- **See your army bonuses.** Step 1 adds up attack and defense for your
+  attacking and defending armies, with separate columns for Guild
+  Battlegrounds, Guild Expedition and Quantum Incursions. Great Building
+  multipliers are listed but not added in yet.
+- **See your expansions.** A small map in step 1 shows which expansions you
+  have and how many are left.
+- **Know what each playstyle rewards.** Icons under the playstyle menu show
+  what counts most, what counts a little and what is ignored. Select one to
+  see its exact weights.
+- **Look at a building without storing it.** Hover over a building on the
+  step 2 map to see its age, its daily production with your boosts and the
+  boosts it gives. Choose "See details" above the map to get the full list
+  with a click or tap. The arrow keys and Enter work too.
 - **Inspect your Great Buildings.** Open the list in step 1 or select a
   Great Building on the step 2 map to see its current level, production
   and bonuses from your export. The planner shows conditional effects and

@@ -76,6 +76,23 @@ export type ProductionOverview = {
   sources: Record<string, [string, number][]>;
   /** Buildings whose output is missing or not verified. */
   unknown: string[];
+  metrics: string[];
+  /** The same numbers per building: [metric index, value, ...], [resource, base, boosted], [boost, percent]. */
+  buildings: Record<string, { era?: string; stats?: number[]; production?: [string, number, number | null][];
+                              gives?: [string, number][] }>;
+  army: {
+    /** [ordinary buildings, Great Buildings], additive percentages only. */
+    bonuses: Record<ArmyMode, Record<string, [number, number]>>;
+    multipliers: { entity: string; type: string; mode: ArmyMode; value: number }[];
+  };
+};
+
+export type ArmyMode = "all" | "battleground" | "guild_expedition" | "guild_raids";
+
+/** Expansion plots by [x, y]; null when the file has no clear map boundary. */
+export type Expansions = {
+  width: number; height: number;
+  unlocked: [number, number][]; locked: [number, number][]; blocked: [number, number][];
 };
 
 /** Server report of what an edit set does (foeopt.editing.apply_edits). */
@@ -140,6 +157,7 @@ export type LoadResponse = {
   max_add_count?: number;
   start_from?: StartFrom;
   great_buildings?: Record<string, GreatBuilding>;
+  expansions?: Expansions | null;
   city_id: string;
   buildings: BuildingSummary[];
   region_cells: number;

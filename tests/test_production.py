@@ -146,3 +146,13 @@ def test_malformed_boosts_are_refused(tmp_path, bad):
     data = eff.decode((tmp_path / eff.ASSET).read_bytes())
     with pytest.raises(ValueError, match="boosts"):
         eff._validate(json.dumps({**data, "boosts": bad}).encode())
+
+
+def test_details_per_building_match_the_totals():
+    out, r = run({"1": stats(forge_points=15, Population=30), "2": stats(forge_points=5)},
+                 boosts={"W_2": {PLAYER: [10, 0, 0, 0]}})
+    one, two = out["buildings"]["1"], out["buildings"]["2"]
+    assert one["production"] == [["forge_points", 15, 17]] and "gives" not in one
+    assert one["stats"] == [METRICS.index("forge_points"), 15, METRICS.index("Population"), 30]
+    assert two["gives"] == [["fp", 10]]
+    assert r["forge_points"]["total"] == 17 + two["production"][0][2]
