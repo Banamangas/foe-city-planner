@@ -18,7 +18,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from foeopt.catalog_build import sanity
+from foeopt.catalog_build import POPULATION_VERSION, population_matches, sanity
 
 RELEASE_BASE = "https://github.com/Banamangas/foe-city-planner/releases/download/catalog/"
 _DATA = Path(__file__).with_name("data")
@@ -139,6 +139,21 @@ def active_catalog_path() -> Path:
     return _active()[0]
 
 
+def _drop_population(catalog: dict) -> None:
+    for entry in catalog.values():
+        entry.pop("population_v1", None)
+
+
+def read_catalog(path: Path) -> dict:
+    """Ignore incompatible effects in memory only. Keep the published bytes intact."""
+    catalog = json.loads(path.read_bytes())
+    meta = _read_manifest(path.with_name("catalog-manifest.json")) or {}
+    version = meta.get("population_version")
+    if type(version) is not int or version != POPULATION_VERSION:
+        _drop_population(catalog)
+    return catalog
+
+
 def _get(url: str, timeout: float) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": _APP})
     with urllib.request.urlopen(req, timeout=timeout, context=https_context()) as resp:
@@ -179,8 +194,15 @@ def check_for_update(base_url: str = RELEASE_BASE, timeout: float = 10.0) -> str
         if hashlib.sha256(raw).hexdigest() != remote["sha256"]:
             return "failed"
         new = json.loads(raw)
-        previous = json.loads(active_path.read_text(encoding="utf-8"))
-        if not isinstance(new, dict) or sanity(new, previous):
+        if not isinstance(new, dict) or not population_matches(new, remote):
+            return "failed"
+        previous = read_catalog(active_path)
+        if remote.get("population_version", 0) > POPULATION_VERSION:
+            # Compare geometry only across incompatible formats. The raw
+            # download is still checked and stored with its original checksum.
+            _drop_population(new)
+            _drop_population(previous)
+        if sanity(new, previous):
             return "failed"
         d = cache_dir()
         d.mkdir(parents=True, exist_ok=True)

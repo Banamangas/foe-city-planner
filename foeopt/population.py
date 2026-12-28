@@ -1,0 +1,102 @@
+"""Read-only estimates of direct population, independent of playstyle scores."""
+from __future__ import annotations
+
+from collections import Counter
+
+from foeopt.catalog import Catalog, valid_population
+from foeopt.great_buildings import is_great_building
+from foeopt.model import Layout
+
+
+def _monument(record: dict | None, entity: dict) -> int | None:
+    if not record or record["level"] is None:
+        return None
+    effects = [e for e in record["effects"] if e["type"] == "population"]
+    if record["partial"]:
+        # Inspection can drop malformed rows or collapse duplicates. An
+        # unrelated bonus is harmless only if we can identify its type.
+        bonuses = entity.get("bonuses")
+        if not isinstance(bonuses, list) or not bonuses:
+            return None
+        count = 0
+        for bonus in bonuses:
+            kind = bonus.get("type") if isinstance(bonus, dict) else None
+            if not isinstance(kind, str) or not kind.strip():
+                return None
+            if kind.strip() == "population":
+                count += 1
+        if count != len(effects):
+            return None
+    if not effects:
+        return 0
+    effect = effects[0]
+    value = effect["value"]
+    if (len(effects) == 1 and effect["category"] == "passiveBonus"
+            and effect["target"] in (None, "all") and effect["unit"] == "number"
+            and not effect["multiplier"] and effect["amount"] is None and valid_population(value)):
+        return value
+    return None
+
+
+def balance(rows):
+    provided = required = 0
+    unknown = []
+    for key, n in rows:
+        if n is None:
+            unknown.append(key)
+        elif n > 0:
+            provided += n
+        else:
+            required -= n
+    return dict(total=len(rows), provided=provided, required=required, unknown=unknown,
+                free=None if unknown else provided - required)
+
+
+def _era(data):
+    current = data.get("currentEra")
+    return current if isinstance(current, str) and current else None
+
+
+def placed(data: dict, layout: Layout, sources: dict, monuments: dict, cat: Catalog):
+    """Match original instances once. Use only the app catalogue for effects."""
+    current = _era(data)
+    ids = Counter(str(b.entity_id) for b in layout.buildings)
+
+    def effect(b, key):
+        cid, fp = b.cityentity_id, b.footprint
+        source = sources.get((key, cid, fp.x, fp.y))
+        if ids[key] != 1 or not source or not source[1]:
+            return None
+        if is_great_building(cid, b.type):
+            return _monument(monuments.get(key), source[1])
+        if cat.size(cid) != (fp.width, fp.length):
+            return None
+        era = source[1].get("era")
+        if cat.upgrades_automatically(cid, current or "AllAge"):
+            era = current
+        return cat.population(cid, era)
+
+    return [(str(b.entity_id), effect(b, str(b.entity_id))) for b in layout.buildings]
+
+
+def preview(data: dict, placed, report: dict, cat: Catalog) -> dict:
+    """Count cascading storage and each planned copy, even when it needs
+    the optimizer to find a spot. Relinked instances stay on the map."""
+    current = _era(data)
+    before = balance(placed)
+    stored = {str(b["entity_id"]) for b in report["to_store"]}
+    kept = [(key, n) for key, n in placed if key not in stored]
+    changes = [None if n is None else -n for key, n in placed if key in stored]
+    for b in report["added"]:
+        cid = b["cityentity_id"]
+        # Forge Hammer exports additions at the player's era.
+        n = None
+        if (not is_great_building(cid, cat.entity_type(cid))
+                and cat.size(cid) == (b["width"], b["length"])):
+            n = cat.population(cid, current)
+        kept.append((str(b["entity_id"]), n))
+        changes.append(n)
+
+    after = balance(kept)
+    return dict(before=before, after=after, delta=None if None in changes else sum(changes),
+                shortfall=None if after["free"] is None else max(0, -after["free"]))
