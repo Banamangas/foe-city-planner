@@ -104,7 +104,7 @@ def test_api_instance_age_exact_id_cutoff_and_missing_data(monkeypatch):
     original = data["cityData"]["2"]
     data["cityData"]["1001"] = {**original, "id": 1001, "era": "ProgressiveEra", "level": 99}
     data["cityData"]["1002"] = {**original, "id": 1002, "era": None}
-    city = client.post("/api/load", json=data).get_json()["city_id"]
+    city = client.post("/api/load?start_from=city", json=data).get_json()["city_id"]
     path = f"/api/cities/{city}/efficiency"
     monkeypatch.setattr(eff, "active", lambda: None)
     assert client.get(path).status_code == 503

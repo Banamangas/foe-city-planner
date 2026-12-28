@@ -1,33 +1,39 @@
 import { useEffect, useRef, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
-import { apiLoad, apiCities, apiCity } from "../api";
-import type { CityListItem } from "../types";
+import { apiLoad, apiCities, apiCity, RefusedError } from "../api";
+import type { CityListItem, LayoutChoice, StartFrom } from "../types";
 
 export function LoadPanel() {
   const setCity = useCityStore((s) => s.setCity);
   const [phase, setPhase] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [cities, setCities] = useState<CityListItem[]>([]);
+  // A file whose planned layout differs from the city: kept until the player picks one.
+  const [pending, setPending] = useState<{ slim: unknown; fileName?: string; choice: LayoutChoice } | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
   const refreshCities = () => apiCities().then(setCities).catch(() => {});
   useEffect(() => { refreshCities(); }, []);
 
-  const loadSlim = async (slim: unknown, fileName?: string) => {
+  const loadSlim = async (slim: unknown, fileName?: string, startFrom?: StartFrom) => {
     setPhase("uploading");
+    setPending(null);
     try {
-      const resp = await apiLoad(slim, fileName);
+      const resp = await apiLoad(slim, fileName, startFrom);
       setCity(resp);
       setPhase("");
       refreshCities();
     } catch (err) {
-      setError(String(err));
+      const choice = err instanceof RefusedError ? err.body?.layout_choice : undefined;
+      if (choice) setPending({ slim, fileName, choice });
+      else setError(String(err));
       setPhase("");
     }
   };
 
   const onFile = (file: File) => {
     setError("");
+    setPending(null);
     setPhase("parsing");
     const worker = new Worker(new URL("../workers/stripCity.worker.ts", import.meta.url), { type: "module" });
     workerRef.current = worker;
@@ -55,7 +61,7 @@ export function LoadPanel() {
     setError("");
     try {
       const city = await apiCity(id);
-      loadSlim(city.payload);
+      loadSlim(city.payload, undefined, "city");   // as stored: the layout was chosen on upload
     } catch (err) {
       setError(String(err));
     }
@@ -81,6 +87,23 @@ export function LoadPanel() {
             <option key={c.id} value={c.id} title={c.id}>{c.label} ({c.region_cells} cells)</option>
           ))}
         </select>
+      )}
+      {pending && (
+        <div className="sub">
+          This file holds two different layouts. Start from:
+          <div className="row">
+            {(["city", "plan"] as const).map((from) => {
+              const { roads, usable } = pending.choice[from];
+              return (
+                <button key={from} disabled={!usable}
+                  onClick={() => { setError(""); void loadSlim(pending.slim, pending.fileName, from); }}>
+                  {from === "city" ? "City in game" : "Planned layout"}
+                  {roads !== null && ` (${roads} roads)`}{!usable && " (unfinished)"}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
       {phase && <div className="status">Working… {phase}</div>}
       {error && <div className="error">{error}</div>}

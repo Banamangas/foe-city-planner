@@ -95,7 +95,7 @@ describe("restoreSession", () => {
   it("reloads the city and lands on the saved step and selection", async () => {
     const load = mockApi();
     expect(await restoreSession(session(), "fr")).toBe(true);
-    expect(load).toHaveBeenCalledWith({ p: 1 }, { fileName: "mine.json", lang: "fr" });
+    expect(load).toHaveBeenCalledWith({ p: 1 }, { fileName: "mine.json", lang: "fr", startFrom: "city" });
     const w = useWizardStore.getState();
     expect(w.step).toBe(4);
     expect(w.selectedId).toBe(2);
