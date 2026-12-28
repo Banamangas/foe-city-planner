@@ -7,11 +7,17 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Check your available population.** Step 1 shows how many people your
+  buildings provide and need, including your Great Buildings. In step 2
+  and advanced mode, see how each edit changes the balance and how many
+  people you would be short. If a value is missing, you can see which
+  buildings still need checking. This is an estimate. Check your available
+  population in the game before storing buildings.
 - **Inspect your Great Buildings.** Open the list in step 1 or select a
   Great Building on the step 2 map to see its current level, production
   and bonuses from your export. The planner shows conditional effects and
-  military multipliers separately and flags incomplete data. These figures
-  do not yet change the city totals or scores.
+  military multipliers separately and flags incomplete data. These bonuses
+  do not affect your playstyle scores.
 - **Great Buildings stay in your city.** If an older draft puts one in
   storage, select it again in step 2 to keep it. You can still use earlier
   results that kept it in town. If a saved plan put it in storage, the

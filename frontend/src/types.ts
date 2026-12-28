@@ -59,8 +59,17 @@ export type AddedBuilding = {
   placed: boolean; x: number; y: number;
 };
 
+export type PopulationBalance = {
+  provided: number; required: number; free: number | null;
+  total: number; unknown: string[];
+};
+
 /** Server report of what an edit set does (foeopt.editing.apply_edits). */
 export type EditReport = {
+  population?: {
+    before: PopulationBalance; after: PopulationBalance;
+    delta: number | null; shortfall: number | null;
+  };
   preview_id?: string;
   removed: number[];
   to_store: StoredBuilding[];
@@ -112,6 +121,7 @@ type LayoutSummary = { buildings: number | null; roads: number | null; usable: b
 export type LayoutChoice = Record<StartFrom, LayoutSummary>;
 
 export type LoadResponse = {
+  population?: PopulationBalance;
   start_from?: StartFrom;
   great_buildings?: Record<string, GreatBuilding>;
   city_id: string;
