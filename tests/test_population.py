@@ -180,3 +180,10 @@ def test_conflicting_placed_monuments_cannot_supply_population(client, city):
     gb.update(cityentity_id="X_Test", type="greatbuilding", level=12, bonuses=[_POP])
     city["cityData"]["other"] = dict(gb, x=12, bonuses=[dict(_POP, value=45)])
     assert load(client, city)["population"]["free"] is None
+
+
+def test_bulk_population_and_area_follow_every_copy(client, city):
+    city["mapData"] = [dict(width=70, length=70)]
+    loaded = load(client, city)
+    p = preview(client, loaded, add=[dict(cityentity_id="R_Test1", count=999)])
+    assert p["delta"] == 999 * 75 and p["after"]["free"] == 30 + 999 * 75
