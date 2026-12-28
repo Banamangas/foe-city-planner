@@ -23,8 +23,8 @@ def bundle(destination):
             if (len(catalog) != meta["count"] or not meta.get("auto_upgrade")
                     or auto_upgrade_count(catalog) != meta["auto_upgrade"]):
                 raise ValueError("Incomplete building catalog or missing automatic upgrades")
-            if not population_matches(catalog, meta):
-                raise ValueError("Invalid population data in the building catalog")
+            if not population_matches(catalog, meta, for_release=True):
+                raise ValueError("Run Building list on main before packaging population data")
             stats_meta = efficiency.fetch_manifest()
             if stats_meta.get("chain_version") != 1:
                 raise ValueError("Run Building list on main before packaging chain statistics")

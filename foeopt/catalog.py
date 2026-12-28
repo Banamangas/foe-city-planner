@@ -8,6 +8,10 @@ def _ability_value(defn: dict, key: str) -> str | None:
     return None
 
 
+def valid_population(n: object) -> bool:
+    return type(n) is int and abs(n) <= 2**31 - 1
+
+
 AUTO_UPGRADE = 4
 
 
@@ -68,7 +72,7 @@ class Catalog:
         if not isinstance(values, dict) or (era is not None and not isinstance(era, str)):
             return None
         n = values.get(era, values.get("AllAge"))
-        return n if type(n) is int and abs(n) <= 2**31 - 1 else None
+        return n if valid_population(n) else None
 
     def set_id(self, cityentity_id: str) -> str | None:
         return _ability_value(self._def(cityentity_id), "setId")

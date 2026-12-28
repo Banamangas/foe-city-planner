@@ -32,7 +32,7 @@ export function EditsPanel() {
     <div className="panel">
       <h3>City edits</h3>
       <SpaceSummary />
-      <PopulationSummary city={city} report={report} />
+      <PopulationSummary city={city} report={report} hasEdits={!isEmptyEdits(edits)} />
       {isEmptyEdits(edits) && (
         <div className="sub">Click buildings on the map or use "remove" in the list; add new ones below.</div>
       )}

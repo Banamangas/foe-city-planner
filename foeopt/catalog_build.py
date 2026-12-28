@@ -9,10 +9,13 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import logging
 
-from foeopt.catalog import AUTO_UPGRADE, Catalog
+from foeopt.catalog import AUTO_UPGRADE, Catalog, valid_population
 from foeopt.great_buildings import is_great_building
 
+log = logging.getLogger(__name__)
+POPULATION_VERSION = 1
 ABILITY_KEYS = ("setId", "chainId", "linkPositions")
 
 
@@ -21,48 +24,59 @@ def _auto_upgrade(comp) -> int:
     return ((flags or {}).get("flags") or 0) & AUTO_UPGRADE
 
 
-def _population(raw: dict) -> dict[str, int]:
-    """Only infer neutrality inside a recognized game record for that era."""
-    def number(n):
-        if type(n) is not int or abs(n) > 2**31 - 1:
-            raise ValueError(f"Invalid population for {raw.get('id')}")
-        return n
+def _object(value) -> dict:
+    """The game sometimes serializes an empty object as null or []."""
+    if isinstance(value, dict):
+        return value
+    if value is None or value == []:
+        return {}
+    raise ValueError("invalid resource object")
 
-    def static(comp):
-        resources = comp.get("staticResources", {}).get("resources", {}).get("resources", {})
-        return number(resources["population"]) if "population" in resources else None
 
-    def direct(comp, fallback):
-        n = static(comp)
-        if n is not None:
-            return n
-        if fallback is not None:
-            return fallback
-        # The game omits population on neutral buildings. Only infer this
-        # inside a real effect block, never from geometry or an absent era.
-        fields = ("production", "boosts", "happiness", "staticResources", "lookup", "chain")
-        if (raw.get("__class__") == "GenericCityEntity"
-                and any(isinstance(comp.get(k), dict) and comp[k] for k in fields)):
-            return 0
-        return None
+def _number(value) -> int:
+    if not valid_population(value):
+        raise ValueError("invalid population value")
+    return value
 
-    components = raw.get("components")
-    if components:
-        common = static(components.get("AllAge", {}))
+
+def _static_resources(comp: dict) -> dict:
+    resources = _object(comp.get("staticResources"))
+    for _ in range(2):
+        resources = _object(resources.get("resources"))
+    return resources
+
+
+def _modern_population(raw: dict) -> dict[str, int]:
+    components = raw["components"]
+    common = _static_resources(_object(components.get("AllAge")))
+    if "population" in common:
+        _number(common["population"])
+    fields = ("production", "boosts", "happiness", "lookup", "chain")
+    values = {}
+    for era, block in components.items():
+        if era == "AllAge" and len(components) > 1:
+            continue
+        comp = _object(block)
+        if not comp:
+            continue
+        resources = _static_resources(comp)
+        if "population" in resources or "population" in common:
+            values[era] = _number(resources.get("population", common.get("population")))
+        elif (raw.get("__class__") == "GenericCityEntity"
+              and (resources or any(isinstance(comp.get(k), dict) and comp[k] for k in fields))):
+            # Infer neutrality only from recognized effect blocks, never geometry.
+            values[era] = 0
+    return values
+
+
+def _legacy_population(raw: dict) -> dict[str, int]:
+    levels = raw.get("entity_levels")
+    if levels:
+        if not isinstance(levels, list):
+            raise ValueError("invalid population levels")
         values = {}
-        for era, comp in components.items():
-            if era == "AllAge" and len(components) > 1:
-                continue
-            n = direct(comp, common)
-            if n is not None:
-                values[era] = n
-        return values
-
-    # Legacy buildings use either per-era levels or fixed provision and cost.
-    # Resale returns the same cost and must never be subtracted twice.
-    if raw.get("entity_levels"):
-        values = {}
-        for level in raw["entity_levels"]:
+        for item in levels:
+            level = _object(item)
             if ("provided_population" not in level and "required_population" not in level
                     and level.get("__class__") not in ("ResidentialEntityLevel", "EntityLevel",
                                                         "ProductionEntityLevel", "MilitaryEntityLevel",
@@ -70,15 +84,36 @@ def _population(raw: dict) -> dict[str, int]:
                 continue
             era = level.get("era")
             if not isinstance(era, str) or not era or era in values:
-                raise ValueError(f"Ambiguous population for {raw.get('id')}")
-            values[era] = (number(level.get("provided_population", 0))
-                           - number(level.get("required_population", 0)))
+                raise ValueError("ambiguous population level")
+            supplied = _number(level.get("provided_population", 0))
+            required = _number(level.get("required_population", 0))
+            values[era] = _number(supplied - required)
         return values
-    provided = (raw.get("staticResources") or {}).get("resources") or {}
-    cost = ((raw.get("requirements") or {}).get("cost") or {}).get("resources") or {}
+    # Resale returns the same cost and must never be subtracted twice.
+    provided = _object(_object(raw.get("staticResources")).get("resources"))
+    requirements = _object(raw.get("requirements"))
+    cost = _object(_object(requirements.get("cost")).get("resources"))
     if "population" in provided or "population" in cost:
-        return {"AllAge": number(provided.get("population", 0)) - number(cost.get("population", 0))}
+        net = _number(provided.get("population", 0)) - _number(cost.get("population", 0))
+        return {"AllAge": _number(net)}
+    if (raw.get("__class__") == "CityEntityDecoration"
+            and any(type(v) is int and v > 0 for v in cost.values())):
+        for ability in raw.get("abilities", []):
+            places = _object(ability).get("allowedPlacements") or []
+            if not isinstance(places, list):
+                raise ValueError("invalid building placements")
+            if any(_object(place).get("gridId") == "main" for place in places):
+                return {"AllAge": 0}
     return {}
+
+
+def _population(raw: dict) -> dict[str, int]:
+    try:
+        return _modern_population(raw) if raw.get("components") else _legacy_population(raw)
+    except ValueError as exc:
+        # Keep sizes and names. The coverage guard still catches widespread loss.
+        log.warning("Omitting population for %s: %s", raw["id"], exc)
+        return {}
 
 
 def trim(defn: dict) -> dict:
@@ -209,13 +244,18 @@ def population_count(catalog: dict) -> int:
                if isinstance(d.get("population_v1"), dict))
 
 
-def population_matches(catalog: dict, meta: dict) -> bool:
-    """Pre-population releases are still readable if they have no effects."""
-    entries = population_count(catalog)
+def population_matches(catalog: dict, meta: dict, *, for_release=False) -> bool:
+    """Only the updater can accept geometry without supported population data."""
     if "population_version" not in meta:
-        return not entries and "population_entries" not in meta
-    version, count = meta["population_version"], meta.get("population_entries")
-    return type(version) is int and version == 1 and type(count) is int and count == entries
+        return not for_release and not population_count(catalog) and "population_entries" not in meta
+    version = meta["population_version"]
+    if type(version) is not int or version < POPULATION_VERSION:
+        return False
+    if version > POPULATION_VERSION:
+        return not for_release
+    count = meta.get("population_entries")
+    return (type(count) is int and count == population_count(catalog)
+            and (not for_release or count > 0))
 
 
 def sanity(new: dict, previous: dict) -> list[str]:
@@ -237,7 +277,7 @@ def sanity(new: dict, previous: dict) -> list[str]:
     for cid in sorted(new):
         values = new[cid].get("population_v1", {})
         if not isinstance(values, dict) or any(
-                not isinstance(era, str) or not era or type(n) is not int or abs(n) > 2**31 - 1
+                not isinstance(era, str) or not era or not valid_population(n)
                 for era, n in values.items()):
             problems.append(f"invalid population: {cid}")
         size = cat.size(cid)
@@ -259,7 +299,7 @@ def manifest(catalog: dict, source_version: str | None) -> dict:
         "count": len(catalog),
         # The daily job rebuilds a published list that lacks this field.
         "auto_upgrade": auto_upgrade_count(catalog),
-        "population_version": 1,
+        "population_version": POPULATION_VERSION,
         "population_entries": population_count(catalog),
         "sha256": hashlib.sha256(canonical_bytes(catalog)).hexdigest(),
     }

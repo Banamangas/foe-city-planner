@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useCityStore } from "../stores/cityStore";
 import { useWizardStore } from "../wizard/wizardStore";
@@ -23,7 +23,7 @@ const report = (over: object = {}, space: object = {}) => ({
 
 const show = (Editor: () => React.ReactNode, r: EditReport | null) => {
   store().setCity({ city_id: "a", buildings: [], edits: {
-    remove: [1, 2, 3], add: [{ width: 2, length: 2, count: 4 }] } } as unknown as LoadResponse);
+    remove: [1, 2, 3], add: [{ label: "House", width: 2, length: 2, count: 4 }] } } as unknown as LoadResponse);
   store().setEditReport(r);
   return render(<Editor />).container.querySelector(".space-summary")!.textContent;
 };
@@ -56,7 +56,29 @@ it("shows a loss, and never promises a layout when the plan overflows", () => {
   expect(text).not.toContain("guarantee");
 });
 
-it("shows only the number of clicks until the check answers", () => {
+it("keeps the space rows in place with only click counts until the check answers", () => {
   const text = show(BuildingsStep, null);
-  expect(text).toBe("Removed: 3 buildingsAdded: 4 buildings");
+  expect(text).toContain("Removed: 3 buildings");
+  expect(text).toContain("Added: 4 buildings");
+  expect(text).toContain("Net free squares");
+  expect(text?.match(/—/g)).toHaveLength(5);
 });
+
+for (const Editor of [BuildingsStep, EditsPanel]) {
+  it.each(["", "previewError", "refused:bad edits"])(
+    Editor.name + " keeps the draft separate from the current balance with no preview (%s)", (error) => {
+      store().setCity({ city_id: "a", buildings: [], edits: { remove: [1], add: [] },
+        population: { free: 30, provided: 40, required: 10, total: 2, unknown: [] },
+      } as unknown as LoadResponse);
+      store().setEditReport(null, error);
+      const ui = render(<Editor />);
+      const panel = ui.container.querySelector(".population-summary")!;
+      const texts = (q: string) => Array.from(panel.querySelectorAll(q), e => e.textContent);
+      expect(texts("dt")).toEqual(["Available now", "Change", "After edits"]);
+      expect(texts("dd")).toEqual(["30", "—", "—"]);
+      expect(panel.querySelector(".population-warning")).toBeNull();
+      act(() => store().setEdits({ remove: [], add: [] }));
+      expect(texts("dt")).toEqual(["Provided", "Required", "Available"]);
+      expect(texts("dd")).toEqual(["40", "10", "30"]);
+    });
+}

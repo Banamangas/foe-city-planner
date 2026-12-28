@@ -146,3 +146,37 @@ def test_selected_layout_owns_its_balance_and_subsequent_edits(client, city):
     assert plan["great_buildings"] == game["great_buildings"]
     assert preview(client, plan, remove=[3])["after"]["free"] == 70
     assert preview(client, game, remove=[3])["after"]["free"] == 45
+
+
+@pytest.mark.parametrize("has_population,expected", [(True, 30), (False, -10)])
+def test_unrelated_unknown_bonus_does_not_hide_balance(client, city, has_population, expected):
+    bonuses = [dict(type="new_bonus", value=50, bonusCategory={"value": "passiveBonus"})]
+    if has_population:
+        bonuses.append(dict(type="population", value=40, bonusCategory={"value": "passiveBonus"}))
+    city["cityData"]["producer"].update(cityentity_id="X_Test", type="greatbuilding", level=12,
+                                        bonuses=bonuses)
+    loaded = load(client, city)
+    assert loaded["great_buildings"]["2"]["partial"] is True
+    assert loaded["population"]["free"] == expected
+
+
+_POP = dict(type="population", value=40, bonusCategory={"value": "passiveBonus"})
+
+
+@pytest.mark.parametrize("bonuses", [
+    None, [], ["bad"], [_POP, {}], [_POP, {"type": " "}], [{"type": "population"}],
+    [_POP, {"type": "population"}], [_POP, _POP], [_POP, dict(_POP, value=41)],
+    [dict(_POP, amount=9)], [dict(_POP, value=5.0)], [dict(_POP, isBonusMultiplier=True)],
+    [dict(_POP, targetedFeature="battleground")], [dict(_POP, bonusCategory={"value": "productionBonus"})],
+])
+def test_unknown_or_ambiguous_population_still_unverified(client, city, bonuses):
+    city["cityData"]["producer"].update(cityentity_id="X_Test", type="greatbuilding", level=12,
+                                        bonuses=bonuses)
+    assert load(client, city)["population"]["free"] is None
+
+
+def test_conflicting_placed_monuments_cannot_supply_population(client, city):
+    gb = city["cityData"]["producer"]
+    gb.update(cityentity_id="X_Test", type="greatbuilding", level=12, bonuses=[_POP])
+    city["cityData"]["other"] = dict(gb, x=12, bonuses=[dict(_POP, value=45)])
+    assert load(client, city)["population"]["free"] is None

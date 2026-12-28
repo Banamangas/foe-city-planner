@@ -28,14 +28,14 @@ it("shows the balance on load and hides it for older responses", () => {
 
 it("shows a deficit, clears it during the next check and treats zero as legal", () => {
   const loss = preview({ ...start, total: 2, provided: 0, free: -10 }, -40, 10);
-  const ui = render(<PopulationSummary city={city} report={loss} />);
-  expect(screen.getByText("-40")).toBeTruthy();
-  expect(screen.getByText("-10")).toBeTruthy();
+  const ui = render(<PopulationSummary city={city} hasEdits report={loss} />);
+  expect(screen.getByText("−40")).toBeTruthy();
+  expect(screen.getByText("−10")).toBeTruthy();
   expect(screen.getByText(/short by 10/i)).toBeTruthy();
-  ui.rerender(<PopulationSummary city={city} report={null} />);
-  expect(screen.queryByText("-40")).toBeNull();
+  ui.rerender(<PopulationSummary city={city} hasEdits report={null} />);
+  expect(screen.queryByText("−40")).toBeNull();
   const zero = preview({ ...start, total: 1, provided: 0, required: 0, free: 0 }, -30, 0);
-  ui.rerender(<PopulationSummary city={city} report={zero} />);
+  ui.rerender(<PopulationSummary city={city} hasEdits report={zero} />);
   expect(screen.queryByText(/short by/i)).toBeNull();
   expect(screen.getByText("0")).toBeTruthy();
 });
@@ -48,8 +48,9 @@ it("names missing inputs without showing a partial balance as free population", 
   expect(screen.queryByText("30")).toBeNull();
   const report = preview({ ...partial, unknown: ["9", "10"] }, null, null);
   report.added = [9, 10].map(entity_id => ({ entity_id, name: "My tower" } as EditReport["added"][number]));
-  ui.rerender(<PopulationSummary city={city} report={report} />);
+  ui.rerender(<PopulationSummary city={city} hasEdits report={report} />);
   expect(screen.getByText(/My tower/).textContent).toContain("2");
+  expect(ui.container.querySelector("[aria-live]")?.textContent).toMatch(/unverified/i);
   expect(screen.getAllByText("—")).toHaveLength(2);
 });
 
@@ -58,8 +59,31 @@ it("keeps a known delta even if the total is unknown, with French formatting", (
   const partial = { ...start, unknown: ["2"], free: null };
   const report = preview(partial, 12345, null);
   report.population!.before = partial;
-  render(<PopulationSummary city={{ ...city, population: partial }} report={report} />);
+  render(<PopulationSummary city={{ ...city, population: partial }} hasEdits report={report} />);
   expect(screen.getByText("+12 345")).toBeTruthy();
   expect(screen.getByText(/Non vérifi/)).toBeTruthy();
   expect(screen.getAllByText("—")).toHaveLength(2);
+});
+
+it("announces only the final result once, politely, and leaves pending checks silent", () => {
+  const ui = render(<PopulationSummary city={city} hasEdits report={null} />);
+  const live = () => ui.container.querySelector('[aria-live="polite"]')!;
+  expect(live().textContent).toBe("");
+  const loss = preview({ ...start, total: 2, provided: 0, free: -10 }, -40, 10);
+  ui.rerender(<PopulationSummary city={city} hasEdits report={loss} />);
+  expect(ui.container.querySelectorAll("[aria-live]")).toHaveLength(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(live().textContent).toMatch(/short by 10/i);
+  ui.rerender(<PopulationSummary city={city} hasEdits report={null} />);
+  expect(live().textContent).toBe("");
+  ui.rerender(<PopulationSummary city={city} hasEdits report={preview(start, 0, 0)} />);
+  expect(live().textContent).toContain("30");
+  expect(screen.getByText("0").classList.contains("loss")).toBe(false);
+});
+
+it("uses the same minus as space totals, groups digits and styles numerical losses", () => {
+  const loss = preview({ ...start, free: -1200 }, -1230, 1200);
+  render(<PopulationSummary city={city} hasEdits report={loss} />);
+  expect(screen.getByText("−1,230").classList.contains("loss")).toBe(true);
+  expect(screen.getByText("−1,200").classList.contains("loss")).toBe(true);
 });

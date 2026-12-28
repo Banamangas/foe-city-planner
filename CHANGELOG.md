@@ -11,7 +11,8 @@ text, and refuses to make a release without one: add a section
   buildings provide and need, including your Great Buildings. In step 2
   and advanced mode, see how each edit changes the balance and how many
   people you would be short. If a value is missing, you can see which
-  buildings still need checking.
+  buildings still need checking. This is an estimate. Check your available
+  population in the game before storing buildings.
 - **Inspect your Great Buildings.** Open the list in step 1 or select a
   Great Building on the step 2 map to see its current level, production
   and bonuses from your export. The planner shows conditional effects and

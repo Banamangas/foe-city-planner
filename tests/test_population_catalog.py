@@ -1,4 +1,6 @@
 """Small synthetic fixtures for the offline population data."""
+from pathlib import Path
+
 import pytest
 
 from foeopt.catalog import Catalog
@@ -53,10 +55,15 @@ def test_legacy_production_and_cost_are_signed_and_resale_is_not_counted():
     assert effect(raw, "BronzeAge") is None
 
 
-@pytest.mark.parametrize("bad", [True, 1.5, "12", None, 2**53])
-def test_bad_era_values_never_fall_back_to_common(bad):
-    with pytest.raises(ValueError, match="population"):
-        build([modern(AllAge=resources(5), IronAge=resources(bad))], {})
+@pytest.mark.parametrize("bad", [True, 5.0, 1.5, "12", None, 2**53])
+def test_bad_era_values_never_fall_back_to_common(bad, caplog):
+    raw = modern(AllAge=resources(5), IronAge=resources(bad), ModernEra=resources(4))
+    cat = Catalog(build([raw, legacy(staticResources={"resources": {"population": 3}})], {}))
+    assert cat.size(raw["id"]) == (2, 2)
+    assert cat.population(raw["id"], "IronAge") is None
+    assert cat.population(raw["id"], "ModernEra") is None
+    assert cat.population(legacy()["id"], None) == 3
+    assert raw["id"] in caplog.text
 
 
 def test_old_geometry_can_survive_without_stale_population():
@@ -126,3 +133,57 @@ def test_only_the_two_confirmed_retired_sentinel_levels_are_neutral():
     # If the legacy ID ever returns, its explicit data takes precedence.
     raw = dict(old[ids[0]], id=ids[0], staticResources={"resources": {"population": 3}})
     assert Catalog(build([raw], old)).population(ids[0], "IronAge") == 3
+
+
+@pytest.mark.parametrize("era", ["SpaceAgeVenus", "SpaceAgeJupiterMoon", "SpaceAgeTitan",
+                                  "StellarAgeDiscovery"])
+def test_population_neutral_main_city_decorations_only(era):
+    raw = legacy(id=f"D_{era}_Decoration1", __class__="CityEntityDecoration",
+                 requirements={"cost": {"resources": {"money": 10}}})
+    for grid in ("spaceColony", "settlement", "main"):
+        raw["abilities"] = [{"allowedPlacements": [{"gridId": grid}]}]
+        assert effect(raw, era) == (0 if grid == "main" else None)
+    raw["requirements"]["cost"]["resources"] = {}
+    assert effect(raw, era) is None
+    active = modern()
+    active.update(id="W_MultiAge_ONBOARD25A1Active", __class__="GenericCityEntity")
+    assert effect(active, era) is None
+
+
+@pytest.mark.parametrize("comp", [None, [], {"staticResources": None},
+                                  {"staticResources": {"resources": []}},
+                                  {"staticResources": {"resources": {"resources": []}}}])
+def test_empty_game_objects_leave_other_eras_usable(comp):
+    raw = modern(IronAge=comp, ModernEra=resources(40))
+    raw["__class__"] = "GenericCityEntity"
+    assert effect(raw, "IronAge") is None
+    assert effect(raw, "ModernEra") == 40
+
+
+def test_ambiguous_legacy_population_does_not_stop_build(caplog):
+    bad = legacy(entity_levels=[{"era": "IronAge", "provided_population": n} for n in (30, 40)])
+    good = modern(IronAge=resources(12))
+    cat = Catalog(build([bad, good], {}))
+    assert cat.size(bad["id"]) == (2, 3)
+    assert cat.population(bad["id"], "IronAge") is None
+    assert bad["id"] in caplog.text
+    assert cat.population(good["id"], "IronAge") == 12
+
+
+def test_workflow_uses_the_population_version():
+    from foeopt.catalog_build import POPULATION_VERSION
+    workflow = (Path(__file__).parents[1] / ".github/workflows/catalog.yml").read_text()
+    assert f'"$prev_population" = "{POPULATION_VERSION}"' in workflow
+    assert f".population_version == {POPULATION_VERSION} and .population_entries > 0" in workflow
+
+
+def test_malformed_inner_object_isolated_even_with_common_population(caplog):
+    bad = modern(AllAge=resources(7), IronAge={"staticResources": {"resources": 3}})
+    assert effect(bad, "IronAge") is None
+    assert bad["id"] in caplog.text
+
+
+def test_bad_placement_record_does_not_make_a_decoration_neutral():
+    raw = legacy(__class__="CityEntityDecoration", requirements={"cost": {"resources": {"money": 1}}},
+                 abilities=[{"allowedPlacements": 7}])
+    assert effect(raw, "IronAge") is None

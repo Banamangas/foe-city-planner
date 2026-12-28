@@ -9,7 +9,7 @@ import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
 import { addOne, atLimit, removeAdded } from "../edits";
 import { SpaceSummary } from "../../components/SpaceSummary";
-import { MAX_COPIES } from "../../edits";
+import { isEmptyEdits, MAX_COPIES } from "../../edits";
 import { useT, useWizardStore } from "../wizardStore";
 import { AddBuildingDialog } from "./AddBuildingDialog";
 
@@ -48,7 +48,7 @@ export function BuildingsStep() {
           <h3>{t("buildings.changes")}</h3>
           <AnalysisButton analysis={analysis} />
           <SpaceSummary />
-          {city && <PopulationSummary city={city} report={editReport} />}
+          {city && <PopulationSummary city={city} report={editReport} hasEdits={!isEmptyEdits(edits)} />}
           <ul className="added-list">
             {edits.add.map((a) => (
               <li key={a.cityentity_id ?? a.label}>
