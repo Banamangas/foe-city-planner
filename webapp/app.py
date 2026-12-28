@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import uuid
+from typing import NamedTuple
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
@@ -38,6 +39,19 @@ from webapp.params import (
 from webapp.runner import JobBusy, JobManager
 
 _DIST = os.path.join(os.path.dirname(__file__), "dist")
+
+
+class _PopulationCache(NamedTuple):
+    city_id: str
+    revision: str
+    bundle: dict
+    effects: list[tuple[str, int | None]]
+
+
+def _city_effects(data, layout, catalog):
+    sources = loader.index_sources(data)
+    monuments = great_buildings.placed(sources, layout)
+    return monuments, population.placed(data, layout, sources, monuments, catalog)
 
 
 def _city_hash(payload: bytes) -> str:
@@ -303,10 +317,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         layout = load_layout_from_dict(data)
         if is_plan(data):
             check_plan(data)
-        sources = loader.index_sources(data)
-        monuments = great_buildings.placed(sources, layout)
         bundle = loader._bundled_catalog()
-        effects = population.placed(data, layout, sources, monuments, Catalog(bundle))
+        monuments, effects = _city_effects(data, layout, Catalog(bundle))
         payload = json.dumps(data).encode()
         city_id = city_id_for(data)
         catalog = Catalog(city_catalog_defs(data))
@@ -316,7 +328,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         revision = cache.store_city(city_id, payload, buildings,
                                     len(layout.region.cells), estimate, name=name)
         nonlocal population_cache
-        population_cache = (city_id, revision, bundle, effects)
+        population_cache = _PopulationCache(city_id, revision, bundle, effects)
         if data_dir is not None:
             cache.keep_only_city(city_id)
         return {
@@ -590,13 +602,11 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             bundle = loader._bundled_catalog()
             cat = Catalog(bundle)
             saved = population_cache
-            if (saved and saved[0] == city["id"] and saved[1] == city["upload_revision"]
-                    and saved[2] is bundle):
-                effects = saved[3]
+            if (saved and saved.city_id == city["id"] and saved.revision == city["upload_revision"]
+                    and saved.bundle is bundle):
+                effects = saved.effects
             else:
-                sources = loader.index_sources(payload)
-                monuments = great_buildings.placed(sources, layout)
-                effects = population.placed(payload, layout, sources, monuments, cat)
+                _, effects = _city_effects(payload, layout, cat)
             report["population"] = population.preview(payload, effects, report, cat)
         except EditError as exc:
             return _edit_error(exc)

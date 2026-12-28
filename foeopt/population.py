@@ -3,22 +3,37 @@ from __future__ import annotations
 
 from collections import Counter
 
-from foeopt.catalog import Catalog
+from foeopt.catalog import Catalog, valid_population
 from foeopt.great_buildings import is_great_building
 from foeopt.model import Layout
 
 
-def _monument(record: dict | None) -> int | None:
-    if not record or record["partial"] or record["level"] is None:
+def _monument(record: dict | None, entity: dict) -> int | None:
+    if not record or record["level"] is None:
         return None
     effects = [e for e in record["effects"] if e["type"] == "population"]
+    if record["partial"]:
+        # Inspection can drop malformed rows or collapse duplicates. An
+        # unrelated bonus is harmless only if we can identify its type.
+        bonuses = entity.get("bonuses")
+        if not isinstance(bonuses, list) or not bonuses:
+            return None
+        count = 0
+        for bonus in bonuses:
+            kind = bonus.get("type") if isinstance(bonus, dict) else None
+            if not isinstance(kind, str) or not kind.strip():
+                return None
+            if kind.strip() == "population":
+                count += 1
+        if count != len(effects):
+            return None
     if not effects:
         return 0
     effect = effects[0]
     value = effect["value"]
     if (len(effects) == 1 and effect["category"] == "passiveBonus"
             and effect["target"] in (None, "all") and effect["unit"] == "number"
-            and not effect["multiplier"] and type(value) is int and abs(value) <= 2**31 - 1):
+            and not effect["multiplier"] and effect["amount"] is None and valid_population(value)):
         return value
     return None
 
@@ -53,7 +68,7 @@ def placed(data: dict, layout: Layout, sources: dict, monuments: dict, cat: Cata
         if ids[key] != 1 or not source or not source[1]:
             return None
         if is_great_building(cid, b.type):
-            return _monument(monuments.get(key))
+            return _monument(monuments.get(key), source[1])
         if cat.size(cid) != (fp.width, fp.length):
             return None
         era = source[1].get("era")

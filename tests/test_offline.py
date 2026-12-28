@@ -90,7 +90,7 @@ def test_bundle_offline_stages_both_or_neither(tmp_path, monkeypatch):
     src, dest = tmp_path / "source", tmp_path / "output"
     dest.mkdir()
     src.mkdir()
-    cat = {cid: {"width": 1, "length": 1, "components": {"AllAge": {
+    cat = {cid: {"width": 1, "length": 1, "population_v1": {"IronAge": 0}, "components": {"AllAge": {
         "flags": {"flags": 4}, "chain": {"chainId": "test"}}}} for cid in ("W_Main", "W_Patch")}
     (src / "catalog.json.gz").write_bytes(gzip.compress(catalog_build.canonical_bytes(cat)))
     (src / "catalog-manifest.json").write_text(json.dumps(catalog_build.manifest(cat, "v2")))
@@ -277,3 +277,26 @@ def test_verified_count_only_snapshot_has_a_migration_baseline():
     assert masks["W_MultiAge_Expedition16aBase"] & (1 << efficiency.ORDER["BronzeAge"])
     assert previous_coverage({**prior, "sha256": "unrelated"}) == {}
     assert previous_coverage({**prior, "choice_coverage": {"W_New": 1}}) == {"W_New": 1}
+
+
+@pytest.mark.parametrize("version", [None, 1, 2])
+def test_bundle_requires_supported_nonempty_population(tmp_path, monkeypatch, version):
+    src, dest = tmp_path / "source", tmp_path / "dest"
+    src.mkdir()
+    dest.mkdir()
+    cat = {"W_Test": {"width": 1, "length": 1, "components": {"AllAge": {"flags": {"flags": 4}}}}}
+    if version == 2:
+        cat["W_Test"]["population_v1"] = {"IronAge": 12}
+    meta = catalog_build.manifest(cat, "v")
+    if version is None:
+        del meta["population_version"], meta["population_entries"]
+    else:
+        meta["population_version"] = version
+    (src / "catalog.json").write_bytes(catalog_build.canonical_bytes(cat))
+    (src / "catalog-manifest.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(catalog_store, "check_for_update", lambda: "current")
+    monkeypatch.setattr(catalog_store, "active_catalog_path", lambda: src / "catalog.json")
+    monkeypatch.setattr(efficiency, "fetch_manifest", lambda: {})
+    with pytest.raises(ValueError, match="Run Building list on main before packaging population data"):
+        bundle(dest)
+    assert not list(dest.iterdir())

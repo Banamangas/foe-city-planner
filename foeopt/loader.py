@@ -64,8 +64,8 @@ CATALOG_PATH = Path(__file__).with_name("data") / "catalog.json"
 def _bundled_catalog() -> dict:
     """Catalog for exports that carry none (v3): the bundled list, or a newer
     downloaded one (foeopt.catalog_store)."""
-    from foeopt.catalog_store import active_catalog_path
-    return json.loads(active_catalog_path().read_text(encoding="utf-8"))
+    from foeopt.catalog_store import active_catalog_path, read_catalog
+    return read_catalog(active_catalog_path())
 
 
 def is_v3(data: dict) -> bool:
