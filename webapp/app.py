@@ -13,7 +13,7 @@ import uuid
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
-from foeopt import efficiency
+from foeopt import efficiency, great_buildings
 import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
@@ -271,6 +271,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # so later loads (optimize, export, re-import) still resolve sizes,
             # road levels and chains. Only CityEntities is needed.
             data = {**data, "helper_data": {"CityEntities": helper_data.get("CityEntities", {})}}
+        sources = great_buildings.index_sources(data)
         layout = load_layout_from_dict(data)
         payload = json.dumps(data).encode()
         city_id = city_id_for(data)
@@ -285,6 +286,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         return {
             "city_id": city_id,
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
+            "great_buildings": great_buildings.placed(sources, layout),
             "exportable": can_export(data),
             "region_cells": len(layout.region.cells),
             "road_estimate": estimate,
