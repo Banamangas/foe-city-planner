@@ -2,7 +2,7 @@
 // (one file, overwritten) and offered back on the next start. In the developer setup the
 // session routes don't exist and all of this is skipped silently.
 import { apiCities, apiCity, apiLoadResult, apiSessionDelete, apiSessionGet, apiSessionPut } from "../api";
-import { isGreatBuilding, normalizeEdits } from "../edits";
+import { isGreatBuilding } from "../edits";
 import { useCityStore } from "../stores/cityStore";
 import type { Edits } from "../types";
 import { startPinging } from "./desktop";
@@ -92,8 +92,8 @@ export async function restoreSession(s: Session, lang: string): Promise<boolean>
   if (!r.ok || classifyLoadProblem({ resp: r.resp }) || r.resp.city_id !== s.cityId) return false;
 
   useWizardStore.getState().invalidateRun();
-  useCityStore.getState().setCity(r.resp);
-  useCityStore.getState().setEdits(normalizeEdits(s.edits));
+  // Set as the loaded edits, so that Undo cannot go back past the restored draft.
+  useCityStore.getState().setCity({ ...r.resp, edits: s.edits });
   // The draft can have changed since the search. Check each result against
   // its own storage list, falling back to the search inputs only for old files.
   const protectedIds = new Set(r.resp.buildings.filter(isGreatBuilding).map(b => Number(b.entity_id)));

@@ -22,6 +22,7 @@ export type Job = {
   /** What the run tried so far (webapp/trace.py). */
   trace?: import("../wizard/types").RunTrace | null;
 };
+const MAX_UNDO = 100;
 type ViewMode = "current" | "optimized";
 
 type CityState = {
@@ -37,6 +38,9 @@ type CityState = {
   editReport: EditReport | null;
   editError: string;
   setEdits: (edits: Edits) => void;
+  /** Earlier edit sets of this city, oldest first. */
+  editHistory: Edits[];
+  undoEdits: () => void;
   setEditReport: (report: EditReport | null, error?: string) => void;
   setCity: (resp: LoadResponse) => void;
   /** `jobId`: drop the improvement unless it belongs to the current job of the
@@ -60,12 +64,23 @@ export const useCityStore = create<CityState>((set, get) => ({
   editReport: null,
   editError: "",
   // A fresh object also invalidates requests for a previous identical upload.
-  setEdits: (edits) => set({ edits: normalizeEdits(edits), editReport: null, editError: "" }),
+  // A retry sends the same edits again: nothing to undo.
+  setEdits: (edits) => set((s) => ({
+    edits: normalizeEdits(edits), editReport: null, editError: "",
+    editHistory: JSON.stringify(normalizeEdits(edits)) === JSON.stringify(s.edits)
+      ? s.editHistory : [...s.editHistory, s.edits].slice(-MAX_UNDO),
+  })),
+  editHistory: [],
+  undoEdits: () => set((s) => (s.editHistory.length === 0 ? s : {
+    edits: normalizeEdits(s.editHistory[s.editHistory.length - 1]), editReport: null, editError: "",
+    editHistory: s.editHistory.slice(0, -1),
+  })),
   setEditReport: (report, error = "") => set({ editReport: report, editError: error }),
   setCity: (resp) =>
     set({
       city: resp,
       edits: normalizeEdits(resp.edits),
+      editHistory: [],
       editReport: null,
       editError: "",
       summaryById: new Map(resp.buildings.map((b) => [String(b.entity_id), b])),
@@ -98,6 +113,6 @@ export const useCityStore = create<CityState>((set, get) => ({
     set({
       city: null, summaryById: new Map(), optimized: null, optimizedRaw: null,
       job: null, viewMode: "current", edits: normalizeEdits(null), editReport: null,
-      editError: "",
+      editError: "", editHistory: [],
     }),
 }));

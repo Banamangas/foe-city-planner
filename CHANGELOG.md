@@ -18,6 +18,15 @@ text, and refuses to make a release without one: add a section
   and bonuses from your export. The planner shows conditional effects and
   military multipliers separately and flags incomplete data. These bonuses
   do not affect your playstyle scores.
+- **Add up to 999 copies at once.** Type how many copies you want before you
+  pick a building. In the list of changes you can then add more, take some
+  off or set a new total.
+- **Store many copies in one go.** "Store several copies" lists your
+  buildings by era. Say how many should go to storage and the planner greys
+  them out on the map, or tick the exact ones yourself. You can put them back
+  the same way.
+- **Undo one step.** "Undo last change" takes back only your latest edit, on
+  the map or in the lists.
 - **Great Buildings stay in your city.** If an older draft puts one in
   storage, select it again in step 2 to keep it. You can still use earlier
   results that kept it in town. If a saved plan put it in storage, the

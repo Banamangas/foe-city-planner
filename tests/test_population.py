@@ -187,3 +187,9 @@ def test_bulk_population_and_area_follow_every_copy(client, city):
     loaded = load(client, city)
     p = preview(client, loaded, add=[dict(cityentity_id="R_Test1", count=999)])
     assert p["delta"] == 999 * 75 and p["after"]["free"] == 30 + 999 * 75
+
+
+def test_copies_of_an_auto_upgrading_building_follow_the_player(client, city, definitions):
+    definitions["R_Test1"]["components"] = {"AllAge": {"flags": {"flags": 4}}}
+    eras = {b["entity_id"]: b["era"] for b in load(client, city)["buildings"]}
+    assert eras == {1: "IronAge", 2: "ModernEra", 3: "IronAge"}

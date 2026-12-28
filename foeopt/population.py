@@ -57,6 +57,11 @@ def _era(data):
     return current if isinstance(current, str) and current else None
 
 
+def effective_era(cid: str, entity: dict, current: str | None, cat: Catalog):
+    """The era whose values apply: some buildings follow the player's era."""
+    return current if cat.upgrades_automatically(cid, current or "AllAge") else entity.get("era")
+
+
 def placed(data: dict, layout: Layout, sources: dict, monuments: dict, cat: Catalog):
     """Match original instances once. Use only the app catalogue for effects."""
     current = _era(data)
@@ -71,10 +76,7 @@ def placed(data: dict, layout: Layout, sources: dict, monuments: dict, cat: Cata
             return _monument(monuments.get(key), source[1])
         if cat.size(cid) != (fp.width, fp.length):
             return None
-        era = source[1].get("era")
-        if cat.upgrades_automatically(cid, current or "AllAge"):
-            era = current
-        return cat.population(cid, era)
+        return cat.population(cid, effective_era(cid, source[1], current, cat))
 
     return [(str(b.entity_id), effect(b, str(b.entity_id))) for b in layout.buildings]
 
