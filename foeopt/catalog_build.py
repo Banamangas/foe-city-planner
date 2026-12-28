@@ -165,6 +165,13 @@ def build(lookup: list[dict], previous: dict, names: dict | None = None,
     for cid, entry in previous.items():
         if "population_v1" in entry:
             catalog[cid] = {k: v for k, v in entry.items() if k != "population_v1"}
+    # The two original 1×1 Sentinel Outpost levels now exist only as asset
+    # IDs in the lookup. Both were confirmed neutral in game. Never infer
+    # other effects from shared artwork. Fresh records below take priority.
+    for cid in ("T_AllAge_SportBonus20a", "T_AllAge_SportBonus20b"):
+        old = catalog.get(cid)
+        if old and old.get("type") == "tower" and Catalog(catalog).size(cid) == (1, 1):
+            catalog[cid] = {**old, "population_v1": {"AllAge": 0}}
     for raw in lookup:
         cid = raw.get("id")
         if not cid:

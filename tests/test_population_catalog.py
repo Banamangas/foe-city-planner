@@ -115,3 +115,14 @@ def test_fixed_inactive_decoration_with_no_population_is_neutral():
     raw["__class__"] = "GenericCityEntity"
     assert effect(raw, "IronAge") == 0
     assert effect(modern(), "IronAge") is None
+
+
+def test_only_the_two_confirmed_retired_sentinel_levels_are_neutral():
+    ids = ["T_AllAge_SportBonus20" + level for level in "abc"]
+    old = {cid: dict(width=1, length=1, type="tower") for cid in ids}
+    cat = Catalog(build([], old))
+    assert [cat.population(cid, "IronAge") for cid in ids] == [0, 0, None]
+    assert all("population_v1" not in row for row in old.values())
+    # If the legacy ID ever returns, its explicit data takes precedence.
+    raw = dict(old[ids[0]], id=ids[0], staticResources={"resources": {"population": 3}})
+    assert Catalog(build([raw], old)).population(ids[0], "IronAge") == 3
