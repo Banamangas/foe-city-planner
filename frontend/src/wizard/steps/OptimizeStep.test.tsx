@@ -26,6 +26,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); close.mockClear(); });
 
 describe("OptimizeStep", () => {
+  it.each([["en", "Start", /Great Building/], ["fr", "Démarrer", /Grand Monument/]] as const)(
+    "explains the old plan in %s until the next search starts", async (lang, start, message) => {
+      useWizardStore.setState({ discardedGBPlan: true, lang });
+      vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({ ok: true, job_id: "j" });
+      render(<OptimizeStep />);
+      expect(screen.getByText(message)).toBeTruthy();
+      await waitFor(() => expect((screen.getByText(start) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(screen.getByText(start));
+      await screen.findByRole("progressbar");
+      expect(screen.queryByText(message)).toBeNull();
+      expect(useWizardStore.getState().discardedGBPlan).toBe(false);
+    },
+  );
+
   it("shows the machine line and reduced note", async () => {
     render(<OptimizeStep />);
     expect(await screen.findByText(/using 4/)).toBeTruthy();

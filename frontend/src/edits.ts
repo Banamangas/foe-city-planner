@@ -21,7 +21,8 @@ export const MAX_COPIES = 50;
 
 export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
 
-export const isGreatBuilding = (b: BuildingSummary) => categoryOf(b.cityentity_id, b.type) === "great";
+export const isGreatBuilding = (b: Pick<BuildingSummary, "type" | "cityentity_id">) =>
+  categoryOf(b.cityentity_id, b.type) === "great";
 
 /** Toggle one building's removal; let older drafts undo a Great Building removal. */
 export function toggleRemove(edits: Edits, id: number, buildings: BuildingSummary[]): Edits {

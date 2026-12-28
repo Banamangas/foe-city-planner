@@ -375,6 +375,7 @@
   "gb.note": "Values from your file. City boosts and the final impact of multipliers are not calculated here.",
   "gb.intro": "Select a Great Building to see its bonuses. It can move during optimization but cannot go into storage.",
   "gb.inspect": "View bonuses",
+  "gb.discardedPlan": "The old plan put a Great Building in storage, so we removed that plan. Start a new search.",
   "gb.restore": "Great Buildings cannot be stored. Select the removed Great Building again or undo your changes.",
   "gb.critical": "Chance to deal 150% of base damage against units of the same age as yours.",
   "gb.otherCritical": "Chance to deal 150% of base damage against units of other ages. Excludes rogues.",

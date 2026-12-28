@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { GreatBuilding, GreatEffect, LoadResponse } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
+import { useModalDialog } from "./useModalDialog";
 import "./greatBuildings.css";
 
 type T = ReturnType<typeof useT>;
@@ -9,13 +10,14 @@ export function levelText(gb: GreatBuilding, t: T) {
   return gb.level === null ? t("gb.noLevel") : t("gb.level", { n: gb.level });
 }
 
-function Effect({ effect, fmt, t }: { effect: GreatEffect; fmt: Intl.NumberFormat; t: T }) {
+type Quantity = (value: number, unit: GreatEffect["unit"]) => string;
+
+function Effect({ effect, quantity, t }: { effect: GreatEffect; quantity: Quantity; t: T }) {
   const { type, value, unit, amount, amount_unit, multiplier, target, category } = effect;
   const label = (key: string, raw: string) => {
     const name = t(key + raw);
     return name === key + raw ? raw : name;
   };
-  const quantity = (n: number, u: GreatEffect["unit"]) => fmt.format(n) + (u === "percent" ? "%" : "");
   const categoryLabel = multiplier ? "gb.multiplier" :
     category === "productionBonus" ? "gb.production" : "gb.passive";
   return (
@@ -42,13 +44,12 @@ export function GreatBuildingDialog({ name, gb, close }: {
 }) {
   const t = useT();
   const lang = useWizardStore(s => s.lang);
-  const fmt = new Intl.NumberFormat(lang, { maximumFractionDigits: 6 });
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
+  const quantity = useMemo<Quantity>(() => {
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 6 });
+    const percent = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 6 });
+    return (n, unit) => unit === "percent" ? percent.format(n / 100) : number.format(n);
+  }, [lang]);
+  const ref = useModalDialog();
   return (
     <dialog className="gb-dialog" ref={ref} aria-label={name} onCancel={close}>
       <header>
@@ -61,7 +62,7 @@ export function GreatBuildingDialog({ name, gb, close }: {
         <button type="button" onClick={close}>{t("ea.close")}</button>
       </header>
       {gb.partial && <p className="gb-warning">{t("gb.partial")}</p>}
-      <ul>{gb.effects.map((effect, i) => <Effect key={i} effect={effect} fmt={fmt} t={t} />)}</ul>
+      <ul>{gb.effects.map((effect, i) => <Effect key={i} effect={effect} quantity={quantity} t={t} />)}</ul>
       <p className="gb-meta">{t("gb.note")}</p>
     </dialog>
   );

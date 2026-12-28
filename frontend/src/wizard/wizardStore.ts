@@ -32,6 +32,7 @@ type WizardState = {
   setKeepUnconnected: (ids: number[] | null) => void;
   run: RunState | null;
   setRun: (patch: Partial<RunState> | null) => void;
+  discardedGBPlan: boolean;
   layouts: LayoutEntry[];
   /** What the last finished run tried (shown on the Choose step). */
   report: RunReport | null;
@@ -68,8 +69,10 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   keepUnconnected: null,
   setKeepUnconnected: (ids) => set({ keepUnconnected: ids }),
   run: null,
+  discardedGBPlan: false,
   setRun: (patch) =>
     set((s) => ({
+      discardedGBPlan: patch?.state === "running" ? false : s.discardedGBPlan,
       run: patch === null ? null : s.run ? { ...s.run, ...patch } : (patch as RunState),
     })),
   layouts: [],
@@ -78,7 +81,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   addLayouts: (entries) => set((s) => ({ layouts: mergeLayouts(s.layouts, entries, s.selectedId) })),
   clearLayouts: () => set({ layouts: [], selectedId: null }),
   invalidateRun: () => {
-    set({ run: null, layouts: [], selectedId: null, report: null });
+    set({ run: null, layouts: [], selectedId: null, report: null, discardedGBPlan: false });
     useCityStore.getState().clearOptimized();
   },
   resultsAreCurrent: () => {
@@ -95,6 +98,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   reset: () => {
     set({
       step: 1,
+      discardedGBPlan: false,
       keepUnconnected: null,
       run: null,
       layouts: [],

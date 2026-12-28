@@ -20,6 +20,7 @@ from foeopt import catalog_store as store
 from foeopt.catalog import Catalog
 from foeopt.chain_scores import attach_chains
 from foeopt.editing import UNPLACEABLE_TYPES
+from foeopt.great_buildings import is_great_building
 from foeopt.playstyles import METRICS, PRESETS
 
 ERAS = (
@@ -229,8 +230,8 @@ def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None 
         elif geometry.chain_id(cid) and not geometry.is_chain_head(cid):
             return False
         kind = geometry.entity_type(cid)
-        return (kind not in UNPLACEABLE_TYPES and kind not in ("main_building", "greatbuilding")
-                and not cid.startswith(("X_", "H_"))
+        return (kind not in UNPLACEABLE_TYPES and kind != "main_building"
+                and not cid.startswith("H_") and not is_great_building(cid, kind)
                 and geometry.size(cid) == (row[2], row[3]))
 
     rows = {}
@@ -244,8 +245,7 @@ def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None 
         if current and upgrades.upgrades_automatically(b["cityentity_id"], current):
             era = current
         row = exact.get((b["cityentity_id"], era))
-        if (b["is_townhall"] or b.get("type") == "greatbuilding"
-                or b["cityentity_id"].startswith("X_")):
+        if b["is_townhall"] or is_great_building(b["cityentity_id"], b.get("type", "")):
             rows[entity] = {"reason": "protected", "era": era}
         elif era is None:
             rows[entity] = {"reason": "missingEra", "era": None}

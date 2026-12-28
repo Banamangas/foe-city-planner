@@ -229,13 +229,22 @@ def test_unknown_era_does_not_leak_future_reference():
 
 
 def test_catalog_excludes_protected_unplaceable_and_dimension_mismatch():
-    rows = [compact(item(cid, "IronAge")) for cid in ("X_Great", "Street", "Wrong", "House")]
+    rows = [compact(item(cid, "IronAge")) for cid in ("X_Great", "ByType", "H_Hall", "Street", "Wrong", "House")]
     defs = {row[0]: {"width": 6, "length": 4} for row in rows}
+    defs["ByType"]["type"] = "greatbuilding"
     defs["Street"]["type"] = "street"
     defs["Wrong"]["length"] = 5
     city = {"payload": {"currentEra": "IronAge"}, "buildings": []}
     result = eff.project(city, {"version": "v1", "rows": rows}, defs)
     assert result["reference"] == [rows[-1][2:]]
+
+
+@pytest.mark.parametrize("cid,kind", [("X_Great", "residential"), ("ByType", "greatbuilding")])
+def test_city_protects_great_buildings_by_id_or_type(cid, kind):
+    city = {"payload": {"currentEra": "IronAge", "cityData": {"a": {"id": 8, "era": "IronAge"}}},
+            "buildings": [{"entity_id": 8, "cityentity_id": cid, "type": kind, "is_townhall": False}]}
+    result = eff.project(city, {"version": "v1", "rows": []}, {})
+    assert result["buildings"]["8"]["reason"] == "protected"
 
 
 def test_bad_cache_falls_back_to_bundle(tmp_path, monkeypatch):

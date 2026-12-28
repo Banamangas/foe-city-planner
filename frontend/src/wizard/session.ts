@@ -67,6 +67,18 @@ export function parseSession(raw: unknown, storedCityIds: string[]): Session | n
   return ok ? (raw as Session) : null;
 }
 
+// Older searches recorded the edits in the run key but omitted to_store.
+function legacyRemovals(key: string | null): number[] {
+  if (!key) return [];
+  try {
+    const ids = JSON.parse(key)?.edits?.remove;
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    // An unreadable key cannot match a current search.
+    return [];
+  }
+}
+
 /** Reloads the saved city and puts the wizard back where it was; false if the city can't be reloaded. */
 export async function restoreSession(s: Session, lang: string): Promise<boolean> {
   let stored: { payload?: unknown };
@@ -81,27 +93,40 @@ export async function restoreSession(s: Session, lang: string): Promise<boolean>
   useWizardStore.getState().invalidateRun();
   useCityStore.getState().setCity(r.resp);
   useCityStore.getState().setEdits(normalizeEdits(s.edits));
-  // Older drafts could store a Great Building. Keep the edits recoverable,
-  // but never restore an unexportable result as the active plan.
+  // The draft can have changed since the search. Check each result against
+  // its own storage list, falling back to the search inputs only for old files.
   const protectedIds = new Set(r.resp.buildings.filter(isGreatBuilding).map(b => Number(b.entity_id)));
-  const needsRepair = s.edits.remove.some(id => protectedIds.has(Number(id))) ||
-    s.layouts.some(l => Array.isArray(l.to_store) && l.to_store.some(b => protectedIds.has(Number(b?.entity_id))));
-  const keepLayouts = !needsRepair && s.layouts.length > 0 && s.runKey !== null;
+  const removesGB = (id: number) => protectedIds.has(Number(id));
+  const repairDraft = s.edits.remove.some(removesGB);
+  const legacyStoredGB = s.layouts.some(l => !Array.isArray(l.to_store)) &&
+    legacyRemovals(s.runKey).some(removesGB);
+  const layouts = s.layouts.filter(l => Array.isArray(l.to_store)
+    ? !l.to_store.some(b => removesGB(b?.entity_id))
+    : !legacyStoredGB);
+  const keepLayouts = layouts.length > 0 && s.runKey !== null;
+  const discardedGBPlan = layouts.length < s.layouts.length;
+  const selected = s.selectedId === "player" || layouts.some(l => l.id === s.selectedId);
   useWizardStore.setState({
     fileName: s.fileName,
     keepUnconnected: s.keepUnconnected,
-    layouts: keepLayouts ? s.layouts : [],
-    selectedId: keepLayouts ? s.selectedId : null,
+    layouts: keepLayouts ? layouts : [],
+    selectedId: keepLayouts && selected ? s.selectedId : null,
+    discardedGBPlan,
     report: keepLayouts && s.report && typeof s.report === "object" && s.report.trace ? s.report : null,
     run: keepLayouts
       ? {
           jobId: "", key: s.runKey as string, state: "done", stopped: false, elapsed: 0, timeBoxS: 0,
-          phase: null, maxPhaseIdx: 0, layoutsFound: s.layouts.length, error: null,
+          phase: null, maxPhaseIdx: 0, layoutsFound: layouts.length, error: null,
         }
       : null,
     resume: null,
   });
-  useWizardStore.getState().go(needsRepair ? 2 : !keepLayouts && s.step > 3 ? 3 : s.step);
+  let step = s.step;
+  if (step !== 1) {
+    if (repairDraft) step = 2;
+    else if (discardedGBPlan || (!keepLayouts && step > 3)) step = 3;
+  }
+  useWizardStore.getState().go(step);
   return true;
 }
 

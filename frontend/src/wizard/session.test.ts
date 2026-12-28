@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyEdits, toggleRemove } from "../edits";
 import * as api from "../api";
 import { useCityStore } from "../stores/cityStore";
 import { runKey } from "./run";
@@ -113,6 +114,57 @@ describe("restoreSession", () => {
     expect(useWizardStore.getState().step).toBe(2);
     expect(useWizardStore.getState().layouts).toEqual([]);
     expect(useCityStore.getState().edits.remove).toEqual([3]);
+  });
+
+  const mockGreatBuilding = () => mockApi().mockResolvedValue({ ok: true, resp: {
+    ...city("c1"), buildings: [{ entity_id: 3, cityentity_id: "X_Test" }],
+  } });
+
+  it("preserves valid results through autosave and makes them current after undo", async () => {
+    mockGreatBuilding();
+    const saved = session({
+      step: 2, layouts: [{ ...layout(2, 95), to_store: [] }], runKey: runKey("c1", emptyEdits(), [7]),
+    });
+    await restoreSession(saved, "en");
+    expect(toSession()).toEqual(saved);
+    expect(useWizardStore.getState().resultsAreCurrent()).toBe(false);
+    const state = useCityStore.getState();
+    state.setEdits(toggleRemove(state.edits, 3, state.city!.buildings));
+    expect(useWizardStore.getState().resultsAreCurrent()).toBe(true);
+    expect(useWizardStore.getState().selectedId).toBe(2);
+  });
+
+  it("uses explicit storage before legacy edits and keeps unaffected layouts", async () => {
+    mockGreatBuilding();
+    const valid = { ...layout(2, 95), to_store: [] };
+    await restoreSession(session({ edits: emptyEdits(), layouts: [layout(1, 90), valid] }), "en");
+    expect(useWizardStore.getState().layouts).toEqual([valid]);
+    expect(useWizardStore.getState().selectedId).toBe(2);
+  });
+
+  it("explains a discarded plan on step 3 when the draft is clean", async () => {
+    mockGreatBuilding();
+    const old = { ...layout(2, 95), to_store: [{ entity_id: 3 }] } as LayoutEntry;
+    await restoreSession(session({ edits: emptyEdits(), layouts: [old], runKey: runKey("c1", emptyEdits(), [7]) }), "fr");
+    const w = useWizardStore.getState();
+    expect(w.step).toBe(3);
+    expect(w.layouts).toEqual([]);
+    expect(w.selectedId).toBeNull();
+    expect(w.discardedGBPlan).toBe(true);
+  });
+
+  it("keeps an unanswered connection choice on step 1 even when repair is needed", async () => {
+    mockGreatBuilding();
+    await restoreSession(session({ step: 1, keepUnconnected: null }), "en");
+    expect(useWizardStore.getState().step).toBe(1);
+    expect(useWizardStore.getState().keepUnconnected).toBeNull();
+    expect(useCityStore.getState().edits.remove).toEqual([3]);
+  });
+
+  it("does not crash on an unreadable legacy key", async () => {
+    mockGreatBuilding();
+    expect(await restoreSession(session({ edits: emptyEdits(), runKey: "legacy" }), "en")).toBe(true);
+    expect(useWizardStore.getState().resultsAreCurrent()).toBe(false);
   });
 
   it("goes back to step 3 when there are no layouts", async () => {

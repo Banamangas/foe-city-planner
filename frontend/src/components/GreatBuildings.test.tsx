@@ -62,3 +62,14 @@ it("leaves cities without Great Buildings unchanged", () => {
   const { container } = render(<GreatBuildings city={{ ...city, great_buildings: {} }} />);
   expect(container.children.length).toBe(0);
 });
+
+it("formats French effect values and chances as localized percentages", () => {
+  useWizardStore.getState().setLang("fr");
+  const gb = city.great_buildings!["7"];
+  const effects = [{ ...crit, value: 1102.5, amount: 12.5, amount_unit: "percent" as const }];
+  render(<GreatBuildings city={{ ...city, great_buildings: { "7": { ...gb, effects } } }} />);
+  fireEvent.click(screen.getByText("Arctic Orangery"));
+  const text = screen.getByRole("dialog").textContent;
+  expect(text).toMatch(/1\s102,5\s%/);
+  expect(text).toMatch(/12,5\s%/);
+});
