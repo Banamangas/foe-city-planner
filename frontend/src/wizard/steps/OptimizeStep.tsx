@@ -40,6 +40,7 @@ export function OptimizeStep() {
   const t = useT();
   const go = useWizardStore((s) => s.go);
   const run = useWizardStore((s) => s.run);
+  const discardedGBPlan = useWizardStore((s) => s.discardedGBPlan);
   const setRun = useWizardStore((s) => s.setRun);
   const layouts = useWizardStore((s) => s.layouts);
   const addLayouts = useWizardStore((s) => s.addLayouts);
@@ -257,6 +258,7 @@ export function OptimizeStep() {
   return (
     <section className="step-body">
       <h2>{t("step.optimize")}</h2>
+      {discardedGBPlan && <p role="status">{t("gb.discardedPlan")}</p>}
       {!ready && <PreviewStatus />}
       {!running && (
         <div className="run-setup">

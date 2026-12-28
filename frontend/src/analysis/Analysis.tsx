@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useModalDialog } from "../components/useModalDialog";
 import { createPortal } from "react-dom";
 import { useT } from "../wizard/wizardStore";
 import type { AnalysisState, Scores } from "./useAnalysis";
@@ -167,12 +168,7 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
 
 export default function Analysis({ analysis, close }: { analysis: AnalysisState; close: () => void }) {
   const t = useT();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
+  const dialog = useModalDialog();
   return createPortal(<dialog className="ea" ref={dialog} onCancel={close} aria-labelledby="ea-title">
     <header>
       <div><h2 id="ea-title">{t("ea.title")}</h2><span>{t("ea.intro")}</span></div>

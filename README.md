@@ -19,6 +19,9 @@ turn pictures off in the app's Settings, and then nothing is downloaded for them
 ## What it does
 
 1. **Reads your city** from the file the Forge Hammer planner exports.
+   Expand **Great Buildings** to check current levels and reported bonuses.
+   You can also select a Great Building on the step 2 map. These buildings
+   can move during optimization and always stay in the city.
 2. **Checks it:** points out buildings that need a road but have none (you say
    whether that's intended), relinks chain pieces that came apart, and asks the
    size of any building it doesn't know yet.

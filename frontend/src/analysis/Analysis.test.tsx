@@ -5,6 +5,7 @@ import type { EditReport, LoadResponse } from "../types";
 import { useWizardStore } from "../wizard/wizardStore";
 import { useEffect } from "react";
 import { useCityStore } from "../stores/cityStore";
+import { CityMap } from "../components/CityMap";
 import { BuildingsStep } from "../wizard/steps/BuildingsStep";
 import Analysis from "./Analysis";
 import { useAnalysis } from "./useAnalysis";
@@ -108,7 +109,7 @@ it("can retry in French when the first local snapshot is still downloading", asy
 
 // Exercise the actual editor, including the canvas paint commands and hit
 // testing. Only the drawing surface and network are simulated in jsdom.
-function editor() {
+function editor(input = city, content = <BuildingsStep />) {
   const tiles = new Map<number, { color: string; alpha: number }>();
   const context = {
     fillStyle: "", globalAlpha: 1,
@@ -120,8 +121,8 @@ function editor() {
   };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-  useCityStore.getState().setCity(city);
-  const { container } = render(<BuildingsStep />);
+  useCityStore.getState().setCity(input);
+  const { container } = render(content);
   const canvas = container.querySelector("canvas")!;
   // The initial 900×640 canvas fits a 6×2 region with a 20px margin.
   function click(x: number) {
@@ -130,6 +131,33 @@ function editor() {
   }
   return { canvas, tiles, click };
 }
+
+const gbCity = {
+  ...city,
+  buildings: city.buildings.map(b => b.entity_id === 1 ? { ...b, name: "Tower", cityentity_id: "X_Test" } : b),
+};
+
+it("inspects a Great Building without imported effects and leaves the draft unchanged", () => {
+  const { click } = editor(gbCity);
+  const draft = useCityStore.getState().edits;
+  click(450);
+  const dialog = within(screen.getByRole("dialog", { name: "Tower" }));
+  dialog.getByText("Unknown level");
+  dialog.getByText(/Some bonuses are missing/);
+  expect(useCityStore.getState().edits).toBe(draft);
+});
+
+it.each([true, false])("shows the inspection hint only on an editable map without scoring (editable=%s)", editable => {
+  const input = { ...gbCity, great_buildings: {
+    "1": { level: null, max_level: null, source: "cityData", partial: true, effects: [] },
+  } };
+  const { canvas, click } = editor(input, <CityMap editable={editable} />);
+  fireEvent.mouseMove(canvas, { clientX: 450, clientY: 320 });
+  screen.getByText(/Unknown level/);
+  expect(!!screen.queryByText(/View bonuses/)).toBe(editable);
+  click(450);
+  expect(!!screen.queryByRole("dialog")).toBe(editable);
+});
 
 it("paints the same ranks as the dialog and lets players remove and restore the exact instance", async () => {
   const { canvas, tiles, click } = editor();

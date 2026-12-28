@@ -117,3 +117,24 @@ def test_export_file_name_is_header_safe(client):
     lay = layout_to_dict(load_layout_from_dict(src))
     r = client.post("/api/export/v3", json={"city_id": cid, "layout": lay})
     assert r.headers["Content-Disposition"] == 'attachment; filename="ma cit-optimized.json"'
+
+
+def test_desktop_reopening_browser_upload_keeps_city_id_and_edits(tmp_path):
+    client = create_app(data_dir=str(tmp_path)).test_client()
+
+    def upload(payload):
+        # A browser keeps mapData fields in file order. The test client's
+        # json= helper sorts them and would hide the session recovery bug.
+        response = client.post("/api/load", data=json.dumps(payload), content_type="application/json")
+        assert response.status_code == 200
+        return response.get_json()
+
+    src = _v3()
+    cid = upload(src)["city_id"]
+    assert cid == city_id_for(src)
+    edits = {"remove": [5], "add": []}
+    assert client.put(f"/api/cities/{cid}/edits", json=edits).status_code == 200
+    saved = client.get(f"/api/cities/{cid}").get_json()
+    reopened = upload(saved["payload"])
+    assert reopened["city_id"] == cid
+    assert reopened["edits"] == edits

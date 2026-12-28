@@ -27,6 +27,10 @@ describe("translation files", () => {
       for (const [k, v] of Object.entries(dict(lang)))
         expect(v, `${lang}:${k}`).not.toMatch(/\bjson\b|worker|cp-sat|k-walk/i);
   });
+  it("uses the same French name for Great Buildings on the map and in the list", () => {
+    expect(translate("fr", "cat.great")).toBe("Grands Monuments");
+    expect(translate("fr", "gb.title", { n: 1 })).toBe("Grands Monuments (1)");
+  });
   it("names languages", () => {
     expect(languageName("en")).toBe("English");
     expect(languageName("fr")).toBe("Français");

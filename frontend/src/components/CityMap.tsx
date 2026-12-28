@@ -6,13 +6,15 @@ import { changeLabel, heat, heatGradient, removalPreview, restorePreview, withRe
 import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
-import type { BuildingView } from "../types";
-import { chainRepairs, editedView, toggleRemove } from "../edits";
+import type { BuildingView, GreatBuilding } from "../types";
+import { chainRepairs, editedView, isGreatBuilding, toggleRemove } from "../edits";
+import { GreatBuildingDialog, levelText } from "./GreatBuildings";
 import { BuildingPicture } from "./BuildingPicture";
 import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "../overview";
 
 /** Extra map words, by key; the wizard passes its translator, the advanced page uses English. */
 export const MAP_TEXT_EN: Record<string, string> = {
+  "gb.level": "Level {n}", "gb.noLevel": "Unknown level", "gb.inspect": "View bonuses",
   "map.colorBy": "Colours", "map.colorRoad": "Road need", "map.colorType": "Building type",
   "map.chainRepair": "{name}: the remaining pieces of this chain will be reconnected when you optimize.",
   "map.chainBroken": "{name}: some pieces of this chain can't be reconnected after this removal.",
@@ -46,6 +48,10 @@ export function mapLabels(partial?: Partial<CityMapLabels>): CityMapLabels {
   return { ...DEFAULT_LABELS, ...partial };
 }
 
+const missingGB: GreatBuilding = {
+  source: "unknown", level: null, max_level: null, effects: [], partial: true,
+};
+
 /** A click on a building toggles its removal only in the editable current view. */
 export const clickTogglesRemoval = (editable: boolean, showOpt: boolean): boolean =>
   editable && !showOpt;
@@ -76,6 +82,8 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const drag = useRef<{ x: number; y: number } | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
 
+  const [inspection, inspect] = useState<string>();
+  useEffect(() => { inspect(undefined); }, [city]);
   const view = city?.map_view ?? null;
   const showOpt = viewMode === "optimized" && optimized !== null;
   const canScore = editable && !showOpt && !!analysis;
@@ -94,6 +102,14 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
   const left = tip && tip.x > size.w / 2;
   const above = tip && tip.y > size.h / 2;
   const summaryById = useCityStore((s) => s.summaryById);
+  const greatBuilding = (b: BuildingView) => {
+    const id = String(b.id);
+    const summary = summaryById.get(id);
+    if (isGreatBuilding(b) || (summary && isGreatBuilding(summary))) {
+      return city?.great_buildings?.[id] ?? missingGB;
+    }
+  };
+  const tipGB = tip && greatBuilding(tip.b);
   // The current-city entry of a building (type, road level), also for optimized views.
   const viewById = useMemo(() => new Map((view?.buildings ?? []).map(b => [String(b.id), b])), [view]);
   const meta = (b: BuildingView) => viewById.get(String(b.id)) ?? summaryById.get(String(b.id));
@@ -288,7 +304,13 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     const { gx, gy } = screenToGrid(e.clientX - rect.left, e.clientY - rect.top, t, view.cell, view.origin);
     const b = buildingAt(gx, gy, shown, view.origin, view.cell);
     if (b && b.id !== undefined && !b.townhall) {
-      setEdits(toggleRemove(edits, Number(b.id), city.buildings));
+      if (greatBuilding(b) && !isRemoved(b.id)) {
+        setTip(null);
+        inspect(String(b.id));
+        return;
+      }
+      const next = toggleRemove(edits, Number(b.id), city.buildings);
+      if (next !== edits) setEdits(next);
     }
   };
 
@@ -319,6 +341,9 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
 
   return (
     <div className="citymap">
+      {inspection && <GreatBuildingDialog
+        name={summaryById.get(inspection)?.name ?? T("cat.great")} gb={city?.great_buildings?.[inspection] ?? missingGB}
+        close={() => inspect(undefined)} />}
       <div className="citymap-toolbar">
         {optimized && (
           <div className="switch">
@@ -376,6 +401,8 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
             <br />
             {T(`cat.${categoryOf(tip.b.cityentity_id ?? meta(tip.b)?.cityentity_id, tip.b.type ?? meta(tip.b)?.type, tip.b.townhall)}`)}
             {tip.b.townhall ? "" : ` · ${roadNeed(tip.b)}`}
+            {tipGB && <div>{levelText(tipGB, T)}
+              {clickTogglesRemoval(editable, showOpt) && !isRemoved(tip.b.id) && <> · {T("gb.inspect")}</>}</div>}
             {scores && analysis && <div className="map-score">
               <span className="swatch" style={{ background: heat(tipScore?.percentile ?? null) }} />
               {tipScore && tipScore.percentile !== null
