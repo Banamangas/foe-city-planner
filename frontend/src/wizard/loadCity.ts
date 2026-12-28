@@ -1,10 +1,11 @@
 import type { CustomBuildings } from "../api";
-import type { LoadResponse } from "../types";
+import type { LayoutChoice, LoadResponse } from "../types";
 
 export type { CustomBuildings };
 
 export type LoadProblem =
   | { kind: "unknown_buildings"; items: { cityentity_id: string; count: number }[] }
+  | { kind: "choose_layout"; choice: LayoutChoice }
   | { kind: "not_forge_hammer" }
   | { kind: "app_not_running" }
   | { kind: "unreadable"; details: string };
@@ -14,6 +15,9 @@ export function classifyLoadProblem(
 ): LoadProblem | null {
   if ("resp" in r) return r.resp.exportable === false ? { kind: "not_forge_hammer" } : null;
   if (r.status === 0) return { kind: "app_not_running" };
+  if (r.status === 409 && r.body?.layout_choice) {
+    return { kind: "choose_layout", choice: r.body.layout_choice };
+  }
   const items = r.body?.unknown_buildings;
   if (r.status === 422 && Array.isArray(items) && items.length > 0) {
     return { kind: "unknown_buildings", items };

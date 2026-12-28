@@ -139,6 +139,36 @@ describe("LoadStep orchestration", () => {
     expect(useWizardStore.getState().keepUnconnected).toEqual([1]);
   });
 
+  it("a file with two layouts asks which one, and can switch afterwards", async () => {
+    const choice = {
+      city: { buildings: 5, roads: 180, usable: true }, plan: { buildings: 5, roads: 86, usable: true },
+    };
+    const load = vi.spyOn(api, "apiLoadResult").mockImplementation(async (_s, o) => o.startFrom
+      ? { ok: true, resp: city(o.startFrom, { checks: { unconnected: [], loose_chain_pieces: [] } }) }
+      : { ok: false, status: 409, body: { error: "x", layout_choice: choice } });
+    render(<LoadStep />);
+    pick("a-optimized.json");
+    const plan = await screen.findByText("The planned layout (86 roads)");
+    expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(plan);
+    await waitFor(() => expect(useCityStore.getState().city?.city_id).toBe("plan"));
+    expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByText("My city in the game (180 roads)"));
+    await waitFor(() => expect(useCityStore.getState().city?.city_id).toBe("city"));
+    expect(load.mock.calls.map((c) => c[1].startFrom)).toEqual([undefined, "plan", "city"]);
+  });
+
+  it("an unfinished plan cannot be picked", async () => {
+    vi.spyOn(api, "apiLoadResult").mockResolvedValue({ ok: false, status: 409, body: { layout_choice: {
+      city: { buildings: 5, roads: null, usable: true }, plan: { buildings: null, roads: null, usable: false },
+    } } });
+    render(<LoadStep />);
+    pick("a.json");
+    expect((await screen.findByText("The planned layout") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText("My city in the game") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText(/isn't finished/)).toBeTruthy();
+  });
+
   it("loading another city drops the previous city's results", async () => {
     useWizardStore.setState({
       run: { key: "old" } as any, layouts: [{ id: 1, stats: { roads: 5 } } as any], selectedId: 1,

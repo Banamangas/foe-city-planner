@@ -20,6 +20,7 @@ from foeopt.catalog_store import start_background_check
 from foeopt.catalog import Catalog
 from foeopt.editing import UNPLACEABLE_TYPES, EditError, apply_edits, loose_chain_pieces
 from foeopt.export_v3 import ExportError, can_export, to_v3
+from foeopt.planned import PlanError, check_plan, differs, is_plan, use_plan
 from foeopt.loader import (UnknownBuildings, city_catalog_defs, count_city_buildings, is_v3,
                            load_layout_from_dict, load_layout)
 from foeopt.report import road_estimate
@@ -256,11 +257,35 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                        unknown_buildings=[{"cityentity_id": c, "count": n}
                                           for c, n in counts.items()]), 422
 
+    def _layout_choice(data: dict) -> dict:
+        """The two layouts of a v3 file whose plan differs from the in-game
+        city. `roads` is null while some building sizes are unknown."""
+        def summary(doc, check=None):
+            out = {"buildings": sum(1 for e in doc["cityData"].values() if e.get("type") != "street"
+                                    and e.get("type") not in loader._OFF_GRID_TYPES),
+                   "roads": None, "usable": True}
+            try:
+                if check:
+                    check(doc)
+                out["roads"] = len(load_layout_from_dict(doc).roads)
+            except UnknownBuildings:
+                pass
+            return out
+        try:
+            plan = summary(use_plan(data), check_plan)
+        except PlanError:
+            plan = {"buildings": None, "roads": None, "usable": False}
+        return {"city": summary(data), "plan": plan}
+
     def _parse_and_cache(data, helper_data: dict | None = None,
                          name: str | None = None, custom=None,
-                         lang: str | None = None) -> dict:
+                         lang: str | None = None, start_from: str = "city") -> dict:
         if not isinstance(data, dict):
             raise ValueError("expected a JSON object")
+        if start_from == "plan" and not is_plan(data):
+            if not can_export(data):
+                raise ValueError("this file has no planned layout")
+            data = use_plan(data)
         if custom:
             entries = _custom_entities(data, custom)
             base = (helper_data if helper_data is not None
@@ -273,6 +298,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             data = {**data, "helper_data": {"CityEntities": helper_data.get("CityEntities", {})}}
         sources = great_buildings.index_sources(data)
         layout = load_layout_from_dict(data)
+        if is_plan(data):
+            check_plan(data)
         payload = json.dumps(data).encode()
         city_id = city_id_for(data)
         catalog = Catalog(city_catalog_defs(data))
@@ -288,6 +315,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
             "great_buildings": great_buildings.placed(sources, layout),
             "exportable": can_export(data),
+            "start_from": "plan" if is_plan(data) else "city",
             "region_cells": len(layout.region.cells),
             "road_estimate": estimate,
             # Microsecond instance screen (foeopt.bounds.screen_city): tells the
@@ -391,9 +419,19 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if data is None:
             return jsonify(error="invalid JSON body"), 400
         custom = data.pop("custom_buildings", None) if isinstance(data, dict) else None
+        start_from = request.args.get("start_from")
+        if start_from not in (None, "city", "plan"):
+            return jsonify(error="start_from must be city or plan"), 400
         try:
+            if (start_from is None and isinstance(data, dict) and can_export(data)
+                    and differs(data)):
+                # Nothing is stored until the player picks one.
+                return jsonify(error="this file holds two different layouts; load it again "
+                                     "with start_from=city or start_from=plan",
+                               layout_choice=_layout_choice(data)), 409
             return jsonify(_parse_and_cache(data, name=request.args.get("name") or None,
-                                            custom=custom, lang=_lang()))
+                                            custom=custom, lang=_lang(),
+                                            start_from=start_from or "city"))
         except UnknownBuildings as exc:
             return _unknown_buildings_response(data, exc)
         except Exception as exc:

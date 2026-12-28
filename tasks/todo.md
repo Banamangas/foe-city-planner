@@ -1761,6 +1761,7 @@ and mapData), so it can't rebuild a full v3 file either.
    copies of buildings in the actual city). Recommended: REPLACE with exactly our removed buildings,
    since the export replaces the plan.)
 3. Always optimize from the actual city (cityData), never from the plan (mapBuildings).
+   Superseded 2026-12-28: when the two differ, the player chooses at load (`foeopt/planned.py`).
 
 ### Review (2026-11-17, branch feat/x-v3-export, NOT merged)
 - **Format evidence (13 uploads):** the mapBuildings entries are `{metaId, x, y, era, custom}`, in that
