@@ -35,7 +35,7 @@ def client():
 
 
 def read(client, doc):
-    res = client.post("/api/load", json=doc)
+    res = client.post("/api/load?start_from=city", json=doc)
     assert res.status_code == 200
     return res.get_json()["great_buildings"]
 

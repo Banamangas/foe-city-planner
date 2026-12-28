@@ -127,3 +127,22 @@ def test_repeated_previews_reuse_only_the_same_upload_and_catalog(client, city, 
     resp = client.post("/api/edits/preview", json=dict(city_id=fresh["city_id"], edits={"remove": [3]}))
     assert resp.get_json()["report"]["population"]["after"]["free"] == 80
     assert len(calls) == 3
+
+
+def test_selected_layout_owns_its_balance_and_subsequent_edits(client, city):
+    rows = city["cityData"]
+    del rows["stock"], rows["outside"]
+    rows["monument"] = dict(id=8, cityentity_id="X_Test", type="greatbuilding", x=8, level=15,
+                            bonuses=[dict(type="population", value=5,
+                                          bonusCategory={"value": "passiveBonus"})])
+    city["mapBuildings"] = [dict(metaId="H_Test", x=2), dict(metaId="X_Test", x=4),
+                            dict(metaId="R_Test1", x=6, era="ModernEra"),
+                            dict(metaId="P_Test", x=8), dict(metaId="P_Test", x=10, custom=True)]
+    assert client.post("/api/load", json=city).status_code == 409
+    game = client.post("/api/load?start_from=city", json=city).get_json()
+    plan = client.post("/api/load?start_from=plan", json=city).get_json()
+    assert game["population"]["free"] == 35
+    assert plan["population"]["free"] == 60
+    assert plan["great_buildings"] == game["great_buildings"]
+    assert preview(client, plan, remove=[3])["after"]["free"] == 70
+    assert preview(client, game, remove=[3])["after"]["free"] == 45

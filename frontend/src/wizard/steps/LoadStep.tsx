@@ -3,12 +3,14 @@ import { useRef, useState } from "react";
 import { apiLoadResult, apiSessionDelete } from "../../api";
 import { GreatBuildings } from "../../components/GreatBuildings";
 import { useCityStore } from "../../stores/cityStore";
+import type { LayoutChoice, StartFrom } from "../../types";
 import { Guide } from "../Guide";
 import { classifyLoadProblem, type CustomBuildings, type LoadProblem } from "../loadCity";
 import { restoreSession } from "../session";
 import { StepNav } from "../StepNav";
 import { useT, useWizardStore } from "../wizardStore";
 import { ChecksPanel } from "./ChecksPanel";
+import { LayoutChoicePanel } from "./LayoutChoicePanel";
 import { UnknownBuildingsForm } from "./UnknownBuildingsForm";
 
 export function ProblemView({
@@ -36,6 +38,8 @@ export function ProblemView({
     </button>
   );
   switch (problem.kind) {
+    case "choose_layout":
+      return null; // LoadStep keeps the choice on screen, also after the city is loaded
     case "unknown_buildings":
       return <UnknownBuildingsForm
           key={problem.items.map((i) => i.cityentity_id).join(",")}
@@ -81,6 +85,8 @@ export function LoadStep() {
   const [guide, setGuide] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
+  const [choice, setChoice] = useState<LayoutChoice | null>(null);
+  const [startFrom, setStartFrom] = useState<StartFrom | null>(null);
   const slimRef = useRef<{ slim: unknown; name: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<Worker | null>(null);
@@ -96,7 +102,13 @@ export function LoadStep() {
     setKeepUnconnected(unconnected.length === 0 ? [] : null);
   };
 
-  const load = async (custom?: CustomBuildings) => {
+  const clearCity = () => {
+    useCityStore.getState().reset();
+    useWizardStore.getState().invalidateRun();
+    useWizardStore.setState({ keepUnconnected: null });
+  };
+
+  const load = async (from: StartFrom | null, custom?: CustomBuildings) => {
     const src = slimRef.current;
     if (!src) return;
     const seq = seqRef.current;
@@ -105,12 +117,22 @@ export function LoadStep() {
       fileName: src.name,
       lang: useWizardStore.getState().lang,
       custom,
+      startFrom: from ?? undefined,
     });
     if (seq !== seqRef.current) return;
     setBusy(false);
     const p = classifyLoadProblem(r.ok ? { resp: r.resp } : r);
     setProblem(p);
+    if (p?.kind === "choose_layout") setChoice(p.choice);
     if (r.ok && !p) finish(r.resp);
+  };
+
+  const pickLayout = (from: StartFrom) => {
+    if (busy || (from === startFrom && city)) return;
+    setStartFrom(from);
+    setProblem(null);
+    clearCity();
+    void load(from);
   };
 
   const startOver = () => {
@@ -133,11 +155,11 @@ export function LoadStep() {
     workerRef.current?.terminate();
     const seq = ++seqRef.current;
     setProblem(null);
+    setChoice(null);
+    setStartFrom(null);
     setBusy(true);
     useWizardStore.getState().setResume(null);
-    useCityStore.getState().reset();
-    useWizardStore.getState().invalidateRun();
-    useWizardStore.setState({ keepUnconnected: null });
+    clearCity();
     const worker = new Worker(new URL("../../workers/stripCity.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -155,7 +177,7 @@ export function LoadStep() {
       } else if (msg.phase === "done") {
         worker.terminate();
         slimRef.current = { slim: msg.slim, name: file.name };
-        load();
+        void load(null);
       }
     };
     worker.onerror = () => {
@@ -215,8 +237,11 @@ export function LoadStep() {
         {t("load.guideLink")}
       </button>
       {busy && <p className="busy">{t("load.busy")}</p>}
+      {choice && (
+        <LayoutChoicePanel choice={choice} chosen={startFrom} busy={busy} onPick={pickLayout} />
+      )}
       {problem && (
-        <ProblemView problem={problem} onSubmitCustom={load} onGuide={() => setGuide(true)} />
+        <ProblemView problem={problem} onSubmitCustom={(c) => load(startFrom, c)} onGuide={() => setGuide(true)} />
       )}
       {city && !problem && !busy && (
         <>

@@ -21,10 +21,17 @@ text, and refuses to make a release without one: add a section
   storage, select it again in step 2 to keep it. You can still use earlier
   results that kept it in town. If a saved plan put it in storage, the
   planner removes that plan and explains how to start a new search.
-- **Continue where you left off.** Reopening a saved city keeps your edits
-  and no longer asks you to load the same file again.
 - **Keyboard navigation.** Closing Great Building details or the city
   analysis returns you to the button you used to open it.
+
+## v1.1.4
+
+- **Start from your planned layout.** A Forge Hammer file holds your city as
+  it is in the game and a planned layout. When the two differ, for example in
+  a file you saved with this app, step 1 now asks which one to start from.
+  Before, the planner always opened the city in the game without telling you.
+- **Continue where you left off.** Reopening a saved city keeps your edits
+  and no longer asks you to load the same file again.
 
 ## v1.1.3
 
