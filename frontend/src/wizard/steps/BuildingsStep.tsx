@@ -1,15 +1,15 @@
 import { PopulationSummary } from "../../components/PopulationSummary";
 import { useAnalysis } from "../../analysis/useAnalysis";
 import { AnalysisButton } from "../../analysis/AnalysisButton";
-import { BuildingPicture } from "../../components/BuildingPicture";
+import { PlannedCopies, useMaxCopies } from "../../components/PlannedCopies";
+import { StoreCopiesButton } from "../../components/StoreCopiesDialog";
 import { useEffect, useState } from "react";
 import { PreviewStatus, useEditPreview } from "../../components/EditPreview";
 import { CityMap } from "../../components/CityMap";
 import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
-import { addOne, atLimit, removeAdded } from "../edits";
 import { SpaceSummary } from "../../components/SpaceSummary";
-import { isEmptyEdits, MAX_COPIES } from "../../edits";
+import { addCopies, catalogAdd, copiesLeft, isEmptyEdits } from "../../edits";
 import { useT, useWizardStore } from "../wizardStore";
 import { AddBuildingDialog } from "./AddBuildingDialog";
 
@@ -23,7 +23,7 @@ export function BuildingsStep() {
   const editReport = useCityStore((s) => s.editReport);
   const ready = useEditPreview();
   const [adding, setAdding] = useState(false);
-  const [full, setFull] = useState("");   // building whose copies reached the limit
+  const max = useMaxCopies();
   const setViewMode = useCityStore((s) => s.setViewMode);
 
   // Back from Choose leaves the optimized layout on the map; clicks remove buildings only on the current one.
@@ -49,21 +49,13 @@ export function BuildingsStep() {
           <AnalysisButton analysis={analysis} />
           <SpaceSummary />
           {city && <PopulationSummary city={city} report={editReport} hasEdits={!isEmptyEdits(edits)} />}
-          <ul className="added-list">
-            {edits.add.map((a) => (
-              <li key={a.cityentity_id ?? a.label}>
-                <BuildingPicture cityentityId={a.cityentity_id} size={32} />
-                <span className="added-name">{a.label ?? a.cityentity_id} ({a.size}) x{a.count}</span>
-                <button type="button" className="link" aria-label={t("buildings.removeAdded")}
-                  onClick={() => a.cityentity_id && setEdits(removeAdded(edits, a.cityentity_id))}>
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn" onClick={() => setAdding(true)}>
-            {t("buildings.add")}
-          </button>
+          <PlannedCopies />
+          <div className="edit-actions">
+            <button type="button" className="btn" onClick={() => setAdding(true)}>
+              {t("buildings.add")}
+            </button>
+            <StoreCopiesButton />
+          </div>
           {edits.remove.length === 0 && edits.add.length === 0 && <p className="private-note">{t("buildings.nothing")}</p>}
           {tooBig && <p className="field-error">{t("buildings.overflow", { n: overflow })}</p>}
           {editReport?.cascades.map((c) => (
@@ -75,13 +67,14 @@ export function BuildingsStep() {
       {adding && cityId && (
         <AddBuildingDialog
           cityId={cityId}
-          note={full && t("buildings.copyLimit", { name: full, n: MAX_COPIES })}
-          onPick={(entry) => {
-            if (atLimit(edits, entry)) { setFull(entry.name); return; }
-            setFull("");
-            setEdits(addOne(edits, entry));
+          max={max}
+          onPick={(entry, count) => {
+            const spec = catalogAdd(entry, count);
+            if (copiesLeft(edits, spec, max) < count) return t("buildings.copyLimit", { name: entry.name, n: max });
+            setEdits(addCopies(edits, spec));
+            return "";
           }}
-          onClose={() => { setAdding(false); setFull(""); }}
+          onClose={() => setAdding(false)}
         />
       )}
       <StepNav canBack={true} canNext={ready} onBack={() => go(1)} onNext={() => go(3)} />

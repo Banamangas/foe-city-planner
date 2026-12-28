@@ -1,0 +1,17 @@
+.added-list { list-style: none; padding: 0; margin: 8px 0; }
+.added-list li { padding: 6px 0; border-bottom: 1px solid #ecece6; }
+.added-row { display: flex; align-items: center; gap: 8px; }
+.added-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.added-row .building-picture { flex: none; }
+.quantity { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.quantity input { width: 64px; padding: 4px 6px; border: 1px solid #b0b0a8; border-radius: 4px; }
+.quantity .btn { padding: 4px 9px; }
+.quantity .field-error { flex: 1 1 100%; margin: 0; color: #a33; }
+.edit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.store-list { list-style: none; padding: 0; margin: 8px 0; max-height: 50vh; overflow: auto; }
+.store-list > li { padding: 8px 4px; border-bottom: 1px solid #ecece6; }
+.store-list small { display: block; color: #555; }
+.store-list summary { cursor: pointer; margin-top: 4px; }
+.store-copies { list-style: none; padding: 0 0 0 8px; margin: 4px 0; }
+.count-field { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.count-field input { width: 72px; padding: 4px 6px; border: 1px solid #b0b0a8; border-radius: 4px; }

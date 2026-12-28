@@ -11,13 +11,24 @@ export const emptyEdits = (): Edits => ({ remove: [], add: [], relink: {} });
 export function normalizeEdits(e: Edits | null | undefined): Edits {
   return {
     remove: [...(e?.remove ?? [])],
-    add: [...(e?.add ?? [])],
+    // Older drafts can hold quantities as text. Anything else is left for the server to refuse.
+    add: (e?.add ?? []).map((a) => {
+      const n = typeof a.count === "string" ? parseCount(a.count, Infinity) : null;
+      return n === null ? a : { ...a, count: n };
+    }),
     relink: { ...(e?.relink ?? {}) },
   };
 }
 
-/** The server accepts at most this many copies per addition (MAX_ADD_COUNT). */
-export const MAX_COPIES = 50;
+/** The limit of servers that do not send `max_add_count`. */
+export const OLD_MAX_COPIES = 50;
+
+/** A whole quantity from 1 to `max`, or null. Never rounds or clamps. */
+export function parseCount(text: string, max: number): number | null {
+  const s = text.trim();
+  const n = /^[0-9]+$/.test(s) ? Number(s) : 0;
+  return n >= 1 && n <= max ? n : null;
+}
 
 export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
 
@@ -70,7 +81,7 @@ export const isPatch = (e: CatalogEntry): boolean => !!e.chain_id && !e.is_chain
 
 export function catalogAdd(entry: CatalogEntry, count: number, linkTo?: number): AddSpec {
   const spec: AddSpec = {
-    cityentity_id: entry.id, count: Math.max(1, Math.min(MAX_COPIES, Math.round(count) || 1)),
+    cityentity_id: entry.id, count,
     label: entry.name, size: `${entry.length}x${entry.width}`,
   };
   if (linkTo !== undefined) spec.link_to = linkTo;
@@ -80,15 +91,33 @@ export function catalogAdd(entry: CatalogEntry, count: number, linkTo?: number):
 export function customAdd(
   width: number, length: number, needsRoad: boolean, name: string, count: number,
 ): AddSpec {
-  const w = Math.round(width), l = Math.round(length);
   return {
-    width: w, length: l, needs_road: needsRoad, name: name.trim() || undefined,
-    count: Math.max(1, Math.min(MAX_COPIES, Math.round(count) || 1)),
-    label: name.trim() || `Custom ${w}x${l}`, size: `${w}x${l}`,
+    width, length, needs_road: needsRoad, name: name.trim() || undefined, count,
+    label: name.trim() || `Custom ${width}x${length}`, size: `${width}x${length}`,
   };
 }
 
-export const addAt = (edits: Edits, spec: AddSpec): Edits => ({ ...edits, add: [...edits.add, spec] });
+/** What the server counts together towards the limit (_check_batch in editing.py). */
+const limitKey = (a: AddSpec): string => JSON.stringify(a.cityentity_id
+  ? [a.cityentity_id, a.link_to ?? null]
+  : [a.width, a.length, !!a.needs_road, a.needs_road ? a.road_level ?? 1 : 1]);
+
+/** How many more copies of `spec` fit under `max`, over every row that shares its limit. */
+export const copiesLeft = (edits: Edits, spec: AddSpec, max: number): number =>
+  Math.max(0, max - edits.add.reduce((n, a) => n + (limitKey(a) === limitKey(spec) ? a.count : 0), 0));
+
+/** Adds `spec.count` copies, to the row already planned for the same building when there is one. */
+export function addCopies(edits: Edits, spec: AddSpec): Edits {
+  const i = edits.add.findIndex((a) => limitKey(a) === limitKey(spec) && a.name === spec.name);
+  return i < 0 ? { ...edits, add: [...edits.add, spec] } : setCopies(edits, i, edits.add[i].count + spec.count);
+}
+
+/** Row `i` with `count` copies. Taking the last planned copy away drops the row. */
+export function setCopies(edits: Edits, i: number, count: number): Edits {
+  if (count < 1) return dropAddAt(edits, i);
+  return { ...edits, add: edits.add.map((a, j) => (j === i ? { ...a, count } : a)) };
+}
+
 export const dropAddAt = (edits: Edits, i: number): Edits =>
   ({ ...edits, add: edits.add.filter((_, j) => j !== i) });
 

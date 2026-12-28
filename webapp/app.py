@@ -19,6 +19,7 @@ import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
 from foeopt.catalog import Catalog
+from foeopt.chains import linked_groups
 from foeopt.editing import MAX_ADD_COUNT, UNPLACEABLE_TYPES, EditError, apply_edits, loose_chain_pieces
 from foeopt.export_v3 import ExportError, can_export, to_v3
 from foeopt.planned import PlanError, check_plan, differs, is_plan, use_plan
@@ -48,10 +49,29 @@ class _PopulationCache(NamedTuple):
     effects: list[tuple[str, int | None]]
 
 
-def _city_effects(data, layout, catalog):
-    sources = loader.index_sources(data)
+def _city_effects(data, layout, catalog, sources=None):
+    sources = loader.index_sources(data) if sources is None else sources
     monuments = great_buildings.placed(sources, layout)
     return monuments, population.placed(data, layout, sources, monuments, catalog)
+
+
+def _copy_identity(data, layout, sources, catalog, bundled) -> dict[int, dict]:
+    """What tells copies of one building apart in a bulk removal: the effective
+    era, and the main building a chain piece hangs on (None when unknown)."""
+    current = data.get("currentEra")
+    current = current if isinstance(current, str) and current else None
+    out = {}
+    for b in layout.buildings:
+        source = sources.get((str(b.entity_id), b.cityentity_id, b.footprint.x, b.footprint.y))
+        era = (population.effective_era(b.cityentity_id, source[1], current, bundled)
+               if source and source[1] else None)
+        out[b.entity_id] = {"era": era if isinstance(era, str) else None, "chain_main": None}
+    for group in linked_groups(layout):
+        heads = [b.entity_id for b in group if catalog.is_chain_head(b.cityentity_id)]
+        if len(heads) == 1:
+            for b in group:
+                out[b.entity_id]["chain_main"] = heads[0]
+    return out
 
 
 def _city_hash(payload: bytes) -> str:
@@ -318,10 +338,12 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if is_plan(data):
             check_plan(data)
         bundle = loader._bundled_catalog()
-        monuments, effects = _city_effects(data, layout, Catalog(bundle))
+        sources = loader.index_sources(data)
+        monuments, effects = _city_effects(data, layout, Catalog(bundle), sources)
         payload = json.dumps(data).encode()
         city_id = city_id_for(data)
         catalog = Catalog(city_catalog_defs(data))
+        copies = _copy_identity(data, layout, sources, catalog, Catalog(bundle))
         buildings = _buildings_summary(layout, catalog)
         stats = city_stats(layout)
         estimate = road_estimate(layout)
@@ -333,7 +355,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             cache.keep_only_city(city_id)
         return {
             "city_id": city_id,
-            "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
+            "buildings": [{**row, **copies[row["entity_id"]]} for row in
+                          (_buildings_summary(layout, catalog, lang) if lang else buildings)],
             "great_buildings": monuments,
             "population": population.balance(effects),
             "max_add_count": MAX_ADD_COUNT,

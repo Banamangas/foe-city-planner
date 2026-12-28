@@ -370,3 +370,13 @@ def test_bulk_rules_shared_by_preview_save_reload_and_run(client, spy):
     assert client.get(f"/api/cities/{city}").get_json()["edits"] == draft
     assert client.post("/api/optimize", json=body).status_code == 200
     assert spy[0][1]["edit_info"]["added"] == rep["added"]
+
+
+def test_copies_carry_their_era_and_chain_main(client):
+    payload = _payload()
+    cities = payload["CityMapData"]
+    cities["d"]["era"] = "IronAge"
+    cities["p2"] = _ent(12, "FIELD", 11, 5, "decoration")   # not linked to the farm
+    rows = {b["entity_id"]: b for b in client.post("/api/load", json=payload).get_json()["buildings"]}
+    assert rows[3]["era"] == "IronAge" and rows[2]["era"] is None
+    assert [rows[i]["chain_main"] for i in (3, 10, 11, 12)] == [None, 10, 10, None]

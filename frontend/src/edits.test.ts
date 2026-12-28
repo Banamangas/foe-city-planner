@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  addAt, catalogAdd, chainMains, chainNotices, chainRepairs, customAdd, dropAddAt, editedView, emptyEdits, forServer,
-  isEmptyEdits, normalizeEdits, sameTypeIds, setRelink, setRemoved, toggleRemove, withAdded,
+  addCopies, catalogAdd, chainMains, chainNotices, chainRepairs, copiesLeft, customAdd, dropAddAt, editedView, emptyEdits, forServer,
+  isEmptyEdits, normalizeEdits, parseCount, sameTypeIds, setCopies, setRelink, setRemoved, toggleRemove, withAdded,
 } from "./edits";
 import type { BuildingSummary, CatalogEntry, EditReport } from "./types";
 
@@ -50,15 +50,44 @@ describe("additions", () => {
   };
 
   it("builds catalog and custom specs and strips UI labels for the server", () => {
-    let e = addAt(emptyEdits(), catalogAdd(field, 3, 20));
-    e = addAt(e, customAdd(3, 4, true, " Wonder ", 1));
+    let e = addCopies(emptyEdits(), catalogAdd(field, 3, 20));
+    e = addCopies(e, customAdd(3, 4, true, " Wonder ", 1));
     expect(forServer(e)).toEqual({
       remove: [],
       add: [{ cityentity_id: "FIELD", count: 3, link_to: 20 },
             { width: 3, length: 4, needs_road: true, name: "Wonder", count: 1 }],
     });
     expect(dropAddAt(e, 0).add).toHaveLength(1);
-    expect(catalogAdd(field, 999).count).toBe(50);
+  });
+
+  it.each([["1", 1], ["49", 49], ["51", 51], ["188", 188], ["998", 998], ["999", 999], [" 12 ", 12], ["007", 7],
+    ["1000", null], ["0", null], ["-1", null], ["1.5", null], ["1.0", null], ["1e2", null], ["", null], ["true", null]])(
+    "reads %j as %s, never rounding or clamping", (text, n) => expect(parseCount(text as string, 999)).toBe(n));
+
+  it("adds, takes off and sets copies of one row", () => {
+    let e = addCopies(emptyEdits(), catalogAdd(field, 120));
+    e = setCopies(e, 0, e.add[0].count - 17);
+    expect(e.add[0].count).toBe(103);
+    e = addCopies(setCopies(e, 0, 90), catalogAdd(field, 1));
+    expect(e.add).toHaveLength(1);
+    expect(e.add[0].count).toBe(91);
+    expect(setCopies(e, 0, 0).add).toEqual([]);
+  });
+
+  it("counts the limit as the server does: per chain target, per custom shape, whatever the name", () => {
+    let e = addCopies(emptyEdits(), catalogAdd(field, 900, 10));
+    expect(copiesLeft(e, catalogAdd(field, 1, 10), 999)).toBe(99);
+    expect(copiesLeft(e, catalogAdd(field, 1, 20), 999)).toBe(999);
+    e = addCopies(addCopies(e, customAdd(2, 3, false, "A", 500)), customAdd(2, 3, false, "B", 400));
+    expect(e.add).toHaveLength(3);
+    expect(copiesLeft(e, customAdd(2, 3, false, "C", 1), 999)).toBe(99);
+    expect(copiesLeft(e, customAdd(2, 3, true, "A", 1), 999)).toBe(999);
+    expect(copiesLeft(e, customAdd(3, 2, false, "A", 1), 999)).toBe(999);
+  });
+
+  it("reads old text quantities and leaves bad ones for the server to refuse", () => {
+    const old = { remove: [], add: [{ cityentity_id: "A", count: "499" }, { cityentity_id: "B", count: 1.5 }] } as any;
+    expect(normalizeEdits(old).add.map((a) => a.count)).toEqual([499, 1.5]);
   });
 
   it("lists the chain's main buildings still on the map", () => {
