@@ -90,13 +90,15 @@ jobs:
           fi
           prev_src=""
           prev_flags=""
+          prev_population=""
           if [ -f prev/catalog-manifest.json ]; then
             prev_src=$(jq -r '.source_version // empty' prev/catalog-manifest.json)
-            # lists built before automatic upgrades were kept are rebuilt once
+            # Rebuild an older list once even when the game data did not change.
+            prev_population=$(jq -r '.population_version // 0' prev/catalog-manifest.json)
             prev_flags=$(jq -r '.auto_upgrade // empty' prev/catalog-manifest.json)
           fi
           skip=false
-          if [ "${FORCE:-false}" != "true" ] && [ -n "$src" ] && [ "$prev_src" = "$src" ] && [ -n "$prev_flags" ]; then
+          if [ "${FORCE:-false}" != "true" ] && [ -n "$src" ] && [ "$prev_src" = "$src" ] && [ -n "$prev_flags" ] && [ "$prev_population" = "1" ]; then
             echo "no change"
             skip=true
           fi
@@ -114,6 +116,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          jq -e '.population_version == 1 and .population_entries > 0' dist/catalog-manifest.json
           gh release view catalog >/dev/null 2>&1 || gh release create catalog \
             --title "Building list" \
             --notes "Updated daily from the game data. Used by the app; not a download for players." \

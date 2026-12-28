@@ -8,6 +8,10 @@ def _ability_value(defn: dict, key: str) -> str | None:
     return None
 
 
+def valid_population(n: object) -> bool:
+    return type(n) is int and abs(n) <= 2**31 - 1
+
+
 AUTO_UPGRADE = 4
 
 
@@ -61,6 +65,14 @@ class Catalog:
         comps = self._def(cityentity_id).get("components") or {}
         merged = {**(comps.get("AllAge") or {}), **(comps.get(era) or {})}
         return bool(((merged.get("flags") or {}).get("flags") or 0) & AUTO_UPGRADE)
+
+    def population(self, cid: str, era: str | None) -> int | None:
+        """Resolve a signed effect for an already selected era and full ID."""
+        values = self._def(cid).get("population_v1", {})
+        if not isinstance(values, dict) or (era is not None and not isinstance(era, str)):
+            return None
+        n = values.get(era, values.get("AllAge"))
+        return n if valid_population(n) else None
 
     def set_id(self, cityentity_id: str) -> str | None:
         return _ability_value(self._def(cityentity_id), "setId")

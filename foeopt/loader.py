@@ -26,6 +26,24 @@ def _entity_coords(e: dict) -> tuple[int, int]:
     return (e.get("x", 0), e.get("y", 0))
 
 
+def index_sources(data: dict) -> dict:
+    """Index original non-road entities. Map keys need not be instance IDs."""
+    # Use the same format precedence as load_layout_from_dict.
+    source = "entities" if "entities" in data else (
+        "cityData" if "cityData" in data and "mapData" in data else "CityMapData")
+    entities = data.get(source) or {}
+    rows = entities.values() if isinstance(entities, dict) else entities
+    result = {}
+    for e in rows:
+        cid = _cid(e)
+        if not e.get("isInInventory") and e.get("type") != "street":
+            # Match the loader's anchor so an unplaced copy cannot mask a placed one.
+            xy = (e.get("x", 0), e.get("y", 0)) if source == "entities" else _entity_coords(e)
+            key = (str(e.get("id")), cid, *xy)
+            result[key] = (source, e if key not in result else {})
+    return result
+
+
 def _entity_size(e: dict, catalog: Catalog) -> tuple[int, int] | None:
     size = e.get("size")
     if isinstance(size, dict) and size.get("width") and size.get("length"):
@@ -46,8 +64,8 @@ CATALOG_PATH = Path(__file__).with_name("data") / "catalog.json"
 def _bundled_catalog() -> dict:
     """Catalog for exports that carry none (v3): the bundled list, or a newer
     downloaded one (foeopt.catalog_store)."""
-    from foeopt.catalog_store import active_catalog_path
-    return json.loads(active_catalog_path().read_text(encoding="utf-8"))
+    from foeopt.catalog_store import active_catalog_path, read_catalog
+    return read_catalog(active_catalog_path())
 
 
 def is_v3(data: dict) -> bool:

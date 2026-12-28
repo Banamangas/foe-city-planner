@@ -5,8 +5,25 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
-## v1.2.1
+## v1.2.0
 
+- **Check your available population.** Step 1 shows how many people your
+  buildings provide and need, including your Great Buildings. In step 2
+  and advanced mode, see how each edit changes the balance and how many
+  people you would be short. If a value is missing, you can see which
+  buildings still need checking. This is an estimate. Check your available
+  population in the game before storing buildings.
+- **Inspect your Great Buildings.** Open the list in step 1 or select a
+  Great Building on the step 2 map to see its current level, production
+  and bonuses from your export. The planner shows conditional effects and
+  military multipliers separately and flags incomplete data. These bonuses
+  do not affect your playstyle scores.
+- **Great Buildings stay in your city.** If an older draft puts one in
+  storage, select it again in step 2 to keep it. You can still use earlier
+  results that kept it in town. If a saved plan put it in storage, the
+  planner removes that plan and explains how to start a new search.
+- **Keyboard navigation.** Closing Great Building details or the city
+  analysis returns you to the button you used to open it.
 - **Your free squares, in one place.** Searches of 5 minutes or more now end
   by grouping the empty squares of the best layout into one big area, instead
   of leaving 2x2 and 2x1 holes across the map. The roads don't change and the
@@ -19,20 +36,6 @@ text, and refuses to make a release without one: add a section
   sort by it. Layouts made by this new step are marked "Free space grouped".
 - **Clearer run options.** "Use the whole computer" is now a switch next to the
   new one, and the total time shows above the Start button.
-
-## v1.2.0
-
-- **Inspect your Great Buildings.** Open the list in step 1 or select a
-  Great Building on the step 2 map to see its current level, production
-  and bonuses from your export. The planner shows conditional effects and
-  military multipliers separately and flags incomplete data. These figures
-  do not yet change the city totals or scores.
-- **Great Buildings stay in your city.** If an older draft puts one in
-  storage, select it again in step 2 to keep it. You can still use earlier
-  results that kept it in town. If a saved plan put it in storage, the
-  planner removes that plan and explains how to start a new search.
-- **Keyboard navigation.** Closing Great Building details or the city
-  analysis returns you to the button you used to open it.
 
 ## v1.1.4
 

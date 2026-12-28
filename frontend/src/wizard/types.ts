@@ -8,7 +8,7 @@ export type CityStats = {
   roads_pct: number;
   free_pct: number;
   free_cells: number;
-  /** Biggest free rectangle [width, length]; absent from layouts saved before v1.2.1. */
+  /** Biggest free rectangle [width, length]; absent from layouts saved before v1.2.0. */
   free_rect?: [number, number];
   with_roads: number;
   without_roads: number;

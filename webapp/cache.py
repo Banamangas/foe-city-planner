@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import sqlite3
 import threading
 
@@ -41,20 +42,22 @@ class CityCache:
 
     def store_city(self, city_id: str, payload: bytes,
                    buildings: list[dict], region_cells: int,
-                   road_estimate: int, name: str | None = None) -> None:
+                   road_estimate: int, name: str | None = None) -> str:
+        revision = secrets.token_hex(16).upper()
         with self._lock:
             # Upsert, not REPLACE: re-loading the same file keeps its saved edits
             # (and its file name when the reload does not say one).
             self._conn.execute(
                 "INSERT INTO cities (id, payload, buildings, region_cells, road_estimate, name, upload_revision) "
-                "VALUES (?, ?, ?, ?, ?, ?, hex(randomblob(16))) ON CONFLICT(id) DO UPDATE SET "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
                 "upload_revision = excluded.upload_revision, "
                 "payload = excluded.payload, buildings = excluded.buildings, "
                 "region_cells = excluded.region_cells, road_estimate = excluded.road_estimate, "
                 "name = COALESCE(excluded.name, cities.name)",
-                (city_id, payload, json.dumps(buildings), region_cells, road_estimate, name)
+                (city_id, payload, json.dumps(buildings), region_cells, road_estimate, name, revision)
             )
             self._conn.commit()
+        return revision
 
     def revision(self) -> tuple[int, int]:
         """Cheap invalidation token for local writes and other SQLite connections."""

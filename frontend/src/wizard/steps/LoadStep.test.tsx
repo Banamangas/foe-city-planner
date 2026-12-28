@@ -144,7 +144,11 @@ describe("LoadStep orchestration", () => {
       city: { buildings: 5, roads: 180, usable: true }, plan: { buildings: 5, roads: 86, usable: true },
     };
     const load = vi.spyOn(api, "apiLoadResult").mockImplementation(async (_s, o) => o.startFrom
-      ? { ok: true, resp: city(o.startFrom, { checks: { unconnected: [], loose_chain_pieces: [] } }) }
+      ? { ok: true, resp: city(o.startFrom, {
+          checks: { unconnected: [], loose_chain_pieces: [] },
+          population: { total: 5, provided: 100, required: o.startFrom === "plan" ? 15 : 45,
+            free: o.startFrom === "plan" ? 85 : 55, unknown: [] },
+        }) }
       : { ok: false, status: 409, body: { error: "x", layout_choice: choice } });
     render(<LoadStep />);
     pick("a-optimized.json");
@@ -153,8 +157,11 @@ describe("LoadStep orchestration", () => {
     fireEvent.click(plan);
     await waitFor(() => expect(useCityStore.getState().city?.city_id).toBe("plan"));
     expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText("85")).toBeTruthy();
     fireEvent.click(screen.getByText("My city in the game (180 roads)"));
     await waitFor(() => expect(useCityStore.getState().city?.city_id).toBe("city"));
+    expect(screen.getByText("55")).toBeTruthy();
+    expect(screen.queryByText("85")).toBeNull();
     expect(load.mock.calls.map((c) => c[1].startFrom)).toEqual([undefined, "plan", "city"]);
   });
 

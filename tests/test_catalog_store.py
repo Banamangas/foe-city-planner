@@ -229,3 +229,50 @@ def test_default_paths_need_a_bundle_file(monkeypatch, tmp_path):
                                       str(bundle), "SSL_CERT_DIR", str(certs))
     monkeypatch.setattr(cs.ssl, "get_default_verify_paths", lambda: paths)
     assert cs._default_paths_exist() is True
+
+
+@pytest.mark.parametrize("change", [{"population_entries": 2}, {"population_version": "1"},
+                                     {"population_version": True}, {"population_entries": True}])
+def test_bad_population_release_keeps_active_catalog(tmp_path, server, cache, change):
+    cat = _newer(tmp_path)
+    cat["Z_NEW_BUILDING"]["population_v1"] = {"IronAge": 0}
+    d, m = _release(tmp_path, cat)
+    (d / "catalog-manifest.json").write_text(json.dumps({**m, **change}))
+    assert cs.check_for_update(server["url"]) == "failed"
+    assert not cache.exists()
+
+
+def test_upgrade_from_pre_population_release(tmp_path, server):
+    cat = _newer(tmp_path)
+    d, m = _release(tmp_path, cat, "2800-01-01T00:00:00Z")
+    del m["population_version"], m["population_entries"]
+    (d / "catalog-manifest.json").write_text(json.dumps(m))
+    assert cs.check_for_update(server["url"]) == "updated"
+    cat["Z_NEW_BUILDING"]["population_v1"] = {"IronAge": -3}
+    _release(tmp_path, cat)
+    assert cs.check_for_update(server["url"]) == "updated"
+    assert _bundled_catalog()["Z_NEW_BUILDING"]["population_v1"] == {"IronAge": -3}
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_future_list_keeps_new_sizes_and_hides_population(tmp_path, server, cache, stale):
+    from foeopt.catalog import Catalog
+    cat = _newer(tmp_path)
+    row = cat["Z_NEW_BUILDING"]
+    row["population_v1"] = {"IronAge": 40}
+    _release(tmp_path, cat, "2800-01-01T00:00:00Z")
+    assert cs.check_for_update(server["url"]) == "updated"
+    assert Catalog(_bundled_catalog()).population("Z_NEW_BUILDING", "IronAge") == 40
+    row.update(width=3, length=5, name="New name")
+    if not stale:
+        del row["population_v1"]
+    d, m = _release(tmp_path, cat)
+    m.update(population_version=2, population_entries=91)
+    (d / "catalog-manifest.json").write_text(json.dumps(m))
+    assert cs.check_for_update(server["url"]) == "updated"
+    assert cs.active_catalog_path() == cache / "catalog.json"
+    assert (cache / "catalog.json").read_bytes() == canonical_bytes(cat)
+    loaded = _bundled_catalog()
+    assert loaded["Z_NEW_BUILDING"]["name"] == "New name"
+    assert Catalog(loaded).size("Z_NEW_BUILDING") == (3, 5)
+    assert Catalog(loaded).population("Z_NEW_BUILDING", "IronAge") is None

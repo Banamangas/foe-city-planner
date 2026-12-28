@@ -10,10 +10,11 @@ import tempfile
 import threading
 import time
 import uuid
+from typing import NamedTuple
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
-from foeopt import efficiency, great_buildings
+from foeopt import efficiency, great_buildings, population
 import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
@@ -38,6 +39,19 @@ from webapp.params import (
 from webapp.runner import JobBusy, JobManager
 
 _DIST = os.path.join(os.path.dirname(__file__), "dist")
+
+
+class _PopulationCache(NamedTuple):
+    city_id: str
+    revision: str
+    bundle: dict
+    effects: list[tuple[str, int | None]]
+
+
+def _city_effects(data, layout, catalog):
+    sources = loader.index_sources(data)
+    monuments = great_buildings.placed(sources, layout)
+    return monuments, population.placed(data, layout, sources, monuments, catalog)
 
 
 def _city_hash(payload: bytes) -> str:
@@ -257,6 +271,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
                        unknown_buildings=[{"cityentity_id": c, "count": n}
                                           for c, n in counts.items()]), 422
 
+    # Keep only the last city's direct effects. A v3 city ID alone does not
+    # distinguish uploads with different eras, levels or bonuses.
+    population_cache = None
+
     def _layout_choice(data: dict) -> dict:
         """The two layouts of a v3 file whose plan differs from the in-game
         city. `roads` is null while some building sizes are unknown."""
@@ -296,24 +314,28 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # so later loads (optimize, export, re-import) still resolve sizes,
             # road levels and chains. Only CityEntities is needed.
             data = {**data, "helper_data": {"CityEntities": helper_data.get("CityEntities", {})}}
-        sources = great_buildings.index_sources(data)
         layout = load_layout_from_dict(data)
         if is_plan(data):
             check_plan(data)
+        bundle = loader._bundled_catalog()
+        monuments, effects = _city_effects(data, layout, Catalog(bundle))
         payload = json.dumps(data).encode()
         city_id = city_id_for(data)
         catalog = Catalog(city_catalog_defs(data))
         buildings = _buildings_summary(layout, catalog)
         stats = city_stats(layout)
         estimate = road_estimate(layout)
-        cache.store_city(city_id, payload, buildings,
-                         len(layout.region.cells), estimate, name=name)
+        revision = cache.store_city(city_id, payload, buildings,
+                                    len(layout.region.cells), estimate, name=name)
+        nonlocal population_cache
+        population_cache = _PopulationCache(city_id, revision, bundle, effects)
         if data_dir is not None:
             cache.keep_only_city(city_id)
         return {
             "city_id": city_id,
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
-            "great_buildings": great_buildings.placed(sources, layout),
+            "great_buildings": monuments,
+            "population": population.balance(effects),
             "exportable": can_export(data),
             "start_from": "plan" if is_plan(data) else "city",
             "region_cells": len(layout.region.cells),
@@ -573,8 +595,19 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if city is None:
             return jsonify(error="city not found, load it first"), 400
         try:
+            payload = city["payload"]
+            layout = load_layout_from_dict(payload)
             _, report = _edit_city(city, data.get("edits", {}),
-                                  data.get("relink_chains", True))
+                                   data.get("relink_chains", True), layout=layout)
+            bundle = loader._bundled_catalog()
+            cat = Catalog(bundle)
+            saved = population_cache
+            if (saved and saved.city_id == city["id"] and saved.revision == city["upload_revision"]
+                    and saved.bundle is bundle):
+                effects = saved.effects
+            else:
+                _, effects = _city_effects(payload, layout, cat)
+            report["population"] = population.preview(payload, effects, report, cat)
         except EditError as exc:
             return _edit_error(exc)
         if data.get("relink_chains", True):
