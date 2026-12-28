@@ -57,6 +57,7 @@ it.each([false, true])("ignores delayed edits, reimports and undo (advanced=%s)"
 });
 
 it.each([
+  [{ protected_id: 1 }, /Great Buildings cannot be stored/],
   [{ max_count: 50 }, /at most 50 copies/], [{}, /can't be used: unknown building/],
 ])("explains a refusal and offers no pointless retry", async (body, text) => {
   vi.spyOn(api, "apiPreviewEdits").mockRejectedValue(new api.RefusedError("unknown building", body));

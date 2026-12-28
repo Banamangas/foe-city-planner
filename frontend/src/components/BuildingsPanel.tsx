@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
-import { sameTypeIds, setRemoved, toggleRemove } from "../edits";
+import { isGreatBuilding, sameTypeIds, setRemoved, toggleRemove } from "../edits";
 
 type Filter = "all" | "road" | "plain" | "townhall" | "removed";
 
@@ -45,7 +45,7 @@ export function BuildingsPanel() {
         {rows.map((b, i) => {
           const id = Number(b.entity_id);
           const off = removed.has(id);
-          const same = b.is_townhall ? [] : sameTypeIds(city.buildings, b);
+          const same = b.is_townhall || isGreatBuilding(b) ? [] : sameTypeIds(city.buildings, b);
           const allOff = same.length > 0 && same.every((x) => removed.has(x));
           return (
             <div className={off ? "brow removed" : "brow"} key={`${b.entity_id}-${i}`}>
@@ -54,7 +54,7 @@ export function BuildingsPanel() {
               </span>
               <span className="bsize">{b.length}×{b.width}</span>
               <span className="btype">{b.is_townhall ? "townhall" : b.needs_road ? "road" : "plain"}</span>
-              {!b.is_townhall && (
+              {!b.is_townhall && (off || !isGreatBuilding(b)) && (
                 <>
                   <button className="mini" title={off ? "keep this building" : "remove this building"}
                     onClick={() => setEdits(toggleRemove(edits, id, city.buildings))}>

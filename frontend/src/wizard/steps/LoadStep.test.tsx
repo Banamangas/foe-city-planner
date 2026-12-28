@@ -239,7 +239,8 @@ describe("LoadStep continue card", () => {
     expect(screen.getByText("Drop your city file here")).toBeTruthy();
   });
 
-  it("remembers the loaded file's name", async () => {
+  it("remembers the loaded file's name and clears the previous city's plan notice", async () => {
+    useWizardStore.setState({ discardedGBPlan: true });
     vi.stubGlobal("Worker", class {
       onmessage: ((e: any) => void) | null = null;
       postMessage() { queueMicrotask(() => this.onmessage?.({ data: { phase: "done", slim: {} } })); }
@@ -254,6 +255,7 @@ describe("LoadStep continue card", () => {
     fireEvent.change(input);
     await waitFor(() => expect(useCityStore.getState().city?.city_id).toBe("c9"));
     expect(useWizardStore.getState().fileName).toBe("town.json");
+    expect(useWizardStore.getState().discardedGBPlan).toBe(false);
   });
 
   it("is hidden while a dropped file is being read", async () => {

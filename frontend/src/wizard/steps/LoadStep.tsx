@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { apiLoadResult, apiSessionDelete } from "../../api";
+import { GreatBuildings } from "../../components/GreatBuildings";
 import { useCityStore } from "../../stores/cityStore";
 import type { LayoutChoice, StartFrom } from "../../types";
 import { Guide } from "../Guide";
@@ -244,6 +245,7 @@ export function LoadStep() {
       {city && !problem && !busy && (
         <>
           <p className="loaded">{t("load.loaded", { n: city.buildings.length })}</p>
+          <GreatBuildings city={city} />
           {checks && (checks.unconnected.length > 0 || checks.loose_chain_pieces.length > 0) && (
             <ChecksPanel
               checks={checks}

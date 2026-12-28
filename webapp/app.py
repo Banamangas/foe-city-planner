@@ -13,7 +13,7 @@ import uuid
 
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
-from foeopt import efficiency
+from foeopt import efficiency, great_buildings
 import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
@@ -296,6 +296,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # so later loads (optimize, export, re-import) still resolve sizes,
             # road levels and chains. Only CityEntities is needed.
             data = {**data, "helper_data": {"CityEntities": helper_data.get("CityEntities", {})}}
+        sources = great_buildings.index_sources(data)
         layout = load_layout_from_dict(data)
         if is_plan(data):
             check_plan(data)
@@ -312,6 +313,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         return {
             "city_id": city_id,
             "buildings": _buildings_summary(layout, catalog, lang) if lang else buildings,
+            "great_buildings": great_buildings.placed(sources, layout),
             "exportable": can_export(data),
             "start_from": "plan" if is_plan(data) else "city",
             "region_cells": len(layout.region.cells),
@@ -659,7 +661,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         city = cache.get_city(city_id)
         if city is None:
             return jsonify(error="not found"), 404
-        return jsonify(city)
+        # Session restore re-uploads this payload. Sorting mapData or helper
+        # fields would change the existing city ID and orphan the saved edits.
+        payload = app.json.dumps(city, sort_keys=False, separators=(",", ":"))
+        return Response(payload, mimetype="application/json")
 
     @app.get("/api/cities/<city_id>/efficiency")
     def api_efficiency(city_id):

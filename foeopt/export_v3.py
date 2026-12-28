@@ -32,6 +32,7 @@ import copy
 from collections import Counter
 
 from foeopt.catalog import Catalog
+from foeopt.great_buildings import is_great_building
 from foeopt.loader import _OFF_GRID_TYPES, _bundled_catalog, is_v3
 from foeopt.model import Layout
 from foeopt.planned import ACTUAL_CITY, is_plan
@@ -181,6 +182,8 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
         eid, cid = e["id"], e.get("cityentity_id", "")
         era = e.get("era") or current_era
         if eid in stored_ids:
+            if is_great_building(cid, e.get("type")):
+                raise ExportError(f"Great Building {eid} cannot be stored. Restore it and optimize again.")
             # A building that only the plan added was never owned: it just goes.
             src = e if actual is None else actual.get(eid)
             if src is not None:

@@ -93,6 +93,18 @@ export type CityScreen = {
   building_area: number;
 };
 
+export type GreatEffect = {
+  type: string; category: "productionBonus" | "passiveBonus";
+  value: number; unit: "number" | "percent" | null;
+  amount: number | null; amount_unit: "number" | "percent" | null;
+  target: string | null; multiplier: boolean;
+};
+
+export type GreatBuilding = {
+  level: number | null; max_level: number | null;
+  source: string; effects: GreatEffect[]; partial: boolean;
+};
+
 /** Which layout of a Forge Hammer file is loaded: the city in game or the planned one. */
 export type StartFrom = "city" | "plan";
 type LayoutSummary = { buildings: number | null; roads: number | null; usable: boolean };
@@ -101,6 +113,7 @@ export type LayoutChoice = Record<StartFrom, LayoutSummary>;
 
 export type LoadResponse = {
   start_from?: StartFrom;
+  great_buildings?: Record<string, GreatBuilding>;
   city_id: string;
   buildings: BuildingSummary[];
   region_cells: number;

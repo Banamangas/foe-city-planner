@@ -49,6 +49,10 @@ export function useEditPreview(persist = false) {
       } catch (err) {
         if (!current()) return;
         if (err instanceof RefusedError) {
+          if (err.body.protected_id != null) {
+            setEditReport(null, "protected");
+            return;
+          }
           setEditReport(null, err.body.max_count ? `limit:${err.body.max_count}` : `refused:${err.message}`);
         } else setEditReport(null, saving ? "saveError" : "previewError");
       }
@@ -66,7 +70,7 @@ export function PreviewStatus() {
   const setEdits = useCityStore((s) => s.setEdits);
   if (!error && isEmptyEdits(edits)) return null;
   const [kind, detail] = [error.split(":", 1)[0], error.slice(error.indexOf(":") + 1)];
-  const refused = kind === "limit" ? t("buildings.limit", { n: detail })
+  const refused = kind === "protected" ? t("gb.restore") : kind === "limit" ? t("buildings.limit", { n: detail })
     : kind === "refused" ? t("buildings.refused", { reason: detail }) : "";
   return <div className="preview-status" aria-live="polite">
     {refused ? <p className="field-error">{refused}</p> : error ? <>
