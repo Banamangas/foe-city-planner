@@ -5,6 +5,21 @@ workflow copies the section for the new version tag into the release
 text, and refuses to make a release without one: add a section
 `## vX.Y.Z` here before you push the tag.
 
+## v1.2.1
+
+- **Your free squares, in one place.** Searches of 5 minutes or more now end
+  by grouping the empty squares of the best layout into one big area, instead
+  of leaving 2x2 and 2x1 holes across the map. The roads don't change and the
+  search doesn't take longer.
+- **More time for it if you want.** Turn on "More time to group free space"
+  before you start, then pick 30 seconds, 1 minute, 2 minutes or your own time.
+  It is added after the search. It helps most in cities with a lot of free
+  squares, and it also works with shorter searches.
+- **Pick by free area.** Each layout shows its biggest free area, and you can
+  sort by it. Layouts made by this new step are marked "Free space grouped".
+- **Clearer run options.** "Use the whole computer" is now a switch next to the
+  new one, and the total time shows above the Start button.
+
 ## v1.2.0
 
 - **Inspect your Great Buildings.** Open the list in step 1 or select a

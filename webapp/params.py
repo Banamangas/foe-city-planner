@@ -39,6 +39,23 @@ OPTION_SPECS: list[dict] = [
                 "to seed_polish x probe-limit extra seconds; 0 = off.",
     },
     {
+        "name": "packing", "cli": "(webapp only)", "type": "float",
+        "default": 0.0, "min": 0.0, "max": 300.0, "advanced": True,
+        "group": "budget", "label": "Group free space (s, 0 = off)",
+        "help": "Last step of a run of 5 minutes or more: keep the best layout's "
+                "roads and move buildings so the free squares form one big area. "
+                "Taken from the end of the run time, not added to it; shorter "
+                "runs skip it. 0 = off.",
+    },
+    {
+        "name": "packing_extra", "cli": "(webapp only)", "type": "float",
+        "default": 0.0, "min": 0.0, "max": 3600.0, "advanced": True,
+        "group": "budget", "label": "Group free space: extra time (s)",
+        "help": "Added after the run time, whatever its length, to group the "
+                "free squares for longer. Helps most in cities with 60 or more "
+                "free squares. 0 = none.",
+    },
+    {
         "name": "exact_repair", "cli": "--exact-repair", "type": "float",
         "default": 5.0, "min": 0.0, "max": 300.0, "advanced": True,
         "group": "budget", "label": "Exact filler repair (s, 0 = off)",
@@ -454,7 +471,7 @@ GROUP_HELP: dict[str, str] = {
     "fitting": "Each proposed network is a probe: the solver tries to fit every building around it.",
     "polish": "After the walk, the best networks are re-solved to shed more roads.",
     "changes": "The best network is changed one piece at a time, or re-solved with other seeds.",
-    "finish": "A last exact pass over the winning layout's roads.",
+    "finish": "A last exact pass over the winning layout's roads, then its free squares are grouped.",
     "computer": "How the work is spread over processes and threads.",
 }
 _GROUP_OF: dict[str, str] = {
@@ -472,7 +489,8 @@ _GROUP_OF: dict[str, str] = {
                      "polish_threads"), "polish"),
     **dict.fromkeys(("mutation_polish", "mutation_reserve", "mutation_reserve_min_box",
                      "mutation_starts", "seed_polish", "trim_roads"), "changes"),
-    **dict.fromkeys(("exact_finish", "exact_finish_workers"), "finish"),
+    **dict.fromkeys(("exact_finish", "exact_finish_workers", "packing",
+                     "packing_extra"), "finish"),
     **dict.fromkeys(("workers", "probe_workers", "concurrent_levels", "scheduler",
                      "early_publish"), "computer"),
 }
@@ -605,6 +623,8 @@ SMOKE_PRESET: dict = {
 #     starcolas9 none x3 -> 211,212,210   fr9 none,136,136 -> 135,136,137   sylvie 160,159,156 -> 157 x3
 #     FR16 67,67,67 -> 66,68,67   FR17 103,103,101 -> 104,103,103   darkzig 88,91,90 -> 88,91,89
 # Either change alone on FR24 (4-core VM): still no layout.
+# packing -- 2026-12-28: a 300 s run ends its search at ~283 s, so 15 s of packing fit in
+# the box at no cost to the search. Results per second spent: tasks/lessons.md.
 BEST_PRESET: dict = {
     "pattern_family": "nonuniform",
     "quality_index_band": "3,4",
@@ -632,6 +652,7 @@ BEST_PRESET: dict = {
     "relaxed_probe": True,
     "spacing_draws": True,
     "full_lanes": True,
+    "packing": 15.0,
 }
 
 DEFAULTS: dict = {s["name"]: s["default"] for s in OPTION_SPECS}

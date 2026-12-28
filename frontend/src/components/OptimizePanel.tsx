@@ -207,7 +207,7 @@ export function OptimizePanel() {
       }
       esRef.current?.close();
       activeJobRef.current = job_id;
-      const timeBoxS = Number(values.time_box) || 0;
+      const timeBoxS = (Number(values.time_box) || 0) + (Number(values.packing_extra) || 0);
       setJob({ id: job_id, cityId, state: "running", elapsed: 0, timeBoxS });
       esRef.current = openStream(job_id, {
         onImprovement: (imp) => applyImprovement(imp, job_id),

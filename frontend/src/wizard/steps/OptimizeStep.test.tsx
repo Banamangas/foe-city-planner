@@ -46,6 +46,60 @@ describe("OptimizeStep", () => {
     expect(screen.getByText(/a little worse/)).toBeTruthy();
   });
 
+  it("adds packing time only when its switch is on, on top of the search", async () => {
+    const opt = vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({ ok: true, job_id: "j" });
+    render(<OptimizeStep />);
+    await waitFor(() => expect((screen.getByText("Start") as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText("+30 s")).toBeNull();
+    expect(screen.getByTestId("run-total").textContent).toBe("Total time: 5:00");
+    const toggle = screen.getByRole("switch", { name: "More time to group free space" });
+    fireEvent.click(toggle);
+    expect(screen.getByText("+1 min").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByText("+30 s"));
+    expect(screen.getByTestId("run-total").textContent).toBe("Total time: 5:30 (5:00 search + 0:30 grouping)");
+    // Both "Custom" buttons: the search time's, then the packing time's.
+    fireEvent.click(screen.getAllByText("Custom")[1]);
+    const field = screen.getByLabelText("seconds") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "9" } });          // under the minimum: not taken
+    expect(screen.getByTestId("run-total").textContent).toContain("0:30 grouping");
+    fireEvent.change(field, { target: { value: "90" } });
+    fireEvent.click(screen.getByText("Start"));
+    await screen.findByRole("progressbar");
+    expect(opt.mock.calls[0][0]).toMatchObject({ time_box: 300, packing_extra: 90 });
+    expect(screen.getByTestId("time-left").textContent).toBe("6:30");
+    expect(screen.getByText("Grouping the free space")).toBeTruthy();
+  });
+
+  it("sends no packing time with the switch off, and hides the step in a short run", async () => {
+    const opt = vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({ ok: true, job_id: "j" });
+    render(<OptimizeStep />);
+    await waitFor(() => expect((screen.getByText("Start") as HTMLButtonElement).disabled).toBe(false));
+    const toggle = screen.getByRole("switch", { name: "More time to group free space" });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByText("2 min"));
+    expect(screen.getByText(/Searches under 5 minutes skip this/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Start"));
+    await screen.findByRole("progressbar");
+    expect(opt.mock.calls[0][0]).not.toHaveProperty("packing_extra");
+    expect(screen.queryByText("Grouping the free space")).toBeNull();
+  });
+
+  it("uses the whole computer when its switch is on", async () => {
+    vi.spyOn(api, "apiOptions").mockResolvedValue({
+      options: [], groups: {}, presets: { best: {} },
+      machine: {
+        workers: 2, probe_workers: 1, threads: 2, logical_cpus: 4, reduced: false, warn: false, all_cores_threads: 4,
+      },
+    });
+    const opt = vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({ ok: true, job_id: "j" });
+    render(<OptimizeStep />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Use the whole computer" }));
+    fireEvent.click(screen.getByText("Start"));
+    await screen.findByRole("progressbar");
+    expect(opt.mock.calls[0][0]).toMatchObject({ all_cores: true });
+  });
+
   it("maps an overflow refusal to the translated message with Back enabled", async () => {
     vi.spyOn(api, "apiOptimizeResult").mockResolvedValue({
       ok: false, status: 400, body: { error: "py", space: { fits_without_roads: false, overflow: 6 } },

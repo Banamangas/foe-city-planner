@@ -58,6 +58,21 @@
 .wizard .run-presets .btn.on { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
 .wizard .run-custom { display: inline-flex; align-items: center; gap: 6px; }
 .wizard .run-custom input { width: 72px; }
+.wizard .run-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; margin: 8px 0 12px; }
+.wizard .run-option { background: #fff; border: 1px solid #b0b0a8; border-radius: 8px; padding: 12px 14px; }
+.wizard .run-option.on { border-color: #2f7d4f; background: #f0f6f2; }
+.wizard .run-option-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; cursor: pointer; }
+.wizard .run-option-title { font-weight: 600; }
+.wizard .run-option-hint { grid-column: 1 / -1; color: #555; font-size: 0.9rem; }
+.wizard .toggle { appearance: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: #8a8a82; cursor: pointer; transition: background 0.15s; }
+.wizard .toggle::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.wizard .toggle:checked { background: #2f7d4f; }
+.wizard .toggle:checked::before { transform: translateX(18px); }
+.wizard .toggle:focus-visible { outline: 2px solid #2f7d4f; outline-offset: 2px; }
+.wizard .segments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.wizard .segments button { padding: 5px 12px; border: 1px solid #b0b0a8; border-radius: 6px; background: #fff; color: #222; font: inherit; cursor: pointer; }
+.wizard .segments button.on { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
+.wizard .run-total { margin: 0 0 12px; }
 .wizard .progress-bar { height: 14px; background: #ecece6; border: 1px solid #d8d8d0; border-radius: 7px; overflow: hidden; margin: 12px 0; }
 .wizard .progress-fill { height: 100%; background: #2f7d4f; transition: width 0.4s; }
 .wizard .phase-list { list-style: none; padding: 0; margin: 8px 0; }
@@ -74,6 +89,7 @@
 .wizard .card-title { font-weight: 600; }
 .wizard .card-fact { font-size: 0.85rem; color: #555; }
 .wizard .layout-card.on .card-fact { color: #e6f2ea; }
+.wizard .card-badge { font-size: 0.8rem; padding: 1px 8px; border-radius: 10px; background: #b9d8c4; color: #1f4f33; }
 .wizard .card-sort { margin: 8px 0 0; font-size: 0.9rem; }
 .wizard .layout-card.on { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
 .wizard .stats-table { border-collapse: collapse; width: 100%; }

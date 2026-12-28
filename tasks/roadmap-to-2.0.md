@@ -14,6 +14,7 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | [v1.1.2](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.2) | Chains, offline upgrade and one-piece comparison | Published | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) |
 | v1.1.3 | Regression checks, square counts and the 24h production fix | [Tagged](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.3) at b35ecb0 | Verify published downloads |
 | v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Great Building inspection and population source fixes in review | v1.1.3 and game evidence |
+| v1.2.1 | Free squares grouped into one area after the search | In review | v1.2.0 |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
 | v1.5.0 | Joint allocation of buildings, upgrades and selection kits | Planned | Inventory and verified kit rules |
@@ -151,6 +152,15 @@ Start with Great Building inputs and population. Develop quantity controls in pa
 - [ ] **LAND-02** Test the INPUT-06 pair, zero coordinates, mixed-size and overlapping rectangles, irregular edges, fully expanded cities and missing boundaries. Unlocking one confirmed plot must reduce the remaining count by one. Keep the overlay read-only. Verify identical solver inputs, roads and export geometry with it on or off.
 
 Exit when a batch can be entered, inspected, undone, saved, restored and exported with consistent counts and no negative population at any required step. Confirm the step 1 overview against a hand-calculated city and show the matching step 2 breakdown on both maps.
+
+## v1.2.1 — Group the free space
+
+Requested outside the original sequence. It works on the final layout, after the road search.
+
+- [x] **PACK-01** Repack the best layout with its roads fixed so the free squares form one large area. Keep every road need, two-lane path and chain link. Never lose the search's own layouts if this step fails. Code in [free_space.py](../foeopt/free_space.py).
+- [x] **PACK-02** Spend the last 15 seconds of runs of 5 minutes or more on it, inside the run time. Offer extra time behind a switch (30 s, 1 min, 2 min or custom), added after the run.
+- [x] **PACK-03** Show each layout's biggest free rectangle, sort by it and mark packed layouts. Turn the whole-computer checkbox into a matching switch.
+- [ ] **PACK-04** Say whether the free area can be reached from a road. Many buildings need one, and a tight road network often has no frontage left.
 
 ## v1.3.0 — Compare the actual city before and after
 
@@ -306,6 +316,7 @@ Append a row when work starts, changes status, is verified or ships. Include the
 | 2026-12-28 | GB-03, VIEW-01, VIEW-04 (partial) | #59 review on `377707f` with #58 merged at `91590b8`. Tested draft recovery separately from saved plans, unanswered connection choices, inspection without effects, and French percentages. Chromium returned focus in all eight EN/FR keyboard checks. All 256 frontend tests and the production build passed. | Review #59 alongside #58. |
 | 2026-12-28 | GB-03, SAFE-04 | Desktop recovery also exposed field sorting on cached city reads. Keeping the original field order restored matching city IDs and load responses on 31/31 exports (previously 0/31). Verified the saved session after undo, a discarded plan and an unanswered step 1 in EN and FR. | Keep old IDs and cache format intact. Check native builds before release. |
 | 2026-12-28 | v1.1.4 | Requested outside the roadmap. When a file's plan differs from its in-game city, step 1 and advanced mode ask which one to load. Built on v1.1.3 so it can ship before v1.2.0, then merged with main. On a real 180-road city, one-minute runs exported 86 roads, reopened as a plan and exported 83, with the in-game city unchanged. All 31 local exports mirror their city, so none triggers the question. | Tag the v1.1.4 commit, not main. |
+| 2026-12-28 | PACK-01–03 | Built on a88d3d2. 30 local exports, 15 s, 2 threads: the biggest free rectangles add up to 1,375 squares instead of 503, better in 24 cities, every layout legal with identical roads. Nine saved planner results: 261 to 571. A 5-minute run in the browser ended at 4:57. Checked in English and French at 390 and 1000 px. | Review, then PACK-04. |
 
 Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` on the 20×10 [editing fixture](../tests/test_editing.py) with 1×1 `DECO` additions, two warm-ups and 40 timed calls per accepted case. The p95 is the 38th sorted sample. Peak Python allocations come from a separate tracemalloc run. These figures exclude HTTP, rendering and layout optimization. Rerun both revisions on the same machine for the bulk-edit PR. The targeted baseline covered editing, edit API, v3 export and API, chains, legality, efficiency and offline tests.
 

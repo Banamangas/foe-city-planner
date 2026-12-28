@@ -48,6 +48,14 @@ describe("summaryLines", () => {
     const keys = summaryLines(report({ trace: flat, stopped: true, elapsed: 40 })).map((l) => l.key);
     expect(keys.slice(-2)).toEqual(["trace.endNoBetter", "trace.endStopped"]);
   });
+  it("says what grouping the free space gained", () => {
+    const packed: RunTrace = { ...trace, phases: [...trace.phases, [283, "packing"]] };
+    const line = (packing: RunReport["packing"]) => summaryLines(report({ trace: packed, packing })).slice(-2)[0];
+    expect(line({ before: [6, 3], after: [11, 10], layouts: 2 }))
+      .toMatchObject({ key: "trace.packed", vars: { from: "6 × 3", to: "11 × 10", time: "0:17" } });
+    expect(line({ before: [6, 3], after: [6, 3], layouts: 0 }).key).toBe("trace.notPacked");
+    expect(line(undefined).key).toBe("trace.notPacked");
+  });
   it("says when no layout was found", () => {
     const none: RunTrace = { phases: [[0, "walk"]], history: [], levels: {}, last_level: null };
     expect(summaryLines(report({ trace: none })).map((l) => l.key)).toEqual(["trace.noGain", "trace.endNone", "trace.endTime"]);

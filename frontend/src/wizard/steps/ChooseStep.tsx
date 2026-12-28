@@ -76,9 +76,11 @@ export function ChooseStep() {
               onClick={() => select(l.id)}
             >
               {view && <LayoutThumb entry={l} view={view} />}
+              {l.packed && <span className="card-badge">{t("choose.packed")}</span>}
               <span className="card-title">{t(l.id === best ? "choose.cardBest" : "choose.card", { n: f.roads })}</span>
               {f.gain !== null && f.gain > 0 && <span className="card-fact">{t("choose.gain", { n: f.gain })}</span>}
               {f.moved !== null && <span className="card-fact">{t("choose.moved", { n: f.moved })}</span>}
+              {f.area && <span className="card-fact">{t("choose.area", { w: f.area[0], h: f.area[1] })}</span>}
               {f.freeGain !== null && f.freeGain > 0 && <span className="card-fact">{t("choose.free", { n: f.freeGain })}</span>}
             </button>
           );

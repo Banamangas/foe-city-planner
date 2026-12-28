@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 
+from foeopt.free_space import free_cells, gather_free_space, largest_rect, rect_rank
 from foeopt.legality import check as check_legality
 from foeopt.model import Layout
 from foeopt.stats import city_stats
@@ -12,6 +13,22 @@ from foeopt.roads_first import RoadsFirstSearch
 from foeopt.grouping import group_same_type
 from webapp.collector import LayoutCollector, layout_key, layout_to_dict
 from webapp.trace import RunTrace
+
+
+# The packing step (foeopt/free_space.py) comes off the end of the time box only
+# in boxes this long; `packing_extra` is added after any box.
+PACKING_MIN_BOX_S = 300.0
+# When the search used its whole box, packing still gets this long.
+PACKING_FLOOR_S = 5.0
+# Tied best layouts compared before packing the one with the biggest free area.
+MAX_LEADERS = 30
+
+
+def packing_seconds(packing: float, extra: float, time_box: float, left: float) -> float:
+    """How long to pack: the run's own share, within what is `left` of the
+    box, plus the extra time the player asked for."""
+    own = min(packing, max(PACKING_FLOOR_S, left)) if time_box >= PACKING_MIN_BOX_S else 0.0
+    return own + extra
 
 
 def _parse_range(spec: str):
@@ -98,6 +115,8 @@ class JobManager:
                relaxed_probe: bool = False,
                spacing_draws: bool = False,
                full_lanes: bool = False,
+               packing: float = 0.0,
+               packing_extra: float = 0.0,
                edit_info: dict | None = None) -> str:
         """Start a RoadsFirstSearch in a background thread and return its id.
 
@@ -139,6 +158,17 @@ class JobManager:
         collector = LayoutCollector(layout, military=military, off_road=off_road,
                                   extra=edit_info)
 
+        # The layouts to pack from: every published one at the best road count,
+        # the player's own city included when nothing beats it.
+        leaders: dict = {"roads": None, "layouts": []}
+
+        def lead(lay, k):
+            n = len(lay.roads)
+            if leaders["roads"] is None or n < leaders["roads"]:
+                leaders.update(roads=n, layouts=[])
+            if n == leaders["roads"] and len(leaders["layouts"]) < MAX_LEADERS:
+                leaders["layouts"].append((lay, k))
+
         grouped: dict = {}
         last_offer = None
 
@@ -173,6 +203,7 @@ class JobManager:
             state["layouts_found"] = collector.count
             last_offer = (lay, entry)
             if entry is not None:
+                lead(lay, k)
                 layouts.put(entry)
 
         def on_improvement(best_layout, k, achieved):
@@ -197,6 +228,8 @@ class JobManager:
             last_legality.clear()
             last_legality.update(imp["legality"])
             published["achieved"] = imp["achieved"]
+            if entry is None:
+                lead(best_layout, k)
             trace.improvement(imp["stats"]["roads"])
             improvements.put(imp)
 
@@ -209,6 +242,37 @@ class JobManager:
 
         def should_stop():
             return stop_event.is_set()
+
+        def pack(seconds):
+            """Group the free squares of the best layout, roads untouched, and
+            publish the results as further layouts. A failure here is reported
+            but never costs the player the search's own layouts."""
+            def rank(lay):
+                return rect_rank(*largest_rect(free_cells(lay)))
+            source, k = max(leaders["layouts"], key=lambda c: rank(c[0]))
+            before = largest_rect(free_cells(source))
+            info = {"seconds": round(seconds, 1), "roads": len(source.roads),
+                    "before": list(before), "after": list(before), "layouts": 0}
+            on_phase("packing")
+            threads = max(1, workers * probe_workers)
+            try:
+                found = gather_free_space(source, seconds=seconds, threads=threads,
+                                          targets=max(2, min(4, threads)),
+                                          should_stop=should_stop)
+                for p in found:
+                    entry = collector.offer(tidy(p.layout), k, len(source.roads), packed=True)
+                    if entry is None:
+                        continue
+                    if not info["layouts"]:     # best first: the advanced page shows it
+                        info["after"] = list(p.rect)
+                        improvements.put({name: value for name, value in entry.items()
+                                          if name not in ("id", "moved")})
+                    info["layouts"] += 1
+                    layouts.put(entry)
+            except Exception as exc:
+                info["error"] = f"{type(exc).__name__}: {exc}"
+            state["layouts_found"] = collector.count
+            return info
 
         def worker():
             try:
@@ -274,6 +338,10 @@ class JobManager:
                                  should_stop=should_stop,
                                  on_phase=on_phase,
                                  on_layout=on_layout)
+                pack_s = packing_seconds(packing, packing_extra, time_box,
+                                         state["start"] + time_box - time.monotonic())
+                if pack_s > 0 and leaders["layouts"] and not should_stop():
+                    res["packing"] = pack(pack_s)
                 res["layouts"] = collector.entries()
                 if last_legality:
                     res["legality"] = dict(last_legality)
