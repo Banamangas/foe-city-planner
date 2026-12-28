@@ -1,3 +1,4 @@
+import { PopulationSummary } from "../../components/PopulationSummary";
 import { useAnalysis } from "../../analysis/useAnalysis";
 import { AnalysisButton } from "../../analysis/AnalysisButton";
 import { BuildingPicture } from "../../components/BuildingPicture";
@@ -47,6 +48,7 @@ export function BuildingsStep() {
           <h3>{t("buildings.changes")}</h3>
           <AnalysisButton analysis={analysis} />
           <SpaceSummary />
+          {city && <PopulationSummary city={city} report={editReport} />}
           <ul className="added-list">
             {edits.add.map((a) => (
               <li key={a.cityentity_id ?? a.label}>

@@ -1,3 +1,4 @@
+import { PopulationSummary } from "../../components/PopulationSummary";
 import { useRef, useState } from "react";
 import { apiLoadResult, apiSessionDelete } from "../../api";
 import { GreatBuildings } from "../../components/GreatBuildings";
@@ -220,6 +221,7 @@ export function LoadStep() {
       {city && !problem && !busy && (
         <>
           <p className="loaded">{t("load.loaded", { n: city.buildings.length })}</p>
+          <PopulationSummary city={city} />
           <GreatBuildings city={city} />
           {checks && (checks.unconnected.length > 0 || checks.loose_chain_pieces.length > 0) && (
             <ChecksPanel

@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { useWizardStore } from "../wizard/wizardStore";
+import type { LoadResponse, EditReport, PopulationBalance } from "../types";
+import { PopulationSummary } from "./PopulationSummary";
+
+const start: PopulationBalance = { total: 3, provided: 40, required: 10, free: 30, unknown: [] };
+const city = {
+  buildings: [{ entity_id: 1, name: "House" }, { entity_id: 2, name: "Workshop" }],
+  population: start,
+} as unknown as LoadResponse;
+const preview = (after: PopulationBalance, delta: number | null, shortfall: number | null) => ({
+  population: { before: start, after, delta, shortfall }, added: [],
+} as unknown as EditReport);
+
+beforeEach(() => useWizardStore.getState().setLang("en"));
+afterEach(() => { cleanup(); useWizardStore.getState().setLang("en"); });
+
+it("shows the balance on load and hides it for older responses", () => {
+  const ui = render(<PopulationSummary city={city} />);
+  expect(screen.getByText("30")).toBeTruthy();
+  expect(screen.getByText("40")).toBeTruthy();
+  expect(screen.getByText("10")).toBeTruthy();
+  ui.rerender(<PopulationSummary city={{ ...city, population: undefined }} />);
+  expect(ui.container.children.length).toBe(0);
+});
+
+it("shows a deficit, clears it during the next check and treats zero as legal", () => {
+  const loss = preview({ ...start, total: 2, provided: 0, free: -10 }, -40, 10);
+  const ui = render(<PopulationSummary city={city} report={loss} />);
+  expect(screen.getByText("-40")).toBeTruthy();
+  expect(screen.getByText("-10")).toBeTruthy();
+  expect(screen.getByText(/short by 10/i)).toBeTruthy();
+  ui.rerender(<PopulationSummary city={city} report={null} />);
+  expect(screen.queryByText("-40")).toBeNull();
+  const zero = preview({ ...start, total: 1, provided: 0, required: 0, free: 0 }, -30, 0);
+  ui.rerender(<PopulationSummary city={city} report={zero} />);
+  expect(screen.queryByText(/short by/i)).toBeNull();
+  expect(screen.getByText("0")).toBeTruthy();
+});
+
+it("names missing inputs without showing a partial balance as free population", () => {
+  const partial = { ...start, unknown: ["2"], required: 0, free: null };
+  const ui = render(<PopulationSummary city={{ ...city, population: partial }} />);
+  expect(screen.getByText(/Unverified/)).toBeTruthy();
+  expect(screen.getByText(/Workshop/)).toBeTruthy();
+  expect(screen.queryByText("30")).toBeNull();
+  const report = preview({ ...partial, unknown: ["9", "10"] }, null, null);
+  report.added = [9, 10].map(entity_id => ({ entity_id, name: "My tower" } as EditReport["added"][number]));
+  ui.rerender(<PopulationSummary city={city} report={report} />);
+  expect(screen.getByText(/My tower/).textContent).toContain("2");
+  expect(screen.getAllByText("—")).toHaveLength(2);
+});
+
+it("keeps a known delta even if the total is unknown, with French formatting", () => {
+  useWizardStore.getState().setLang("fr");
+  const partial = { ...start, unknown: ["2"], free: null };
+  const report = preview(partial, 12345, null);
+  report.population!.before = partial;
+  render(<PopulationSummary city={{ ...city, population: partial }} report={report} />);
+  expect(screen.getByText("+12 345")).toBeTruthy();
+  expect(screen.getByText(/Non vérifi/)).toBeTruthy();
+  expect(screen.getAllByText("—")).toHaveLength(2);
+});
