@@ -294,8 +294,8 @@ def test_a_plan_that_does_not_fit_is_kept_but_never_runs(client, city_id, spy):
 
 def test_the_copy_limit_is_machine_readable(client, city_id):
     r = client.post("/api/edits/preview", json={"city_id": city_id, "edits": {
-        "add": [{"cityentity_id": "DECO", "count": 51}]}})
-    assert r.status_code == 400 and r.get_json()["max_count"] == 50
+        "add": [{"cityentity_id": "DECO", "count": 1000}]}})
+    assert r.status_code == 400 and r.get_json()["max_count"] == 999
 
 
 def test_save_reuses_only_an_exact_successful_preview(client, city_id, spy, monkeypatch):
@@ -345,3 +345,38 @@ def test_population_counts_actual_cascade_once(client, monkeypatch):
     assert {b["entity_id"] for b in report["to_store"]} == {10, 11}
     assert report["population"]["delta"] == -45
     assert report["population"]["after"]["free"] == 0
+
+
+def test_bulk_rules_shared_by_preview_save_reload_and_run(client, spy):
+    payload = _payload()
+    payload["UnlockedAreas"][0].update(width=50, length=50)
+    response = client.post("/api/load", json=payload).get_json()
+    city = response["city_id"]
+    assert response["max_add_count"] == 999
+    url = f"/api/cities/{city}/edits"
+    draft = {"add": [{"cityentity_id": "DECO", "count": "499"},
+                     {"cityentity_id": "DECO", "count": 500}]}
+    body = {"city_id": city, "edits": draft}
+    rep = client.post("/api/edits/preview", json=body).get_json()["report"]
+    assert len(rep["added"]) == 999
+    assert client.put(url, json=draft, headers={"X-Preview-Id": rep["preview_id"]}).status_code == 200
+    assert client.post("/api/load", json=payload).get_json()["edits"] == draft
+    for extra in [1, True, 0, "0.5", 1.5, ""]:
+        bad = {"add": draft["add"] + [{"cityentity_id": "DECO", "count": extra}]}
+        for path in ["/api/edits/preview", "/api/optimize"]:
+            assert client.post(path, json=dict(body, edits=bad)).status_code == 400
+        assert client.put(url, json=bad).status_code == 400
+    assert not spy
+    assert client.get(f"/api/cities/{city}").get_json()["edits"] == draft
+    assert client.post("/api/optimize", json=body).status_code == 200
+    assert spy[0][1]["edit_info"]["added"] == rep["added"]
+
+
+def test_copies_carry_their_era_and_chain_main(client):
+    payload = _payload()
+    cities = payload["CityMapData"]
+    cities["d"]["era"] = "IronAge"
+    cities["p2"] = _ent(12, "FIELD", 11, 5, "decoration")   # not linked to the farm
+    rows = {b["entity_id"]: b for b in client.post("/api/load", json=payload).get_json()["buildings"]}
+    assert rows[3]["era"] == "IronAge" and rows[2]["era"] is None
+    assert [rows[i]["chain_main"] for i in (3, 10, 11, 12)] == [None, 10, 10, None]

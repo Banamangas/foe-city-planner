@@ -2,14 +2,17 @@ import { PopulationSummary } from "./PopulationSummary";
 import { PreviewStatus, useEditPreview } from "./EditPreview";
 import { SpaceSummary } from "./SpaceSummary";
 import { BuildingPicture } from "./BuildingPicture";
+import { PlannedCopies, useMaxCopies } from "./PlannedCopies";
+import { StoreCopiesButton } from "./StoreCopiesDialog";
 import { useEffect, useMemo, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
 import { apiCatalog } from "../api";
 import {
-  addAt, catalogAdd, chainMains, chainNotices, customAdd, dropAddAt, isEmptyEdits,
-  isPatch, setRelink, setRemoved,
+  addCopies, catalogAdd, chainMains, chainNotices, copiesLeft, customAdd, isEmptyEdits,
+  isPatch, parseCount, setRelink, setRemoved,
 } from "../edits";
-import type { CatalogEntry } from "../types";
+import { useT } from "../wizard/wizardStore";
+import type { AddSpec, CatalogEntry } from "../types";
 
 /** Plan E: the city's edit set -- summary bar, chain notices, additions.
  *  Removals are toggled in the Buildings list or by clicking the map. Every
@@ -101,25 +104,15 @@ export function EditsPanel() {
 
       <AddBuildings />
 
-      {edits.add.length > 0 && (
-        <div className="btable">
-          {edits.add.map((a, i) => (
-            <div className="brow" key={i}>
-              <span className="bname">
-                {a.count} × {a.label ?? a.cityentity_id ?? a.name}
-                {a.link_to !== undefined ? ` → ${nameOf(a.link_to)}` : ""}
-              </span>
-              <span className="bsize">{a.size}</span>
-              <button className="mini" onClick={() => setEdits(dropAddAt(edits, i))}>✕</button>
-            </div>
-          ))}
-        </div>
-      )}
+      <StoreCopiesButton />
+      <PlannedCopies />
     </div>
   );
 }
 
 function AddBuildings() {
+  const t = useT();
+  const max = useMaxCopies();
   const city = useCityStore((s) => s.city)!;
   const edits = useCityStore((s) => s.edits);
   const setEdits = useCityStore((s) => s.setEdits);
@@ -133,15 +126,30 @@ function AddBuildings() {
 
   useEffect(() => {
     if (q.trim().length < 2) { setResults([]); return; }
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       apiCatalog(q, city.city_id).then((r) => setResults(r.results)).catch((e) => setErr(String(e)));
     }, 250);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [q, city.city_id]);
 
   const mains = useMemo(
     () => (picked && isPatch(picked) ? chainMains(city.buildings, picked.chain_id!, edits) : []),
     [picked, city, edits]);
+
+  /** Adds `count` copies of what `make` returns. False, with the reason shown, when it can't. */
+  const add = (make: (n: number) => AddSpec): boolean => {
+    const n = parseCount(count, max);
+    if (n === null) { setErr(t("qty.error", { n: max })); return false; }
+    const spec = make(n);
+    if (copiesLeft(edits, spec, max) < n) {
+      setErr(t("buildings.copyLimit", { name: spec.label ?? "", n: max }));
+      return false;
+    }
+    setErr("");
+    setEdits(addCopies(edits, spec));
+    setCount("1");
+    return true;
+  };
 
   const addPicked = () => {
     if (!picked) return;
@@ -151,20 +159,22 @@ function AddBuildings() {
       return;
     }
     const target = isPatch(picked) && mains.length > 1 ? Number(linkTo) : undefined;
-    setEdits(addAt(edits, catalogAdd(picked, Number(count), target)));
-    setPicked(null); setQ(""); setCount("1"); setLinkTo("");
+    if (!add((n) => catalogAdd(picked, n, target))) return;
+    setPicked(null); setQ(""); setLinkTo("");
   };
 
   const addCustom = () => {
-    const w = Number(custom.w), l = Number(custom.l);
-    if (!(w >= 1 && l >= 1 && w <= 20 && l <= 20)) { setErr("Size must be 1..20 x 1..20"); return; }
-    setErr("");
-    setEdits(addAt(edits, customAdd(w, l, custom.road, custom.name, Number(count))));
+    const w = parseCount(custom.w, 20), l = parseCount(custom.l, 20);
+    if (w === null || l === null) { setErr("Size must be whole numbers, 1..20 x 1..20"); return; }
+    add((n) => customAdd(w, l, custom.road, custom.name, n));
   };
 
   return (
     <details className="advanced add-buildings">
       <summary>Add buildings</summary>
+      <label className="count-field">{t("qty.new")}
+        <input type="number" min={1} max={max} step={1} value={count} onChange={(e) => setCount(e.target.value)} />
+      </label>
       <input placeholder="search the catalog (name or id)…" value={q}
         onChange={(e) => { setQ(e.target.value); setPicked(null); }} />
       {!picked && results.length > 0 && (
@@ -206,8 +216,6 @@ function AddBuildings() {
             </label>
           )}
           <div className="row">
-            <span className="sub">count</span>
-            <input type="number" min={1} max={50} value={count} onChange={(e) => setCount(e.target.value)} />
             <button onClick={addPicked}>Add</button>
             <button onClick={() => setPicked(null)}>Cancel</button>
           </div>

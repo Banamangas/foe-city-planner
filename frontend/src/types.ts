@@ -30,12 +30,14 @@ export type BuildingSummary = {
   entity_id: string | number; name: string;
   width: number; length: number; needs_road: boolean; is_townhall: boolean;
   cityentity_id?: string; type?: string; chain_id?: string | null; is_chain_head?: boolean;
+  /** Era whose values apply, and the main building a chain piece hangs on. */
+  era?: string | null; chain_main?: number | null;
 };
 
 /** One addition: a catalog type (`cityentity_id`) or a custom size. */
 export type AddSpec = {
   cityentity_id?: string; count: number; link_to?: number;
-  width?: number; length?: number; needs_road?: boolean; name?: string;
+  width?: number; length?: number; needs_road?: boolean; road_level?: number; name?: string;
   /** UI-only labels, ignored by the server. */
   label?: string; size?: string;
 };
@@ -122,6 +124,8 @@ export type LayoutChoice = Record<StartFrom, LayoutSummary>;
 
 export type LoadResponse = {
   population?: PopulationBalance;
+  /** Most copies of one building the server accepts. */
+  max_add_count?: number;
   start_from?: StartFrom;
   great_buildings?: Record<string, GreatBuilding>;
   city_id: string;

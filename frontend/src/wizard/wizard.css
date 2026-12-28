@@ -43,8 +43,6 @@
 .wizard .citymap-tip { position: absolute; pointer-events: none; padding: 4px 8px; background: rgba(30, 30, 30, 0.9); color: #fff; border-radius: 4px; font-size: 12px; white-space: nowrap; z-index: 2; }
 .wizard .changes-panel { flex: 0 0 260px; padding: 12px 16px; background: #fff; border: 1px solid #d8d8d0; border-radius: 6px; }
 .wizard .changes-panel h3 { margin-top: 0; }
-.wizard .added-list { list-style: none; padding: 0; margin: 8px 0; }
-.wizard .added-list li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
 .wizard .cascade-note { color: #8a5a00; }
 .wizard .add-dialog { width: 480px; }
 .wizard .add-dialog input[type="search"] { width: 100%; padding: 6px 8px; border: 1px solid #b0b0a8; border-radius: 4px; }
@@ -119,9 +117,7 @@
 .wizard .settings-close { margin-top: 16px; text-align: right; }
 .building-picture { display: block; object-fit: contain; }
 .citymap-tip .building-picture { margin-bottom: 4px; }
-.wizard .catalog-row .building-picture, .wizard .added-list .building-picture { flex: none; }
-.wizard .added-list li { align-items: center; }
-.wizard .added-name { flex: 1; }
+.wizard .catalog-row .building-picture { flex: none; }
 .wizard .bug-report { margin-top: 18px; border-top: 1px solid #ddd; padding-top: 10px; }
 .wizard .bug-report h4 { margin: 0 0 4px; }
 .wizard .bug-report-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; resize: vertical; }

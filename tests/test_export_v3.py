@@ -255,3 +255,16 @@ def test_real_city_edited_round_trip(name):
     assert Counter(e["metaId"] for e in out["storedBuildings"]) == \
         Counter(b.cityentity_id for b in plain)
     assert all(e["custom"] is False for e in out["storedBuildings"])
+
+
+def test_bulk_export_keeps_all_instances_on_reopen():
+    src = _v3()
+    src["mapData"] = [{"width": 50, "length": 50}]
+    cid = "D_HighMiddleAge_Gargoyle"
+    layout, report = apply_edits(load_layout_from_dict(src), [], [{"cityentity_id": cid, "count": 999}],
+                                 catalog=Catalog(_bundled_catalog()))
+    out = to_v3(src, layout, report["to_store"], report["added"])
+    assert sum(e["custom"] and e["metaId"] == cid for e in out["mapBuildings"]) == 999
+    reopened = load_layout_from_dict(plan_as_city(out))
+    assert len({b.entity_id for b in reopened.buildings}) == len(layout.buildings)
+    assert check(reopened, reopened).status == "valid"
