@@ -85,3 +85,12 @@ describe("ExportStep", () => {
     expect(useWizardStore.getState().step).toBe(1);
   });
 });
+
+it("explains a saved layout's population deficit in French without exporting it", async () => {
+  useWizardStore.getState().setLang("fr");
+  vi.spyOn(api, "apiExportV3").mockRejectedValue(new api.RefusedError("private", { population_shortfall: 10 }));
+  render(<ExportStep />);
+  fireEvent.click(document.querySelector(".btn.primary")!);
+  expect(await screen.findByText(/Il manque 10 habitants/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("private");
+});

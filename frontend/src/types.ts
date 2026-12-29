@@ -83,6 +83,8 @@ export type EditReport = {
   population?: {
     before: PopulationBalance; after: PopulationBalance;
     delta: number | null; shortfall: number | null;
+    needs_proof?: boolean;
+    order?: { store: boolean; id: string; delta: number }[] | null;
   };
   preview_id?: string;
   removed: number[];

@@ -193,3 +193,165 @@ def test_copies_of_an_auto_upgrading_building_follow_the_player(client, city, de
     definitions["R_Test1"]["components"] = {"AllAge": {"flags": {"flags": 4}}}
     eras = {b["entity_id"]: b["era"] for b in load(client, city)["buildings"]}
     assert eras == {1: "IronAge", 2: "ModernEra", 3: "IronAge"}
+
+
+@pytest.fixture
+def submitted(monkeypatch):
+    from webapp.runner import JobManager
+    calls = []
+
+    def submit(self, layout, **kwargs):
+        calls.append(layout)
+        return "test-job"
+
+    monkeypatch.setattr(JobManager, "submit", submit)
+    return calls
+
+
+def test_deficit_draft_can_be_saved_but_never_submitted(client, city, submitted):
+    cid = load(client, city)["city_id"]
+    edits = {"remove": [2]}
+    body = dict(city_id=cid, edits=edits)
+    report = client.post("/api/edits/preview", json=body).get_json()["report"]
+    assert report["population"]["shortfall"] == 10
+    assert client.put(f"/api/cities/{cid}/edits", json=edits,
+                      headers={"X-Preview-Id": report["preview_id"]}).status_code == 200
+    for extra in ({}, {"preview_id": report["preview_id"]}, {"population": {"free": 4000}}):
+        response = client.post("/api/optimize", json={**body, **extra})
+        assert response.status_code == 400
+        assert response.get_json()["population_shortfall"] == 10
+    assert not submitted
+    # Undo the removal, or store the consumer as well.
+    for fix in ([], [2, 3]):
+        assert client.post("/api/optimize", json=dict(city_id=cid, edits={"remove": fix})).status_code == 200
+    assert len(submitted) == 2
+
+
+def test_population_order_releases_workers_first(client, city):
+    plan = preview(client, load(client, city), remove=[2, 3])
+    assert plan["after"]["free"] == 0
+    assert plan["order"] == [{"store": True, "id": "3", "delta": 10},
+                             {"store": True, "id": "2", "delta": -40}]
+
+
+@pytest.mark.parametrize("balance", [-1, 0, 1])
+def test_boundary_with_repeated_consumers(client, city, definitions, submitted, balance):
+    definitions["R_Test1"]["population_v1"]["IronAge"] = 40 + balance
+    body = dict(city_id=load(client, city)["city_id"],
+                edits={"add": [{"cityentity_id": "P_Test", "count": 3}]})
+    r = client.post("/api/optimize", json=body)
+    assert r.status_code == (400 if balance < 0 else 200)
+    assert bool(submitted) == (balance >= 0)
+
+
+def test_unknown_placeholder_cannot_cover_a_known_deficit(client, city, submitted):
+    body = dict(city_id=load(client, city)["city_id"],
+                edits={"remove": [2], "add": [{"width": 1, "length": 1}]})
+    p = client.post("/api/edits/preview", json=body).get_json()["report"]["population"]
+    assert p["after"]["free"] is None and p["shortfall"] is None
+    r = client.post("/api/optimize", json=body)
+    assert r.status_code == 400 and r.get_json()["population_unverified"]
+    assert not submitted
+
+
+def test_incomplete_neutral_rearrangement_remains_usable(client, city, submitted):
+    del city["cityData"]["producer"]["era"]
+    loaded = load(client, city)
+    assert loaded["population"]["free"] is None
+    assert client.post("/api/optimize", json={"city_id": loaded["city_id"]}).status_code == 200
+
+
+def export_city(client, city):
+    from webapp.runner import layout_to_dict
+    del city["cityData"]["stock"], city["cityData"]["outside"]
+    for level in (1, 2):
+        loader._bundled_catalog()[f"S_Test_{level}"] = dict(
+            type="street", width=level, length=level, requirements={"street_connection_level": level})
+    cid = load(client, city)["city_id"]
+    layout = layout_to_dict(loader.load_layout_from_dict(city))
+    return cid, layout
+
+
+def test_export_recounts_what_will_be_written_not_client_totals(client, city):
+    cid, layout = export_city(client, city)
+    layout.update(to_store=[{"entity_id": 2}], population={"free": 1000},
+                  added=[{"entity_id": 99, "cityentity_id": "R_Test1"}])
+    # A fictitious producer in the report has no place in the exported layout.
+    def send():
+        return client.post("/api/export/v3", json=dict(city_id=cid, layout=layout))
+    assert send().status_code == 400
+    layout["buildings"]["99"] = [12, 0, 2, 2]
+    assert send().status_code == 200
+    # Do not let fake dimensions turn a known consumer into an unknown row.
+    layout["added"][0].update(cityentity_id="P_Test", width=1, length=1)
+    assert send().get_json()["population_shortfall"] == 20
+
+
+def test_saved_export_rechecks_current_upload_with_same_city_id(client, city):
+    cid, layout = export_city(client, city)
+    lid = client.post("/api/layouts", json={"city_id": cid, "k": 1, "achieved": 0,
+                      "layout_json": layout, "roads_count": 0}).get_json()["id"]
+    url = f"/api/layouts/{lid}/export.v3"
+    assert client.get(url).status_code == 200
+    city["cityData"]["producer"]["era"] = "IndustrialAge"
+    # Same footprint and ID, different, verified population.
+    loader._bundled_catalog()["R_Test1"]["population_v1"]["IndustrialAge"] = 9
+    assert load(client, city)["city_id"] == cid
+    refused = client.get(url)
+    assert refused.status_code == 400
+    assert refused.get_json()["population_shortfall"] == 1
+
+
+def test_chain_storage_counts_dependents_and_does_not_guess_move_order(client, definitions, submitted):
+    from tests.test_api_edits import _payload
+
+    data = _payload()
+    for cid, row in data["CityEntities"].items():
+        value = {"HOUSE": -10, "FIELD": 40}.get(cid, 0)
+        definitions[cid] = dict(row, population_v1={"AllAge": value})
+    loaded = load(client, data)
+    assert loaded["population"]["free"] == 30
+    assert preview(client, loaded, remove=[10])["shortfall"] == 10
+    body = dict(city_id=loaded["city_id"], edits={"remove": [10]})
+    assert client.post("/api/optimize", json=body).status_code == 400
+    assert not submitted
+    plan = preview(client, loaded, remove=[2, 10])
+    assert plan["after"]["free"] == 0
+    assert plan["order"] is None
+
+
+@pytest.mark.parametrize("balance", [-1, 0])
+def test_max_batch_population_boundary(client, city, definitions, submitted, balance):
+    definitions["R_Test1"]["population_v1"]["IronAge"] = 10000 + balance
+    city["mapData"] = [dict(width=80, length=80)]
+    body = dict(city_id=load(client, city)["city_id"],
+                edits={"add": [{"cityentity_id": "P_Test", "count": 999}]})
+    r = client.post("/api/optimize", json=body)
+    if balance < 0:
+        assert r.status_code == 400 and r.get_json()["population_shortfall"] == 1
+        assert not submitted
+    else:
+        assert r.status_code == 200 and len(submitted) == 1
+
+
+def test_negative_upload_can_be_corrected_but_not_submitted_unchanged(client, city, submitted):
+    del city["cityData"]["producer"]
+    cid = load(client, city)["city_id"]
+    r = client.post("/api/optimize", json=dict(city_id=cid))
+    assert r.status_code == 400 and r.get_json()["population_shortfall"] == 10
+    assert not submitted
+    r = client.post("/api/optimize", json=dict(city_id=cid, edits={"remove": [3]}))
+    assert r.status_code == 200 and len(submitted) == 1
+
+
+def test_great_building_supports_consumers_but_cannot_be_stored(client, city, submitted):
+    gb = city["cityData"]["producer"]
+    gb.update(cityentity_id="X_Test", type="greatbuilding", level=12, bonuses=[
+        dict(type="population", value=40, amount=-1, bonusCategory={"value": "passiveBonus"})])
+    cid = load(client, city)["city_id"]
+    body = dict(city_id=cid, edits={"add": [{"cityentity_id": "P_Test", "count": 3}]})
+    assert client.post("/api/optimize", json=body).status_code == 200
+    body["edits"]["remove"] = [2]
+    r = client.post("/api/optimize", json=body)
+    assert r.status_code == 400 and r.get_json()["protected_id"] == 2
+    assert len(submitted) == 1

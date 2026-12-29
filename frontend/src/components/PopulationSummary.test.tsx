@@ -20,6 +20,7 @@ afterEach(() => { cleanup(); useWizardStore.getState().setLang("en"); });
 it("shows the balance on load and hides it for older responses", () => {
   const ui = render(<PopulationSummary city={city} />);
   expect(screen.getByText("30")).toBeTruthy();
+  expect(screen.queryByText(/short by/i)).toBeNull();
   expect(screen.getByText("40")).toBeTruthy();
   expect(screen.getByText("10")).toBeTruthy();
   ui.rerender(<PopulationSummary city={{ ...city, population: undefined }} />);
@@ -86,4 +87,15 @@ it("uses the same minus as space totals, groups digits and styles numerical loss
   render(<PopulationSummary city={city} hasEdits report={loss} />);
   expect(screen.getByText("−1,230").classList.contains("loss")).toBe(true);
   expect(screen.getByText("−1,200").classList.contains("loss")).toBe(true);
+});
+
+it("shows which building to store first when the final balance is zero", () => {
+  const report = preview({ ...start, total: 1, provided: 0, required: 0, free: 0 }, -30, 0);
+  Object.assign(report.population!, { order: [
+    { store: true, id: "2", delta: 10 }, { store: true, id: "1", delta: -40 },
+  ] });
+  render(<PopulationSummary city={city} hasEdits report={report} />);
+  expect([...document.querySelectorAll("ol li")].map(x => x.textContent)).toEqual([
+    "Store Workshop (+10)", "Store House (−40)",
+  ]);
 });

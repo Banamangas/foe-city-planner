@@ -35,10 +35,11 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
     { label: t("population.free"), value: before.free },
   ];
 
-  const shortfall = hasEdits ? plan?.shortfall : -(before.free ?? 0);
-  const warning = shortfall != null && shortfall > 0;
+  const shortfall = hasEdits ? plan?.shortfall : Math.max(0, -(before.free ?? 0));
+  const warning = !!shortfall || !!plan?.needs_proof;
   let result = "";
-  if (warning) result = t("population.short", { n: format(shortfall) });
+  if (plan?.needs_proof) result = t("population.proof");
+  else if (shortfall) result = t("population.short", { n: format(shortfall) });
   else if (plan?.after.free === null) result = t("population.unverified");
   else if (plan) result = t("population.after") + " " + format(plan.after.free);
 
@@ -59,6 +60,9 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
       <p aria-live="polite" aria-atomic="true" className={hasEdits ? "population-result" : undefined}>
         <span className={warning ? "population-warning" : "population-sr"}>{result}</span>
       </p>
+      {warning && hasEdits && <p>{t("population.correct")}</p>}
+      {plan?.order && plan.order.length > 1 && <PopulationOrder city={city} report={report!} />}
+      {plan?.order === null && !warning && !missing.size && <p>{t("population.noOrder")}</p>}
       {missing.size > 0 && (
         <details>
           <summary>{t("population.unknown", { n: format(missing.size) })}</summary>
@@ -71,4 +75,30 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
       <p>{t("population.source")}</p>
     </section>
   );
+}
+
+function PopulationOrder({ city, report }: { city: LoadResponse; report: EditReport }) {
+  const t = useT();
+  const lang = useWizardStore(s => s.lang);
+  const fmt = new Intl.NumberFormat(lang, { signDisplay: "always" });
+  const byId = new Map([...city.buildings, ...report.added].map(b => [String(b.entity_id), b.name]));
+  const steps: { store: boolean; name: string; delta: number; count: number }[] = [];
+  for (const move of report.population?.order ?? []) {
+    const name = byId.get(move.id) || "#" + move.id;
+    const last = steps[steps.length - 1];
+    if (last && last.name === name && last.store === move.store && last.delta === move.delta) {
+      last.count++;
+    } else steps.push({ ...move, name, count: 1 });
+  }
+  if (steps.length < 2) return null;
+  return <details>
+    <summary>{t("population.order")}</summary>
+    <p>{t("population.orderNote")}</p>
+    <ol>{steps.map(({ store, name, count, delta }, i) => <li key={i}>
+      {t(store ? "population.store" : "population.place", {
+        name: count > 1 ? name + " × " + count : name,
+        delta: fmt.format(delta * count).replace("-", "−"),
+      })}
+    </li>)}</ol>
+  </details>;
 }

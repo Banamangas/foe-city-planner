@@ -437,6 +437,29 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if "relink" in edits and not isinstance(edits["relink"], dict):
             raise EditError("relink must map removed chain heads to kept heads")
 
+    def _population(city, report, layout=None):
+        # Use the original placements, never totals supplied by a client.
+        bundle = loader._bundled_catalog()
+        cat = Catalog(bundle)
+        saved = population_cache
+        if (saved and saved.city_id == city["id"] and saved.revision == city["upload_revision"]
+                and saved.bundle is bundle):
+            effects = saved.effects
+        else:
+            payload = city["payload"]
+            _, effects = _city_effects(payload, layout or load_layout_from_dict(payload), cat)
+        return population.preview(city["payload"], effects, report, cat)
+
+    def _population_error(plan):
+        if plan["shortfall"]:
+            n = plan["shortfall"]
+            return jsonify(error=f"Short by {n} people. Adjust the building changes first.",
+                           population_shortfall=n), 400
+        if plan["needs_proof"]:
+            return jsonify(error="Unverified buildings cannot cover a population shortage.",
+                           population_unverified=True), 400
+        return None
+
     def _edit_city(city, edits, relink_chains, *, layout=None, catalog=None):
         """Recompute the edited layout even for clients without preview IDs."""
         _validate_edit_shape(edits, relink_chains)
@@ -563,7 +586,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         catalog = _catalog_for(city) if relink_chains else None
         has_loose = relink_chains and bool(loose_chain_pieces(layout, catalog))
         if not has_loose and not any(edits.values()) and "preview_id" not in data:
-            # Unedited city: exactly the historical path.
+            refusal = _population_error(_population(city, {"to_store": [], "added": []}, layout))
+            if refusal:
+                return refusal
             try:
                 job_id = jobs.submit(layout, off_road=_off_road(layout, keep), **options)
             except JobBusy as exc:
@@ -571,6 +596,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # Echo the resolved options so the client can show exactly what ran.
             return jsonify(job_id=job_id, options=options)
         try:
+            original_layout = layout
             layout, report = _edit_city(city, edits or {}, relink_chains,
                                         layout=layout, catalog=catalog)
         except EditError as exc:
@@ -588,6 +614,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return jsonify(error="; ".join(w for w in report["warnings"]
                                            if "rigid block" in w),
                            report=report), 400
+        report["population"] = _population(city, report, original_layout)
+        refusal = _population_error(report["population"])
+        if refusal:
+            return refusal
         # Bind every result to the original draft and the actual stored/added instances.
         edit_info = {"to_store": report["to_store"], "added": report["added"], "edits": edits}
         try:
@@ -623,15 +653,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             layout = load_layout_from_dict(payload)
             _, report = _edit_city(city, data.get("edits", {}),
                                    data.get("relink_chains", True), layout=layout)
-            bundle = loader._bundled_catalog()
-            cat = Catalog(bundle)
-            saved = population_cache
-            if (saved and saved.city_id == city["id"] and saved.revision == city["upload_revision"]
-                    and saved.bundle is bundle):
-                effects = saved.effects
-            else:
-                _, effects = _city_effects(payload, layout, cat)
-            report["population"] = population.preview(payload, effects, report, cat)
+            report["population"] = _population(city, report, layout)
         except EditError as exc:
             return _edit_error(exc)
         if data.get("relink_chains", True):
@@ -813,12 +835,21 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return jsonify(error="layout must be an object"), 400
         warnings: list[str] = []
         try:
-            doc = to_v3(city["payload"], layout_json, layout_json.get("to_store") or [],
+            written = []
+            stored = layout_json.get("to_store") or []
+            doc = to_v3(city["payload"], layout_json, stored,
                         layout_json.get("added") or [], catalog=_catalog_for(city),
-                        warnings=warnings)
+                        warnings=warnings, written_additions=written)
+            changes = {"to_store": [{"entity_id": int(b["entity_id"])} for b in stored],
+                       "added": written}
         except ExportError as exc:
             return jsonify(error=str(exc),
                            reupload=not can_export(city["payload"])), 400
+        except (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError):
+            return jsonify(error="Invalid layout or building list"), 400
+        refusal = _population_error(_population(city, changes))
+        if refusal:
+            return refusal
         stem = _safe_stem(city.get("name"), city["id"])
         resp = Response(json.dumps(doc), mimetype="application/json")
         resp.headers["Content-Disposition"] = f'attachment; filename="{stem}-optimized.json"'

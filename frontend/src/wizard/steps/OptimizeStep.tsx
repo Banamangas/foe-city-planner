@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { apiOptimizeResult, apiOptions, apiStop, openStream } from "../../api";
-import { PreviewStatus, useEditPreview, canSubmitEdits } from "../../components/EditPreview";
-import { forServer } from "../../edits";
+import { PopulationSummary } from "../../components/PopulationSummary";
+import { PreviewStatus, useEditPreview, canSubmitEdits, populationBlocked } from "../../components/EditPreview";
+import { forServer, isEmptyEdits } from "../../edits";
 import { useCityStore } from "../../stores/cityStore";
 import {
   afterRun, buildOptimizeBody, CUSTOM_MAX, CUSTOM_MIN, DEFAULT_MINUTES, DEFAULT_PACK_S,
@@ -54,6 +55,8 @@ export function OptimizeStep() {
   const city = useCityStore((s) => s.city);
   const edits = useCityStore((s) => s.edits);
   const ready = useEditPreview();
+  const preview = useCityStore(s => s.editReport);
+  const blocked = useCityStore(populationBlocked);
 
   const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
   const [custom, setCustom] = useState(false);
@@ -214,7 +217,7 @@ export function OptimizeStep() {
       return;
     }
     setStarting(false);
-    if (!r.ok && r.body?.stale_preview) {
+    if (!r.ok && (r.body?.stale_preview || r.body?.population_shortfall || r.body?.population_unverified)) {
       state.setEditReport(null, "retry");
       return;
     }
@@ -269,6 +272,7 @@ export function OptimizeStep() {
     <section className="step-body">
       <h2>{t("step.optimize")}</h2>
       {discardedGBPlan && <p role="status">{t("gb.discardedPlan")}</p>}
+      {blocked && city && <PopulationSummary city={city} hasEdits={!isEmptyEdits(edits)} report={preview} />}
       {!ready && <PreviewStatus />}
       {!running && (
         <div className="run-setup">

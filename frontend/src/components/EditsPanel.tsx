@@ -52,7 +52,7 @@ export function EditsPanel() {
           Tight: {sp.free_cells} free cells for roads, the upload uses {sp.upload_roads}.
         </div>
       )}
-      {report && !isEmptyEdits(edits) && (
+      {report && !report.population?.shortfall && !report.population?.needs_proof && !isEmptyEdits(edits) && (
         <div className="sub">
           {report.seed.possible
             ? "The edited upload is legal: it is the instant first result."
