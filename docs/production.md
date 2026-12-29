@@ -12,7 +12,10 @@ not follow the edits you make in step 2 and never changes the layout search.
 - Boosts of the same resource add up, whether they come from ordinary
   buildings, connected chain pieces or Great Buildings. The sum applies once
   to each building's production, rounded to a whole amount per building.
-  Averages keep their fraction.
+  Averages keep their fraction. A main building and its connected pieces
+  count as one collection. For example, 1 Forge Point from each of two
+  linked pieces gives 3 in total with a 50% boost, assuming the main
+  produces no Forge Points of its own.
 - Great Buildings give boosts but their own production is never boosted.
   The Wishing Wells and the Castle System are not boosted either.
 - Forge Point packs are listed apart from Forge Points and are not boosted.
@@ -40,6 +43,10 @@ goods of an earlier age. In the newest age of the game, "next age" rewards
 are goods of that same age. Goods whose age cannot be established stay on
 a separate line.
 
+The estimate rounds goods of each reward age separately within the same
+collection before adding earlier ages together. This rounding order still
+needs an in-game comparison.
+
 ## Not included
 
 Happiness, allies, active potions, the Town Hall, the double collections of
@@ -54,8 +61,9 @@ optional `boosts` field of the statistics file: full building ID, then era,
 then the values in the order of `foeopt.efficiency.BOOSTS`. Chain pieces
 carry their conditional boosts in `chains[*].boosts`. The `metrics` list is
 unchanged, so installed apps keep reading the file. The first run after this
-change rebuilds the file even if the source data is the same. A drop of more
-than 10% in boost values stops publication, and the desktop build refuses
+change rebuilds the file even if the source data is the same. Publication stops
+if the table is empty or loses more than 10% of its building and era rows.
+An empty table on disk is treated as missing. The desktop build refuses
 statistics without boosts. With older statistics the app shows the base
 amounts and says that the boosts are missing. It never shows them as zero.
 

@@ -16,7 +16,8 @@ text, and refuses to make a release without one: add a section
 - **See what your city makes in a day.** Step 1 now shows your daily Forge
   Points, goods, guild goods, coins, supplies and medals, with your
   production boosts and Great Buildings added in. Goods are split into your
-  age, the next age and earlier ages. Open the list to see which buildings
+  age, the next age and earlier ages. Linked pieces add to their main
+  building and keep their own age for goods. Open the list to see which buildings
   give you each boost. This is an estimate for one collection a day. It
   leaves out happiness, allies and Blue Galaxy, and tells you which buildings
   it could not fully count.
