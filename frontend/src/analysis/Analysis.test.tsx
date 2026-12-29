@@ -9,6 +9,7 @@ import { CityMap } from "../components/CityMap";
 import { BuildingsStep } from "../wizard/steps/BuildingsStep";
 import Analysis from "./Analysis";
 import { useAnalysis } from "./useAnalysis";
+import * as api from "../api";
 import { heat, type Snapshot, type Stats } from "./score";
 
 const city = {
@@ -52,6 +53,7 @@ beforeEach(() => {
     showModal(this: HTMLDialogElement) { this.open = true; },
     close(this: HTMLDialogElement) { this.open = false; },
   });
+  vi.spyOn(api, "apiProduction").mockRejectedValue(new Error("no_statistics"));
   vi.stubGlobal("fetch", request.mockResolvedValue({ ok: true, json: async () => data }));
 });
 afterEach(() => {
@@ -157,6 +159,47 @@ it.each([true, false])("shows the inspection hint only on an editable map withou
   expect(!!screen.queryByText(/View bonuses/)).toBe(editable);
   click(450);
   expect(!!screen.queryByRole("dialog")).toBe(editable);
+});
+
+it("shows details with the mouse or the keyboard without storing anything", async () => {
+  vi.mocked(api.apiProduction).mockResolvedValue({
+    metrics: ["forge_points", "Population"], resources: [], sources: {}, unknown: [], era: "IronAge",
+    buildings: { "0": { era: "IronAge", stats: [0, 10, 1, 25], production: [["forge_points", 10, 12]], gives: [["fp", 5]] } },
+  } as never);
+  const { canvas, click } = editor({ ...city });
+  const draft = useCityStore.getState().edits;
+  await act(async () => {});
+  fireEvent.keyDown(canvas, { key: "ArrowRight" });
+  screen.getByText(/Forge Points 10 → 12/);
+  fireEvent.keyDown(canvas, { key: "Enter" });
+  let dialog = within(screen.getByRole("dialog", { name: "Farm" }));
+  dialog.getByText("Population");
+  dialog.getByText("+5%");
+  fireEvent.click(dialog.getByText("Close"));
+  fireEvent.click(screen.getByText("See details"));
+  click(450);
+  dialog = within(screen.getByRole("dialog", { name: "Forge" }));
+  dialog.getByText("No matching statistics for this building and era.");
+  expect(useCityStore.getState().edits).toBe(draft);
+  fireEvent.click(dialog.getByText("Close"));
+  fireEvent.click(screen.getByText("Store", { selector: ".switch button" }));
+  click(450);
+  expect(useCityStore.getState().edits.remove).toEqual([1]);
+});
+
+it("sorts the icons of a playstyle by weight and follows edited weights", async () => {
+  render(<OpenAnalysis />);
+  const summary = within(await screen.findByRole("region", { name: "What this playstyle rewards" }));
+  const group = (name: string) => within(summary.getByText(name).parentElement!);
+  group("High").getByRole("button", { name: "Forge Points" });
+  fireEvent.click(group("Ignored").getByRole("button", { name: "Goods" }));
+  expect(summary.getByRole("status").textContent).toContain("Goods 0");
+  fireEvent.click(screen.getByText("Edit weights"));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Goods" }), { target: { value: "0.2" } });
+  group("Medium").getByRole("button", { name: "Goods" });
+  fireEvent.click(summary.getByText("Show names"));
+  summary.getByText("Forge Points");
+  expect(localStorage.getItem("foeopt.statNames")).toBe("1");
 });
 
 it("paints the same ranks as the dialog and lets players remove and restore the exact instance", async () => {
@@ -294,4 +337,16 @@ it("shows a shared chain colour with the individual removal estimate on both map
   dialog.getByText(/Disconnected chain piece/);
   expect(document.querySelector("[data-chain-role]")).toBeNull();
   expect(tile(0).getAttribute("opacity")).toBe("1");
+});
+
+it("continues keyboard inspection from the last building after closing details", () => {
+  const { canvas } = editor({ ...city });
+  const draft = useCityStore.getState().edits;
+  for (const name of ["Farm", "Forge"]) {
+    fireEvent.keyDown(canvas, { key: "ArrowRight" });
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    const dialog = within(screen.getByRole("dialog", { name }));
+    fireEvent.click(dialog.getByText("Close"));
+  }
+  expect(useCityStore.getState().edits).toBe(draft);
 });

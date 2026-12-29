@@ -27,6 +27,17 @@ The coverage count excludes protected buildings. **Show unscored** filters
 the list to buildings that could not be evaluated. Select a row to see why.
 An actual score of zero still counts as scored.
 
+## What a playstyle rewards
+
+Under the playstyle controls, icons show each stat as High, Medium, Low or
+Ignored. The app takes the weight of a stat times the best value one eligible
+building reaches, and compares it with the strongest stat of the preset.
+Half or more is High, 15% or more is Medium. Normalised presets scale every
+stat to the same maximum, so their weights compare directly. "No data" marks
+a stat that has a weight but that no compared building provides. Related
+stats share an icon, placed at the strongest one. Select it for the exact
+weights. Production boosts for Forge Points and goods do not count yet.
+
 ## Connected chains
 
 Both maps use the connections in the original city. Each connected chain

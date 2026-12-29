@@ -12,7 +12,7 @@ const city = (id = "a") => ({ city_id: id, buildings: [
 const row = (over: object) => ({ key: "forge_points", base: 100, boost: "fp", percent: 12, great: 30,
   bonus: 12, total: 142, ...over });
 const overview = (over: object = {}) => ({ era: "ModernEra", resources: [row({})],
-  sources: { fp: [["1", 6], ["2", 6]] }, unknown: ["3"], ...over } as ProductionOverview);
+  sources: { fp: [["1", 6], ["2", 6]] }, unknown: ["3"], ...over } as unknown as ProductionOverview);
 
 beforeEach(() => useWizardStore.getState().setLang("en"));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });

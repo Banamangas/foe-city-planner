@@ -43,3 +43,4 @@
   max-width: min(295px, 46%);
   overflow-wrap: anywhere;
 }
+.citymap .switch { align-items: center; font-size: 12px; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeLabel, removalPreview, restorePreview, withRemovals, effectiveArea, heat, percentile, rank, type Snapshot, type Stats } from "./score";
+import { changeLabel, removalPreview, restorePreview, withRemovals, effectiveArea, heat, influence, percentile, rank, type Snapshot, type Stats } from "./score";
 import type { BuildingView } from "../types";
 
 const large: Stats = [3, 5, true, false, [0, 100, 1, 5]];
@@ -122,4 +122,21 @@ it("formats efficiency changes without dividing by zero or reversing negative ba
   expect(changeLabel(0, 5, fmt, true)).toBe("+5");
   expect(changeLabel(-2, -1, fmt, true)).toBe("+1");
   expect(changeLabel(1, 0.99999999999, fmt, true)).toBe("0%");
+});
+
+describe("influence", () => {
+  const sample = (mode: "classic" | "normalised") => ({
+    version: "1", era: null, metrics: ["a", "b", "c", "d", "e"], buildings: {},
+    presets: { p: { mode, weights: {} } },
+    reference: [[1, 1, false, false, [0, 10, 1, 100, 2, 1, 4, 5]]],
+  }) as Snapshot;
+  const weights = { a: 1, b: 0.3, c: 0.1, d: 1 };
+  it("compares the weights themselves in a normalised preset", () => {
+    expect(influence(sample("normalised"), "p", weights))
+      .toEqual({ a: "high", b: "medium", c: "low", d: "noData", e: "ignored" });
+  });
+  it("uses the best value a building reaches in a classic preset", () => {
+    expect(influence(sample("classic"), "p", weights))
+      .toEqual({ a: "medium", b: "high", c: "low", d: "noData", e: "ignored" });
+  });
 });

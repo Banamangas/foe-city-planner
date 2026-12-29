@@ -47,6 +47,33 @@ The estimate rounds goods of each reward age separately within the same
 collection before adding earlier ages together. This rounding order still
 needs an in-game comparison.
 
+## Army bonuses
+
+The next card adds up the attack and defense percentages of ordinary
+buildings, connected chain pieces and Great Buildings, for the attacking and
+the defending army. Bonuses that work everywhere and bonuses tied to Guild
+Battlegrounds, Guild Expedition or Quantum Incursions stay in separate
+columns. Great Building multipliers are listed below the table and not
+applied, because their formula has not been checked against the game.
+The code is in [army.py](../foeopt/army.py).
+
+## Building details
+
+On the step 2 map, hover over a building to see its age, its daily
+production before and after boosts, and the boosts it gives. Choose
+**See details** above the map to open the full list with a click or tap
+without storing the building. With the keyboard, use the arrow keys and Enter.
+
+## Expansions
+
+Step 1 can also show the expansion plots of the city. FoE Helper exports list
+the unlocked areas and the plots that can never be built on. Everything else
+inside that boundary has not been unlocked yet. If the boundary is missing or
+contradicts the unlocked areas, the card says that it is unknown. The export
+does not contain the number of expansions a player could unlock now. The
+layout search never reads this data. The code is in
+[expansions.py](../foeopt/expansions.py).
+
 ## Not included
 
 Happiness, allies, active potions, the Town Hall, the double collections of

@@ -15,6 +15,8 @@ from typing import NamedTuple
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
 from foeopt import efficiency, great_buildings, population, production
+from foeopt.army import army
+from foeopt.expansions import expansions
 import foeopt.loader as loader
 import foeopt.machine as machine
 from foeopt.catalog_store import start_background_check
@@ -358,6 +360,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             "buildings": [{**row, **copies[row["entity_id"]]} for row in
                           (_buildings_summary(layout, catalog, lang) if lang else buildings)],
             "great_buildings": monuments,
+            "expansions": expansions(data),
             "population": population.balance(effects),
             "max_add_count": MAX_ADD_COUNT,
             "exportable": can_export(data),
@@ -745,7 +748,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         payload = city["payload"]
         monuments = great_buildings.placed(loader.index_sources(payload), load_layout_from_dict(payload))
         projection = efficiency.project(city, data, city_catalog_defs(payload), loader._bundled_catalog())
-        return jsonify(production.overview(city["buildings"], projection, data, monuments))
+        return jsonify(metrics=projection["metrics"], army=army(city["buildings"], projection, monuments),
+                       **production.overview(city["buildings"], projection, data, monuments))
 
     @app.get("/api/cities/<city_id>/export")
     def api_cities_export(city_id):

@@ -5,6 +5,8 @@ import { useT } from "../wizard/wizardStore";
 import type { AnalysisState, Scores } from "./useAnalysis";
 import { ScoreControls, ScoreStatus } from "./ScoreControls";
 import { HeatMap } from "./HeatMap";
+import { PresetSummary } from "./PresetSummary";
+import { StatIcon } from "../components/StatIcon";
 import { changeLabel, heat, heatGradient, removalPreview, type Row, type Weights } from "./score";
 import "./analysis.css";
 
@@ -49,7 +51,7 @@ function Details({ row, head, fmt }: { row: Row; head?: string; fmt: (n: number)
         <table>
           <thead><tr><th>{t("ea.stat")}</th><th>{t("ea.value")}</th><th>{t("ea.points")}</th></tr></thead>
           <tbody>{row.parts.map(part => <tr key={part.name}>
-            <td>{t("ea.metric." + part.name)}</td><td>{fmt(part.value)}</td><td>{fmt(part.points)}</td>
+            <td><StatIcon name={part.name} /> {t("ea.metric." + part.name)}</td><td>{fmt(part.value)}</td><td>{fmt(part.points)}</td>
           </tr>)}</tbody>
         </table>
       </details> : <span className="ea-meta">{t("ea.noPoints")}</span>}
@@ -96,6 +98,7 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
       <button aria-pressed={editing} onClick={() => { setDraft(weights); setEditing(!editing); }}>
         {editing ? t("ea.cancel") : t("ea.weights")}
       </button>
+      <PresetSummary data={data} preset={preset} weights={editing ? draft : weights} />
     </div>
     {!count && <p role="status">{t("ea.noneScored")}</p>}
     <div className="ea-body">
@@ -127,7 +130,7 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
         <h3>{t("ea.weights")}</h3>
         <p>{t("ea.weightHint")}</p>
         <div className="ea-inputs">
-          {data.metrics.map(key => <label key={key}>{t("ea.metric." + key)}
+          {data.metrics.map(key => <label key={key}><span><StatIcon name={key} /> {t("ea.metric." + key)}</span>
             <input type="number" step="any" min={0} max={10000} required value={draft[key] ?? 0}
               onChange={e => setDraft({ ...draft, [key]: e.target.valueAsNumber || 0 })} />
           </label>)}

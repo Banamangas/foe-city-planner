@@ -1,3 +1,5 @@
+import { ArmySummary } from "../../components/ArmySummary";
+import { ExpansionMap } from "../../components/ExpansionMap";
 import { ProductionSummary } from "../../components/ProductionSummary";
 import { PopulationSummary } from "../../components/PopulationSummary";
 import { useRef, useState } from "react";
@@ -248,8 +250,10 @@ export function LoadStep() {
         <>
           <p className="loaded">{t("load.loaded", { n: city.buildings.length })}</p>
           <ProductionSummary city={city} />
+          <ArmySummary city={city} />
           <PopulationSummary city={city} />
           <GreatBuildings city={city} />
+          <ExpansionMap city={city} />
           {checks && (checks.unconnected.length > 0 || checks.loose_chain_pieces.length > 0) && (
             <ChecksPanel
               checks={checks}

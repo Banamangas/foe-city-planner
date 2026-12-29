@@ -1,0 +1,7 @@
+.stat-icon { display: inline-flex; align-items: center; gap: 1px; color: #285c49; vertical-align: -3px; flex: none; }
+.stat-icon svg { width: 16px; height: 16px; fill: currentColor; }
+.stat-icon .line { fill: none; stroke: #fff; stroke-width: 1.6; }
+.stat-icon .cut { fill: #fff; }
+.stat-icon.red { color: #b32d22; }
+.stat-icon.blue { color: #1f5fa8; }
+.stat-icon small { font-size: 9px !important; font-weight: 700; line-height: 1; color: inherit !important; }

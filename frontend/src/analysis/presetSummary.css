@@ -1,0 +1,15 @@
+.preset-summary { flex: 1 0 100%; box-sizing: border-box; min-width: 0; color: #274b3f; font: 12px/1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+.preset-summary .preset-head { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; }
+.preset-summary .preset-head button { flex: none; }
+.preset-summary dl { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px 16px; margin: 5px 0; }
+.preset-summary dl > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.preset-summary dt { font-size: 12px; font-weight: 600; flex: none; }
+.preset-summary dd { margin: 0; display: flex; flex-wrap: wrap; gap: 3px; font: inherit; }
+.preset-summary button, .ea .preset-summary button {
+  min-height: 26px; margin: 0; padding: 2px 6px; width: auto; display: inline-flex; align-items: center; gap: 4px;
+  font: inherit; color: inherit; background: #fff; border: 1px solid #c8d9cf; border-radius: 6px; cursor: pointer;
+}
+.preset-summary button[aria-expanded=true], .preset-summary button[aria-pressed=true] { border-color: #276749; background: #e2f1e7; }
+.preset-summary .high button { border-color: #5a9478; }
+.preset-summary .ignored button { opacity: .6; }
+.preset-summary p { margin: 0; color: #536861; }

@@ -148,6 +148,21 @@ def test_malformed_boosts_are_refused(tmp_path, bad):
         eff._validate(json.dumps({**data, "boosts": bad}).encode())
 
 
+def test_details_per_building_match_the_totals():
+    out, r = run({"1": stats(forge_points=15, Population=30), "2": stats(forge_points=5)},
+                 boosts={"W_2": {PLAYER: [10, 0, 0, 0]}})
+    one, two = out["buildings"]["1"], out["buildings"]["2"]
+    assert one["production"] == [["forge_points", 15, 17]] and "gives" not in one
+    assert one["stats"] == [METRICS.index("forge_points"), 15, METRICS.index("Population"), 30]
+    assert two["gives"] == [["fp", 10]]
+    assert r["forge_points"]["total"] == 17 + two["production"][0][2]
+    # Two linked pieces make one collection of 3, half each.
+    linked, r = run({"1": stats(group="1", forge_points=1), "2": stats(group="1", forge_points=1)},
+                    boosts={"W_1": {PLAYER: [50, 0, 0, 0]}})
+    assert [linked["buildings"][i]["production"] for i in "12"] == [[["forge_points", 1, 1.5]]] * 2
+    assert r["forge_points"]["total"] == 3
+
+
 def test_one_collection_per_chain_even_if_a_piece_appears_first():
     rows = {"2": stats(group="1", forge_points=1), "1": stats(group="1", forge_points=1),
             "3": stats(forge_points=1)}
@@ -190,3 +205,12 @@ def test_empty_boost_table_loaded_from_disk_never_means_zero(tmp_path):
     projection = {"era": PLAYER, "buildings": {"1": stats(forge_points=10)}}
     output = overview([b("1", "W_1")], projection, data, {})
     assert output["resources"][0]["total"] is None
+
+
+def test_latest_age_goods_in_details_match_the_collection():
+    last = eff.ERAS[-1]
+    result = overview([b("1", "W_1")], {"era": last, "buildings": {
+        "1": stats(last, goods=1, next_age_goods=1)}},
+        {"boosts": {"W_1": {last: [0, 50, 0, 0]}}}, {})
+    assert result["resources"][0]["total"] == 3
+    assert result["buildings"]["1"]["production"] == [["goods_current", 2, 3]]

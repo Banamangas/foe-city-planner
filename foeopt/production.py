@@ -63,7 +63,10 @@ def boosted(base: float, percent: float) -> float:
 
 def overview(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> dict:
     """`projection` is foeopt.efficiency.project for the same buildings, so the
-    era, the exact variant and the chain bonuses match the playstyle scores."""
+    era, the exact variant and the chain bonuses match the playstyle scores.
+    `buildings` holds the same numbers per building: raw statistics (pairs of
+    metric index and value), [resource, base, boosted] and the boosts it gives.
+    A chain is rounded as one collection, so its members' shares are not."""
     player, chains = projection["era"], data.get("chains", {})
     known = data.get("boosts")
     percent = {k: 0 for k in RESOURCES.values() if k}
@@ -73,9 +76,13 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
     # share a display line but awards of different ages round separately.
     collections = {k: {} for k in RESOURCES}
     exempt = set()
+    details: dict[str, dict] = {}
+    members: dict[str, int] = {}   # buildings per collection
+    shares = {k: {} for k in RESOURCES}
 
     def give(kind, entity, value):
         if value:
+            details.setdefault(entity, {}).setdefault("gives", []).append([kind, value])
             percent[kind] += value
             sources[kind].append([entity, value])
 
@@ -102,9 +109,11 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
             unknown.append(entity)
             continue
         era, values = row["era"], row["stats"][-1]
+        details[entity] = {"era": era, "stats": values}
         main = row.get("group", entity)
         if any(s in cid for s in _NEVER_BOOSTED):
             exempt.add(entity)
+        members[main] = members.get(main, 0) + 1
         for name, n in ((METRICS[i], n) for i, n in zip(values[::2], values[1::2])):
             if name in _METRIC_BOOSTS:
                 give(_METRIC_BOOSTS[name], entity, n)
@@ -116,6 +125,9 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
             if key in collections:
                 amounts = collections[key]
                 amounts[main, age] = amounts.get((main, age), 0) + n
+                # At the last age, current and next rewards share an age.
+                parts = shares[key].setdefault((entity, main), {})
+                parts[age] = parts.get(age, 0) + n
         if known is not None:
             own = known.get(cid, {}).get(era, [0] * len(BOOSTS))
             # A linked piece adds its conditional boosts, like its other bonuses.
@@ -136,8 +148,14 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
         after = None if rate is None else sum(
             boosted(value, 0 if main in exempt else rate)
             for (main, _), value in amounts.items())
+        for (entity, main), parts in shares[key].items():
+            # A piece of a chain has no collection of its own: its share is exact.
+            own = None if rate is None else sum(
+                n * (100 + (0 if main in exempt else rate)) / 100 if members[main] > 1
+                else boosted(n, 0 if main in exempt else rate) for n in parts.values())
+            details[entity].setdefault("production", []).append([key, sum(parts.values()), own])
         resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=great[key],
                               bonus=None if after is None else after - base,
                               total=None if after is None else after + great[key]))
-    return dict(era=player, resources=resources, unknown=unknown,
+    return dict(era=player, resources=resources, unknown=unknown, buildings=details,
                 sources={k: v for k, v in sources.items() if v})
