@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { CityMap } from "../../components/CityMap";
 import { useCityStore } from "../../stores/cityStore";
 import { StepNav } from "../StepNav";
@@ -32,6 +32,8 @@ export function ChooseStep() {
   const onPlayer = selectedId === "player";
   const entry = selected;
 
+  const [showFacts, setShowFacts] = useState(false);
+  const [showCompare, setShowCompare] = useState(true);
   const [repackS, setRepackS] = useState(DEFAULT_PACK_S);
   const repack = useRepackStore();
   const repacking = repack.starting || repack.jobId !== null;
@@ -87,10 +89,9 @@ export function ChooseStep() {
             {CARD_SORTS.map((k) => <option key={k} value={k}>{t(`choose.sort.${k}`)}</option>)}
           </select>
         </label>
-        <span className="repack-time">
-          {t("repack.time")}{" "}
-          <PackTime seconds={repackS} onChange={setRepackS} label={t("repack.time")} extra={false} disabled={repacking} />
-        </span>
+        <button type="button" className="link" onClick={() => setShowFacts(!showFacts)}>
+          {t(showFacts ? "choose.hideFacts" : "choose.showFacts")}
+        </button>
       </div>
       <p className="private-note">{t("repack.hint")}</p>
       <div className="layout-cards" role="listbox" aria-label={t("step.choose")}>
@@ -106,18 +107,23 @@ export function ChooseStep() {
               onClick={() => pick(l.id)}
             >
               {view && <LayoutThumb entry={l} view={view} />}
-              {l.packed && <span className="card-badge">{t("choose.packed")}</span>}
               <span className="card-title">{t(l.id === best ? "choose.cardBest" : "choose.card", { n: f.roads })}</span>
+              {showFacts && <>
+              {l.packed && <span className="card-badge">{t("choose.packed")}</span>}
               {f.gain !== null && f.gain > 0 && <span className="card-fact">{t("choose.gain", { n: f.gain })}</span>}
               {f.moved !== null && <span className="card-fact">{t("choose.moved", { n: f.moved })}</span>}
               {f.area && <span className="card-fact">{t("choose.area", { w: f.area[0], h: f.area[1] })}</span>}
               {f.wasted !== null && f.wasted > 0 && <span className="card-fact">{t("choose.wasted", { n: f.wasted })}</span>}
               {f.freeGain !== null && f.freeGain > 0 && <span className="card-fact">{t("choose.free", { n: f.freeGain })}</span>}
+              </>}
             </button>
-            <button type="button" className="btn" disabled={repacking} onClick={() => startRepack(l)}
-              aria-label={t("repack.buttonLabel", { n: f.roads })}>
-              {t("repack.button")}
-            </button>
+            {selectedId === l.id && <>
+              <button type="button" className="btn" disabled={repacking} onClick={() => startRepack(l)}
+                aria-label={t("repack.buttonLabel", { n: f.roads })}>
+                {t("repack.button")}
+              </button>
+              <PackTime seconds={repackS} onChange={setRepackS} label={t("repack.time")} extra={false} disabled={repacking} />
+            </>}
             </div>
           );
         })}
@@ -133,10 +139,16 @@ export function ChooseStep() {
         </button>
       </div>
       <RepackPanel view={view} />
-      <div className="buildings-layout">
+      <div className="buildings-layout choose-layout"
+        style={view?.width && view.height ? { "--city-shape": view.width / view.height } as CSSProperties : undefined}>
         <div className="map-box"><CityMap labels={labels} editable={false} tr={t} /></div>
-        <aside className="changes-panel">
-          <h3>{t("choose.beforeAfter")}</h3>
+        <aside className={`changes-panel${showCompare ? "" : " folded"}`}>
+          <button type="button" className="compare-toggle" aria-expanded={showCompare}
+            onClick={() => setShowCompare(!showCompare)}>
+            <span>{t("choose.beforeAfter")}</span>
+            <span className="compare-arrow" aria-hidden="true">{showCompare ? "»" : "«"}</span>
+          </button>
+          {showCompare && <>
           <table className="stats-table">
             <thead>
               <tr><th></th><th>{t("choose.before")}</th><th>{t("choose.after")}</th></tr>
@@ -155,6 +167,7 @@ export function ChooseStep() {
                 : { buildings: view.buildings, roads: view.current_roads }}
             />
           )}
+          </>}
         </aside>
       </div>
       <StepNav canBack={true} canNext={entry !== null} onBack={() => go(3)} onNext={() => go(5)} />

@@ -227,6 +227,8 @@
   "choose.sort.moved": "Fewest buildings moved",
   "choose.sort.free": "Most free squares",
   "choose.sort.area": "Biggest free area",
+  "choose.showFacts": "Show details",
+  "choose.hideFacts": "Hide details",
   "choose.gain": "−{n} roads",
   "choose.moved": "{n} buildings moved",
   "choose.free": "+{n} free squares",

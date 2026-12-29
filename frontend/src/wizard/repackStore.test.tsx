@@ -40,6 +40,7 @@ afterEach(cleanup);
 
 const start = async () => {
   render(<ChooseStep />);
+  fireEvent.click(screen.getByText("68 roads"));
   await act(async () => { fireEvent.click(screen.getByLabelText("Repack this layout with 68 roads")); });
 };
 const done = (layouts: LayoutEntry[], state = "done") => act(() => handlers.onDone?.({

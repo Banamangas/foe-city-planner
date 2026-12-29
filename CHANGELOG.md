@@ -7,14 +7,17 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
-- **Repack any layout.** Each layout in step 4 has a **Repack** button. It
+- **Repack any layout.** Select a layout in step 4 and press **Repack**. It
   moves buildings to make one big free area and keeps the roads as they are.
   It takes one minute unless you choose another time. Watch the attempts live
   on the map, pick the one to follow, or stop early and keep the best.
 - **Fewer unusable gaps.** Grouping the free space now also removes single
   squares and rows one square high, where almost no building fits. Upright
-  gaps are fine: a Nightmare Box or a Warforge Trench goes there. Each layout
-  shows how many unusable squares are left.
+  gaps are fine: a Nightmare Box or a Warforge Trench goes there. **Show details**
+  in step 4 tells you how many unusable squares each layout has left.
+- **A bigger map in step 4.** Layout cards show only the picture and the road
+  count until you press **Show details**. Fold the before and after table to
+  the side to give the map its room.
 - **More layouts are packed.** Searches of 5 minutes or more now also pack
   layouts with up to 3 more roads, if your computer has threads to spare. You
   only see one when its free space beats every layout with fewer roads.

@@ -31,7 +31,11 @@ describe("ChooseStep", () => {
     const list = screen.getByRole("listbox");
     const cards = [...list.querySelectorAll(".card-title")].map((c) => c.textContent);
     expect(cards).toEqual(["66 roads (best)", "67 roads", "68 roads", "Your city: 92"]);
+    expect(list.textContent).not.toContain("−26 roads");
+    fireEvent.click(screen.getByText("Show details"));
     expect(list.textContent).toContain("−26 roads");
+    fireEvent.click(screen.getByText("Hide details"));
+    expect(list.textContent).not.toContain("−26 roads");
   });
 
   it("shows buildings moved and sorts by them", () => {
@@ -40,6 +44,7 @@ describe("ChooseStep", () => {
     fireEvent.change(screen.getByLabelText(/Sort by/), { target: { value: "moved" } });
     const titles = [...screen.getByRole("listbox").querySelectorAll(".card-title")].map((c) => c.textContent);
     expect(titles.slice(0, 2)).toEqual(["70 roads", "69 roads"]);
+    fireEvent.click(screen.getByText("Show details"));
     expect(screen.getByText("3 buildings moved")).toBeTruthy();
   });
 
@@ -51,6 +56,32 @@ describe("ChooseStep", () => {
     expect(useWizardStore.getState().selectedId).toBe(3);
     expect(screen.getByText("67 roads").closest("button")!.getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("65 roads (best)")).toBeTruthy();
+  });
+
+  it("offers repacking and its time on the active layout only", () => {
+    render(<ChooseStep />);
+    expect(screen.getAllByText("Repack")).toHaveLength(1);
+    expect(screen.getByLabelText("Repack this layout with 66 roads")).toBeTruthy();
+    fireEvent.click(screen.getByText("2 min"));
+    fireEvent.click(screen.getByText("67 roads"));
+    expect(screen.getAllByText("Repack")).toHaveLength(1);
+    expect(screen.getByLabelText("Repack this layout with 67 roads")).toBeTruthy();
+    expect(screen.getByText("2 min").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByText("Your city: 92"));
+    expect(screen.queryByText("Repack")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Repack for" })).toBeNull();
+  });
+
+  it("folds the before and after panel away and back", () => {
+    render(<ChooseStep />);
+    const toggle = screen.getByRole("button", { name: "Before → after" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
   });
 
   it("disables Next on the player's card", () => {

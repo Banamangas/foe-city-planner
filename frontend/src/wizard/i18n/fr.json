@@ -227,6 +227,8 @@
   "choose.sort.moved": "Moins de bâtiments déplacés",
   "choose.sort.free": "Plus de cases libres",
   "choose.sort.area": "Plus grande zone libre",
+  "choose.showFacts": "Afficher les détails",
+  "choose.hideFacts": "Masquer les détails",
   "choose.gain": "−{n} routes",
   "choose.moved": "{n} bâtiments déplacés",
   "choose.free": "+{n} cases libres",
