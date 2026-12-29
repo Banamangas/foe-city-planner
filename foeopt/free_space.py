@@ -91,6 +91,54 @@ def _largest_rect(cells: set[Cell]) -> Footprint | None:
     return best
 
 
+def rectangle_stats(layout: Layout, free: set[Cell]) -> dict:
+    """Describe the exact rectangle selected by the existing packing order."""
+    rect = _largest_rect(free)
+    if rect is None:
+        return {"free_rect": [0, 0]}
+    stats = {"free_rect": [rect.width, rect.length]}
+    if layout.townhall is not None:
+        extra = _road_extension(layout, free, rect)
+        stats["free_access"] = {"x": rect.x, "y": rect.y, "extra_roads": extra}
+    return stats
+
+
+def _road_extension(layout: Layout, free: set[Cell], rect: Footprint) -> int | None:
+    """Fewest new ordinary road cells to reach the rectangle without shrinking it.
+
+    Walk backwards from its four edges to the Town Hall border. Each existing
+    road costs zero, including any disconnected stretch we could join. Only
+    free cells outside the rectangle can become new roads, at cost one.
+    """
+    goal = layout.townhall.footprint.border_cells()
+    seen = set(rect.cells())
+    queue = deque()
+
+    def visit(c, distance):
+        if c in seen:
+            return
+        # The cost to enter a cell is independent of the direction of arrival.
+        # With the cheapest frontier first, its first visit is already optimal.
+        if c in layout.roads and c in layout.region.cells:
+            queue.appendleft((c, distance))
+        elif c in free:
+            queue.append((c, distance + 1))
+        else:
+            return
+        seen.add(c)
+
+    for c in rect.border_cells():
+        visit(c, 0)
+    while queue:
+        c, distance = queue.popleft()
+        if c in goal:
+            return distance
+        x, y = c
+        for dx, dy in _ORTHO:
+            visit((x + dx, y + dy), distance)
+    return None
+
+
 def wasted_cells(cells: set[Cell]) -> set[Cell]:
     """Free cells almost no building can use: those with no free cell above or
     below, i.e. single squares and rows one square high. Buildings cannot

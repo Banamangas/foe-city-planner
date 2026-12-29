@@ -52,3 +52,41 @@ def test_stats_reference_supplies_player_road_needs():
     s = city_stats(lay, reference=ref)
     assert s["unconnected"] == [2]
     assert s["without_roads"] == 1 and s["with_roads"] == 0
+
+
+def _access_city(roads=(), path=(), extra=()):
+    th = _b(1, 0, 0, 1, 1, False, th=True)
+    square = Footprint(4, 0, 3, 3).cells()
+    region = Region(frozenset({(0, 0), *square, *roads, *path, *extra}))
+    return Layout(region, [th], th, dict.fromkeys(roads, 1))
+
+
+def test_free_rectangle_access_uses_the_town_hall_network():
+    for roads, path, cost in [
+        ([(1, 0), (2, 0), (3, 0)], [], 0),
+        ([(1, 0)], [(2, 0), (3, 0)], 2),
+        ([], [(1, 0), (2, 0), (3, 0)], 3),
+        ([(3, 0)], [(1, 0), (2, 0)], 2),
+        ([(3, 0)], [], None),
+        ([(1, 0), (2, 0), (2, -1), (3, -1)], [], None),
+    ]:
+        lay = _access_city(roads, path)
+        stats = city_stats(lay)
+        assert stats["free_rect"] == [3, 3]
+        assert stats["free_access"] == {"x": 4, "y": 0, "extra_roads": cost}
+
+
+def test_road_extension_cannot_spend_the_rectangle_or_cross_a_building():
+    lay = _access_city([(1, 0)], [(2, 0), (3, 0)])
+    blocked = replace(lay, buildings=[*lay.buildings, _b(2, 2, 0, 1, 1, False)])
+    assert city_stats(blocked)["free_access"]["extra_roads"] is None
+    adjacent = replace(lay, region=Region(frozenset({(0, 0)} | Footprint(1, 0, 3, 3).cells())),
+                       roads={})
+    assert city_stats(adjacent)["free_access"]["extra_roads"] is None
+    assert "free_access" not in city_stats(replace(adjacent, townhall=None))
+    assert "free_access" not in city_stats(replace(adjacent, region=Region(frozenset({(0, 0)}))))
+
+
+def test_access_describes_the_exact_rectangle_in_a_tie():
+    lay = _access_city([(1, 0), (2, 0), (3, 0)], extra=Footprint(-5, -4, 3, 3).cells())
+    assert city_stats(lay)["free_access"] == {"x": -5, "y": -4, "extra_roads": None}

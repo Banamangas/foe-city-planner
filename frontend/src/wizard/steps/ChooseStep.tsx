@@ -5,6 +5,7 @@ import { StepNav } from "../StepNav";
 import { RunSummary } from "../components/RunTraceView";
 import { LayoutThumb } from "../components/LayoutThumb";
 import { OverviewTable } from "../components/OverviewTable";
+import { RoadAccess } from "../components/RoadAccess";
 import { RepackPanel } from "../components/RepackPanel";
 import { PackTime } from "../components/RunOptions";
 import { CARD_SORTS, cardFacts, sortLayouts, type CardSort } from "../cards";
@@ -95,6 +96,7 @@ export function ChooseStep() {
         </button>
       </div>
       <p className="private-note">{t("repack.hint")}</p>
+      {(showFacts || live) && <p className="private-note">{t("access.hint")}</p>}
       <div className="layout-cards" role="listbox" aria-label={t("step.choose")}>
         {sortLayouts(layouts, sortBy).map((l) => {
           const f = cardFacts(l, before);
@@ -107,13 +109,14 @@ export function ChooseStep() {
               className={`layout-card${selectedId === l.id ? " on" : ""}`}
               onClick={() => pick(l.id)}
             >
-              {view && <LayoutThumb entry={l} view={view} />}
+              {view && <LayoutThumb entry={l} view={view} area={showFacts ? l.stats : undefined} />}
               <span className="card-title">{t(l.id === best ? "choose.cardBest" : "choose.card", { n: f.roads })}</span>
               {showFacts && <>
               {l.packed && <span className="card-badge">{t("choose.packed")}</span>}
               {f.gain !== null && f.gain > 0 && <span className="card-fact">{t("choose.gain", { n: f.gain })}</span>}
               {f.moved !== null && <span className="card-fact">{t("choose.moved", { n: f.moved })}</span>}
               {f.area && <span className="card-fact">{t("choose.area", { w: f.area[0], h: f.area[1] })}</span>}
+              <RoadAccess stats={l.stats} />
               {f.wasted !== null && f.wasted > 0 && <span className="card-fact">{t("choose.wasted", { n: f.wasted })}</span>}
               {f.freeGain !== null && f.freeGain > 0 && <span className="card-fact">{t("choose.free", { n: f.freeGain })}</span>}
               </>}
@@ -135,14 +138,18 @@ export function ChooseStep() {
           className={`layout-card player${onPlayer ? " on" : ""}`}
           onClick={() => pick("player")}
         >
-          {view && <LayoutThumb entry={null} view={view} />}
+          {view && <LayoutThumb entry={null} view={view} area={showFacts ? before : undefined} />}
           <span className="card-title">{t(city?.start_from === "plan" ? "choose.plan" : "choose.player", { n: before?.roads ?? "–" })}</span>
+          {showFacts && before?.free_rect && before.free_rect[0] > 0 && <>
+            <span className="card-fact">{t("choose.area", { w: before.free_rect[0], h: before.free_rect[1] })}</span>
+            <RoadAccess stats={before} />
+          </>}
         </button>
       </div>
       <RepackPanel view={view} />
       <div className="buildings-layout choose-layout"
         style={view?.width && view.height ? { "--city-shape": view.width / view.height } as CSSProperties : undefined}>
-        <div className="map-box"><CityMap labels={labels} editable={false} tr={t} /></div>
+        <div className="map-box"><CityMap labels={labels} editable={false} tr={t} freeArea={showFacts || live ? after : undefined} /></div>
         <aside className={`changes-panel${showCompare ? "" : " folded"}`}>
           <button type="button" className="compare-toggle" aria-expanded={showCompare}
             onClick={() => setShowCompare(!showCompare)}>

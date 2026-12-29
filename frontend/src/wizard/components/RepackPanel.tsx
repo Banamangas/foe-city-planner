@@ -2,6 +2,7 @@ import type { MapView } from "../../types";
 import { leading, useRepackStore } from "../repackStore";
 import { progressPct, timeLeft } from "../run";
 import { useT } from "../wizardStore";
+import { RoadAccess } from "./RoadAccess";
 import { LayoutThumb } from "./LayoutThumb";
 
 /** The repack in progress: time left and a live picture of every attempt; afterwards, what it gained. */
@@ -41,9 +42,10 @@ export function RepackPanel({ view }: { view: MapView | null }) {
           return (
             <button key={a.attempt} type="button" aria-pressed={on} className={`layout-card${on ? " on" : ""}`}
               onClick={() => setWatch(a.attempt)}>
-              {view && <LayoutThumb entry={a} view={view} width={96} />}
+              {view && <LayoutThumb entry={a} view={view} width={96} area={a.stats} />}
               <span className="card-title">{t("repack.attempt", { n: a.attempt + 1 })}</span>
               <span className="card-fact">{t("repack.facts", { w: a.free_rect[0], h: a.free_rect[1], n: a.wasted_cells })}</span>
+              <RoadAccess stats={a.stats} />
               {a === best && <span className="card-badge">{t("repack.leading")}</span>}
             </button>
           );
