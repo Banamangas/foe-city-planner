@@ -3001,3 +3001,17 @@ When removing a file from history, list `git ls-remote origin` (branches AND tag
   to the best layout and aiming at a new, slightly bigger rectangle gave 374 after 10 idle steps, 368 after 25 (15 adopted).
 - **Rule:** for a local search, log how many steps change nothing and how many results repeat, not only the
   final score. A plateau looks like work.
+
+## 2026-12-29: packing, what else was tried (foeopt/free_space.py)
+- Score = biggest free area minus wasted squares. Screened with 12 attempts on 4 cities, 20 s, one seed.
+- Kept: `symmetry_level` and `cp_model_probing_level` 0. 50% more steps; 907 to 927 over 6 fresh paired 20 s
+  runs on essay and FR16, better in 5.
+- No clear gain: other window sizes, a third window, a shorter solver cap, smaller or bigger aims, no presolve,
+  skipping windows already proven optimal, sometimes carrying on from the present layout.
+- Much worse: `linearization_level = 1` and big windows (6-12).
+- Weaker attempts copying the best one midway: 640 against 592 on the seeds used to choose it, but only 930
+  against 927 on fresh ones. **Rule:** confirm a variant picked from many on seeds it was not picked on.
+- One exact solve of the whole city ("can this rectangle be emptied?") had no answer in 10 s on 12 threads,
+  even for a rectangle known to be possible.
+- Ceiling: darkzig already gathers all 192 of its free squares in one rectangle, FR17 90 of 96. Room is left
+  in essay (about 210 of 249) and FR16 (about 105 of 138).

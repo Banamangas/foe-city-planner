@@ -304,6 +304,10 @@ def _resolve(city: _City, pos: list[Cell], free: set[Cell], far: dict[Cell, int]
     solver.parameters.num_workers = 1
     solver.parameters.random_seed = seed
     solver.parameters.linearization_level = 2   # a packing: the LP guides it well
+    # Preparing such a small model costs more than it saves: half again as many
+    # steps without these two.
+    solver.parameters.symmetry_level = 0
+    solver.parameters.cp_model_probing_level = 0
     if solver.solve(m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
     new = list(pos)
