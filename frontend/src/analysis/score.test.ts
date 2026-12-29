@@ -141,3 +141,27 @@ describe("influence", () => {
       .toEqual({ a: "medium", b: "high", c: "low", d: "noData", e: "ignored" });
   });
 });
+
+it("splits own production from boosts and avoids scoring the same boost twice", () => {
+  const snapshot: Snapshot = { ...data, metrics: ["coins", "Coin %"],
+    boostPeaks: { coins: 20 }, buildings: {
+      1: { era: "IronAge", stats: [1, 1, false, false, [0, 140, 1, 20]], indirect: [0, 20] },
+    }, reference: [[1, 1, false, false, [0, 200, 1, 25]]] };
+  const weights = { coins: 1, "Coin %": 10 };
+  for (const scope of ["city", "catalog"] as const) {
+    const row = rank(map, snapshot, "farm", weights, "total", scope).rows[0];
+    expect(row.total).toBe(70);
+    expect(row.parts.map(p => [p.value, p.points, !!p.indirect])).toEqual([[120, 60, false], [20, 10, true]]);
+    expect(rank(map, snapshot, "raw", { "Coin %": 10 }, "total", scope).rows[0].total).toBe(200);
+  }
+  expect(influence(snapshot, "farm", weights)["boost.coins"]).toBe("low");
+});
+
+it("distinguishes unsupported, ignored and weighted boosts across goods ages", () => {
+  const snapshot: Snapshot = { ...data, metrics: ["goods", "prev_age_goods", "forge_points"],
+    boostPeaks: { prev_age_goods: 8 }, buildings: {}, reference: [[1, 1, false, false, [0, 100, 1, 10, 2, 20]]] };
+  expect(influence(snapshot, "raw", { goods: 1, prev_age_goods: 2, forge_points: 1 }))
+    .toMatchObject({ "boost.goods": "medium", "boost.fp": "noData", "boost.coins": "ignored" });
+  expect(influence(snapshot, "farm", { goods: 1, prev_age_goods: 2 }))
+    .toMatchObject({ "boost.goods": "high", "boost.fp": "ignored" });
+});

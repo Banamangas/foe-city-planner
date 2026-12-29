@@ -15,6 +15,7 @@ from typing import NamedTuple
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
 from foeopt import efficiency, great_buildings, population, production
+from foeopt.production_scores import score_production
 from foeopt.army import CASTLE_COMBAT, army
 from foeopt.expansions import expansions
 import foeopt.loader as loader
@@ -44,11 +45,12 @@ from webapp.runner import JobBusy, JobManager
 _DIST = os.path.join(os.path.dirname(__file__), "dist")
 
 
-class _PopulationCache(NamedTuple):
+class _CityEffects(NamedTuple):
     city_id: str
     revision: str
     bundle: dict
     effects: list[tuple[str, int | None]]
+    monuments: dict
 
 
 def _city_effects(data, layout, catalog, sources=None):
@@ -295,7 +297,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
 
     # Keep only the last city's direct effects. A v3 city ID alone does not
     # distinguish uploads with different eras, levels or bonuses.
-    population_cache = None
+    effect_cache = None
 
     def _layout_choice(data: dict) -> dict:
         """The two layouts of a v3 file whose plan differs from the in-game
@@ -351,8 +353,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         estimate = road_estimate(layout)
         revision = cache.store_city(city_id, payload, buildings,
                                     len(layout.region.cells), estimate, name=name)
-        nonlocal population_cache
-        population_cache = _PopulationCache(city_id, revision, bundle, effects)
+        nonlocal effect_cache
+        effect_cache = _CityEffects(city_id, revision, bundle, effects, monuments)
         if data_dir is not None:
             cache.keep_only_city(city_id)
         return {
@@ -440,13 +442,19 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if "relink" in edits and not isinstance(edits["relink"], dict):
             raise EditError("relink must map removed chain heads to kept heads")
 
+    def _cached_effects(city, bundle):
+        saved = effect_cache
+        if (saved and saved.city_id == city["id"] and saved.revision == city["upload_revision"]
+                and saved.bundle is bundle):
+            return saved
+        return None
+
     def _population(city, report, layout=None):
         # Use the original placements, never totals supplied by a client.
         bundle = loader._bundled_catalog()
         cat = Catalog(bundle)
-        saved = population_cache
-        if (saved and saved.city_id == city["id"] and saved.revision == city["upload_revision"]
-                and saved.bundle is bundle):
+        saved = _cached_effects(city, bundle)
+        if saved:
             effects = saved.effects
         else:
             payload = city["payload"]
@@ -748,6 +756,13 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         payload = app.json.dumps(city, sort_keys=False, separators=(",", ":"))
         return Response(payload, mimetype="application/json")
 
+    def city_monuments(city, bundle):
+        saved = _cached_effects(city, bundle)
+        if saved:
+            return saved.monuments
+        payload = city["payload"]
+        return great_buildings.placed(loader.index_sources(payload), load_layout_from_dict(payload))
+
     @app.get("/api/cities/<city_id>/efficiency")
     def api_efficiency(city_id):
         city = cache.get_city(city_id)
@@ -756,8 +771,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         data = efficiency.active()
         if data is None:
             return jsonify(error="no_statistics"), 503
-        return jsonify(efficiency.project(city, data, city_catalog_defs(city["payload"]),
-                                          loader._bundled_catalog()))
+        payload = city["payload"]
+        bundle = loader._bundled_catalog()
+        projection = efficiency.project(city, data, city_catalog_defs(payload), bundle, reference_ids=True)
+        return jsonify(score_production(city["buildings"], projection, data, city_monuments(city, bundle)))
 
     @app.get("/api/cities/<city_id>/production")
     def api_production(city_id):
@@ -772,8 +789,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if data is None:
             return jsonify(error="no_statistics"), 503
         payload = city["payload"]
-        monuments = great_buildings.placed(loader.index_sources(payload), load_layout_from_dict(payload))
-        projection = efficiency.project(city, data, city_catalog_defs(payload), loader._bundled_catalog())
+        bundle = loader._bundled_catalog()
+        monuments = city_monuments(city, bundle)
+        projection = efficiency.project(city, data, city_catalog_defs(payload), bundle)
         combat = army(city["buildings"], projection, monuments,
                       castle_level=int(level) if level is not None else None)
         return jsonify(metrics=projection["metrics"], army=combat,

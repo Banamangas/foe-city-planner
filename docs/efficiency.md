@@ -20,8 +20,8 @@ breakdown to see how much each stat contributed.
 
 Red means low rank for the selected playstyle, yellow is near the middle and
 green is high. A low rank is a reason to take a closer look. A building may
-still be important to a set or another part of your layout. This view does not change the layout,
-apply city boosts (see [Daily production](production.md)), calculate set bonuses or allocate inventory and kits.
+still be important to a set or another part of your layout. Set bonuses, military multipliers, inventory and kits
+remain outside these scores. The layout search is unchanged.
 
 The coverage count excludes protected buildings. **Show unscored** filters
 the list to buildings that could not be evaluated. Select a row to see why.
@@ -36,7 +36,39 @@ Half or more is High, 15% or more is Medium. Normalised presets scale every
 stat to the same maximum, so their weights compare directly. "No data" marks
 a stat that has a weight but that no compared building provides. Related
 stats share an icon, placed at the strongest one. Select it for the exact
-weights. Production boosts for Forge Points and goods do not count yet.
+weights. Focusing an icon with the keyboard also shows the weights.
+
+## Production in a score
+
+The planner uses the [daily production rules](production.md) for both maps.
+A building gets credit for its own boosted collection and the extra daily
+output it gives other buildings. The breakdown separates those amounts.
+Each extra unit earns the same points as a unit produced directly. Goods
+use the reward age relative to the player. When the age cannot be resolved,
+the planner keeps the original goods stat and flags the estimate.
+
+For example, a producer makes 100 Forge Points, a separate booster adds 20%,
+and a Great Building makes 40. The daily total is 160. The producer receives
+credit for 120 and the booster for 20. Removing both costs 120, since the 20
+is already included in the 120. **Never add removal scores to estimate a
+batch.** The Great Building keeps its 40 in every case.
+
+- The original city is the starting point for every score. Catalogue entries
+  show what one extra copy would add to that city, including its own boost.
+  Only the comparison group changes when you switch between the two views.
+- A boost icon uses the strongest extra output from a placed source or an
+  eligible catalogue copy, scaled with the same resource weight and divisor
+  as the ranking. Goods use the strongest age bucket. A weighted boost with
+  no measurable extra output appears under **No data**. Older statistics
+  without Forge Point and goods boosts show a warning and use base amounts.
+- Coins, supplies and medals also have percentage weights. These apply only
+  if the corresponding production weight is zero. The editor keeps saved
+  weights and the summary shows which ones are active.
+- A connected chain gets credit for one collection per reward age. Members
+  share its rounded production in proportion to their base amounts. If
+  several members give the same boost, they share the extra output on
+  other buildings in proportion to their rates. A shortened chain preview
+  uses those original shares. It does not simulate a new city-wide rate.
 
 ## Connected chains
 

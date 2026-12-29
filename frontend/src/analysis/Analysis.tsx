@@ -7,7 +7,7 @@ import { ScoreControls, ScoreStatus } from "./ScoreControls";
 import { HeatMap } from "./HeatMap";
 import { PresetSummary } from "./PresetSummary";
 import { StatLabel } from "../components/StatIcon";
-import { changeLabel, heat, heatGradient, removalPreview, type Row, type Weights } from "./score";
+import { BOOST_OUTPUTS, changeLabel, heat, heatGradient, removalPreview, type Row, type Weights } from "./score";
 import "./analysis.css";
 
 function Details({ row, head, fmt }: { row: Row; head?: string; fmt: (n: number) => string }) {
@@ -50,9 +50,15 @@ function Details({ row, head, fmt }: { row: Row; head?: string; fmt: (n: number)
         <summary>{t(row.chain ? "ea.ownBreakdown" : "ea.breakdown", { n: row.parts.length })}</summary>
         <table>
           <thead><tr><th>{t("ea.stat")}</th><th>{t("ea.value")}</th><th>{t("ea.points")}</th></tr></thead>
-          <tbody>{row.parts.map(part => <tr key={part.name}>
-            <td><StatLabel name={part.name} label={t("ea.metric." + part.name)} /></td><td>{fmt(part.value)}</td><td>{fmt(part.points)}</td>
-          </tr>)}</tbody>
+          <tbody>{row.parts.map(part => {
+            const metric = t("ea.metric." + part.name);
+            const boost = part.indirect && Object.keys(BOOST_OUTPUTS).find(key => BOOST_OUTPUTS[key].includes(part.name));
+            return <tr key={part.name + (boost || "")}>
+              <td><StatLabel name={boost || part.name} label={boost ? t("ea.indirect", { what: metric }) : metric} />
+                {boost && <small> {t("ea.others")}</small>}</td>
+              <td>{fmt(part.value)}</td><td>{fmt(part.points)}</td>
+            </tr>;
+          })}</tbody>
         </table>
       </details> : <span className="ea-meta">{t("ea.noPoints")}</span>}
     </> : <p>{t("ea." + row.reason)}</p>}

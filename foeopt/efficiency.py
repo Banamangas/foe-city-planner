@@ -215,11 +215,13 @@ def background_refresh() -> None:
         log.warning("Statistics unavailable, keeping the last local copy: %s", exc)
 
 
-def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None = None) -> dict:
+def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None = None,
+            *, reference_ids: bool = False) -> dict:
     """City rows retain their own era, except buildings that upgrade
     automatically: those count at the player's. Each eligible type gets one
     catalog vote. An uploaded city's own definitions may lack the upgrade flag,
-    so `app_catalog` (the app's building list) decides where it has the id."""
+    so `app_catalog` (the app's building list) decides where it has the id.
+    Keep the ID and age until production scoring has joined catalogue boosts."""
     src = city["payload"]
     current = src.get("currentEra")
     entities = src.get("cityData") or src.get("CityMapData") or src.get("entities") or {}
@@ -279,4 +281,4 @@ def project(city: dict, data: dict, definitions: dict, app_catalog: dict | None 
     attach_chains(city, rows, chains)
     return {"version": data["version"], "era": current, "metrics": METRICS,
             "presets": PRESETS, "buildings": rows,
-            "reference": [r[2:] for cid, r in catalog.items() if eligible(cid, r)]}
+            "reference": [r if reference_ids else r[2:] for cid, r in catalog.items() if eligible(cid, r)]}

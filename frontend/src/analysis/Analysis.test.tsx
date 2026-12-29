@@ -350,3 +350,15 @@ it("continues keyboard inspection from the last building after closing details",
   }
   expect(useCityStore.getState().edits).toBe(draft);
 });
+
+it("shows indirect impact and exact resource weights on focus and after edits", async () => {
+  request.mockResolvedValueOnce({ ok: true, json: async () => ({ ...data, boostPeaks: { forge_points: 5 } }) });
+  render(<OpenAnalysis />);
+  const region = within(await screen.findByRole("region", { name: "What this playstyle rewards" }));
+  const bonus = within(region.getByText("Medium").parentElement!).getByRole("button", { name: /Boost given.*Forge Points/i });
+  fireEvent.focus(bonus);
+  expect(region.getByRole("status").textContent).toContain("FPs 1");
+  fireEvent.click(screen.getByText("Edit weights"));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "FPs" }), { target: { value: "0" } });
+  within(region.getByText("Ignored").parentElement!).getByRole("button", { name: /Boost given.*Forge Points/i });
+});

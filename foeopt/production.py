@@ -10,6 +10,7 @@ See docs/production.md.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 from foeopt.efficiency import BOOSTS, ORDER
 from foeopt.great_buildings import is_great_building
@@ -22,7 +23,8 @@ RESOURCES = {
     "goods_unverified": "goods", "guild_goods": "guild_goods", "special_goods": "special_goods",
     "coins": "coins", "supplies": "supplies", "medals": "medals",
 }
-_SNAPSHOT_BOOSTS = dict(zip(BOOSTS, ("fp", "goods", "guild_goods", "special_goods")))
+SNAPSHOT_KINDS = ("fp", "goods", "guild_goods", "special_goods")
+_ZERO_RATES = (0,) * len(BOOSTS)
 _METRIC_BOOSTS = {"Coin %": "coins", "Supplies %": "supplies", "Medal Boost": "medals"}
 _GOODS = {"goods": 0, "next_age_goods": 1, "prev_age_goods": -1}
 _GREAT_BOOSTS = {"money_boost": "coins", "supplies_boost": "supplies",
@@ -61,14 +63,52 @@ def boosted(base: float, percent: float) -> float:
     return math.floor(n + .5) if float(base).is_integer() else n
 
 
-def overview(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> dict:
-    """`projection` is foeopt.efficiency.project for the same buildings, so the
-    era, the exact variant and the chain bonuses match the playstyle scores.
-    `buildings` holds the same numbers per building: raw statistics (pairs of
-    metric index and value), [resource, base, boosted] and the boosts it gives.
-    A chain is rounded as one collection, so its members' shares are not."""
-    player, chains = projection["era"], data.get("chains", {})
-    known = data.get("boosts")
+@dataclass
+class Collections:
+    percent: dict
+    sources: dict
+    unknown: list
+    great: dict
+    amounts: dict
+    exempt: set
+    details: dict
+    members: dict
+    shares: dict
+
+
+def outputs(values, era, player):
+    """Reward keys and actual ages for one building's sparse statistics."""
+    for i, n in zip(values[::2], values[1::2]):
+        key = METRICS[i]
+        if key in _GOODS:
+            offset = _GOODS[key]
+            yield goods_bucket(era, offset, player), _goods_age(era, offset), n
+        elif key in RESOURCES:
+            yield key, None, n
+
+
+def rates(values, data, cid, era, linked=False):
+    for i, n in zip(values[::2], values[1::2]):
+        kind = _METRIC_BOOSTS.get(METRICS[i])
+        if kind and n:
+            yield kind, n
+    if "boosts" not in data:
+        return
+    own = data["boosts"].get(cid, {}).get(era)
+    extra = data.get("chains", {}).get(cid, {}).get("boosts", {}).get(era) if linked else None
+    if own or extra:
+        for kind, n, m in zip(SNAPSHOT_KINDS, own or _ZERO_RATES, extra or _ZERO_RATES):
+            if n + m:
+                yield kind, n + m
+
+
+def exempt_from_boosts(cid):
+    return any(s in cid for s in _NEVER_BOOSTED)
+
+
+def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> Collections:
+    """Group ordinary rewards once by collection and reward age for both views."""
+    player = projection["era"]
     percent = {k: 0 for k in RESOURCES.values() if k}
     sources = {k: [] for k in percent}
     unknown, great = [], {k: 0 for k in RESOURCES}
@@ -111,51 +151,48 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
         era, values = row["era"], row["stats"][-1]
         details[entity] = {"era": era, "stats": values}
         main = row.get("group", entity)
-        if any(s in cid for s in _NEVER_BOOSTED):
+        if exempt_from_boosts(cid):
             exempt.add(entity)
         members[main] = members.get(main, 0) + 1
-        for name, n in ((METRICS[i], n) for i, n in zip(values[::2], values[1::2])):
-            if name in _METRIC_BOOSTS:
-                give(_METRIC_BOOSTS[name], entity, n)
-                continue
-            key, age = name, None
-            if name in _GOODS:
-                key = goods_bucket(era, _GOODS[name], player)
-                age = _goods_age(era, _GOODS[name])
-            if key in collections:
-                amounts = collections[key]
-                amounts[main, age] = amounts.get((main, age), 0) + n
-                # At the last age, current and next rewards share an age.
-                parts = shares[key].setdefault((entity, main), {})
-                parts[age] = parts.get(age, 0) + n
-        if known is not None:
-            own = known.get(cid, {}).get(era, [0] * len(BOOSTS))
-            # A linked piece adds its conditional boosts, like its other bonuses.
-            linked = main != entity
-            extra = chains.get(cid, {}).get("boosts", {}).get(era) if linked else None
-            for name, n, m in zip(BOOSTS, own, extra or [0] * len(BOOSTS)):
-                give(_SNAPSHOT_BOOSTS[name], entity, n + m)
+        for kind, n in rates(values, data, cid, era, main != entity):
+            give(kind, entity, n)
+        for key, age, n in outputs(values, era, player):
+            amounts = collections[key]
+            amounts[main, age] = amounts.get((main, age), 0) + n
+            # At the last age, current and next rewards share an age.
+            parts = shares[key].setdefault((entity, main), {})
+            parts[age] = parts.get(age, 0) + n
 
+    return Collections(percent, sources, unknown, great, collections, exempt, details, members, shares)
+
+
+def overview(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> dict:
+    """`projection` is foeopt.efficiency.project for the same buildings, so the
+    era, the exact variant and the chain bonuses match the playstyle scores.
+    `buildings` holds the same numbers per building: raw statistics (pairs of
+    metric index and value), [resource, base, boosted] and the boosts it gives.
+    A chain is rounded as one collection, so its members' shares are not."""
+    city = collect(buildings, projection, data, monuments)
     resources = []
     for key, kind in RESOURCES.items():
-        amounts = collections[key]
+        amounts = city.amounts[key]
         base = sum(amounts.values())
-        if not base and not great[key]:
+        if not base and not city.great[key]:
             continue
-        rate = 0 if kind is None else percent[kind]
-        if known is None and kind in _SNAPSHOT_BOOSTS.values():
+        rate = 0 if kind is None else city.percent[kind]
+        if "boosts" not in data and kind in SNAPSHOT_KINDS:
             rate = None   # statistics older than boost support
         after = None if rate is None else sum(
-            boosted(value, 0 if main in exempt else rate)
+            boosted(value, 0 if main in city.exempt else rate)
             for (main, _), value in amounts.items())
-        for (entity, main), parts in shares[key].items():
+        for (entity, main), parts in city.shares[key].items():
             # A piece of a chain has no collection of its own: its share is exact.
             own = None if rate is None else sum(
-                n * (100 + (0 if main in exempt else rate)) / 100 if members[main] > 1
-                else boosted(n, 0 if main in exempt else rate) for n in parts.values())
-            details[entity].setdefault("production", []).append([key, sum(parts.values()), own])
-        resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=great[key],
+                n * (100 + (0 if main in city.exempt else rate)) / 100 if city.members[main] > 1
+                else boosted(n, 0 if main in city.exempt else rate) for n in parts.values())
+            city.details[entity].setdefault("production", []).append([key, sum(parts.values()), own])
+        resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=city.great[key],
                               bonus=None if after is None else after - base,
-                              total=None if after is None else after + great[key]))
-    return dict(era=player, resources=resources, unknown=unknown, buildings=details,
-                sources={k: v for k, v in sources.items() if v})
+                              total=None if after is None else after + city.great[key]))
+    return dict(era=projection["era"], resources=resources, unknown=city.unknown, buildings=city.details,
+                sources={k: v for k, v in city.sources.items() if v})
