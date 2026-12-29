@@ -34,6 +34,18 @@ text, and refuses to make a release without one: add a section
   planner removes that plan and explains how to start a new search.
 - **Keyboard navigation.** Closing Great Building details or the city
   analysis returns you to the button you used to open it.
+- **Your free squares, in one place.** For searches of 5 minutes or more,
+  the planner uses up to 15 seconds of the time left to group empty squares
+  without changing your roads. You keep the layouts it already found even
+  if it cannot group the squares.
+- **More time for it if you want.** Turn on "More time to group free space"
+  before you start, then pick 30 seconds, 1 minute, 2 minutes or your own time.
+  It is added after the search. It helps most in cities with a lot of free
+  squares, and it also works with shorter searches.
+- **Pick by free area.** Each layout shows its biggest free area, and you can
+  sort by it. Layouts made by this new step are marked "Free space grouped".
+- **Clearer run options.** "Use the whole computer" is now a switch next to the
+  new one, and the total time shows above the Start button.
 
 ## v1.1.4
 

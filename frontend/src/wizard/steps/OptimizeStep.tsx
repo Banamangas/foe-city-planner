@@ -4,9 +4,11 @@ import { PreviewStatus, useEditPreview, canSubmitEdits } from "../../components/
 import { forServer } from "../../edits";
 import { useCityStore } from "../../stores/cityStore";
 import {
-  afterRun, buildOptimizeBody, CUSTOM_MAX, CUSTOM_MIN, DEFAULT_MINUTES, PHASE_STEPS, phaseIndex,
-  progressPct, RUN_PRESETS_MIN, runKey, startDecision, timeLeft,
+  afterRun, buildOptimizeBody, CUSTOM_MAX, CUSTOM_MIN, DEFAULT_MINUTES, DEFAULT_PACK_S,
+  PACK_INCLUDED_FROM_MIN, PHASE_STEPS, phaseIndex, progressPct, RUN_PRESETS_MIN, runKey,
+  startDecision, timeLeft,
 } from "../run";
+import { PackTime, RunOption } from "../components/RunOptions";
 import { setRunningFlag } from "../desktop";
 import { StepNav } from "../StepNav";
 import { LiveTrace, RunSummary } from "../components/RunTraceView";
@@ -57,6 +59,8 @@ export function OptimizeStep() {
   const [custom, setCustom] = useState(false);
   const [machine, setMachine] = useState<MachineInfo | null>(null);
   const [allCores, setAllCores] = useState(false);
+  const [packMore, setPackMore] = useState(false);
+  const [packS, setPackS] = useState(DEFAULT_PACK_S);
   const [best, setBest] = useState<Record<string, unknown> | null>(null);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -84,6 +88,9 @@ export function OptimizeStep() {
     };
   }, []);
 
+  const packExtraS = packMore ? packS : 0;
+  const totalS = minutes * 60 + packExtraS;
+  const packIncluded = minutes >= PACK_INCLUDED_FROM_MIN;
   const running = run?.state === "running";
   const current = useResultsAreCurrent();
   const invalidateRun = useWizardStore((s) => s.invalidateRun);
@@ -164,6 +171,7 @@ export function OptimizeStep() {
           setReport({
             trace, elapsed: d.elapsed ?? timeBoxS, stopped: !!d.stopped,
             probed: probedCount(d.result), startRoads: useCityStore.getState().city?.stats?.roads ?? null,
+            packing: d.result?.packing ?? null,
           });
         }
         setRun({ state, stopped: !!d.stopped, elapsed: d.elapsed ?? timeBoxS, error: d.error ?? null });
@@ -184,6 +192,7 @@ export function OptimizeStep() {
       edits: forServer(edits),
       keepUnconnected: keepUnconnected ?? [],
       allCores,
+      packExtraS,
     });
     if (state.editReport) body.preview_id = state.editReport.preview_id;
     let r = await apiOptimizeResult(body);
@@ -223,10 +232,11 @@ export function OptimizeStep() {
     setRun({
       jobId: r.job_id,
       key: runKey(city.city_id, edits, keepUnconnected ?? []),
-      state: "running", stopped: false, elapsed: 0, timeBoxS: minutes * 60,
+      state: "running", stopped: false, elapsed: 0, timeBoxS: totalS,
       phase: null, maxPhaseIdx: 0, layoutsFound: 0, error: null, trace: null,
+      packs: packIncluded || packExtraS > 0,
     });
-    attach(r.job_id, minutes * 60);
+    attach(r.job_id, totalS);
   };
 
   const copy = async (details: string) => {
@@ -303,15 +313,32 @@ export function OptimizeStep() {
                 {t("run.machine", { cpus: machine.logical_cpus ?? machine.threads, threads: machine.threads })}
               </p>
               {machine.reduced && <p className="cascade-note">{t("run.reduced")}</p>}
-              {(machine.all_cores_threads ?? 0) > machine.threads && (
-                <label className="run-all-cores">
-                  <input type="checkbox" checked={allCores} onChange={(e) => setAllCores(e.target.checked)} />
-                  {" "}{t("run.allCores", { threads: machine.all_cores_threads ?? machine.threads })}
-                </label>
-              )}
               {machine.warn && <p className="cascade-note">{t("run.warn")}</p>}
             </div>
           )}
+          <h3>{t("run.options")}</h3>
+          <div className="run-options">
+            <RunOption
+              title={t("run.packMore")}
+              hint={`${t("run.packHint")} ${t(packIncluded ? "run.packIncluded" : "run.packSkipped")}`}
+              checked={packMore}
+              onChange={setPackMore}
+            >
+              <PackTime seconds={packS} onChange={setPackS} />
+            </RunOption>
+            {machine && (machine.all_cores_threads ?? 0) > machine.threads && (
+              <RunOption
+                title={t("run.allCoresTitle")}
+                hint={t("run.allCores", { threads: machine.all_cores_threads ?? machine.threads })}
+                checked={allCores}
+                onChange={setAllCores}
+              />
+            )}
+          </div>
+          <p className="run-total" data-testid="run-total">
+            {t("run.total")} <strong>{timeLeft(0, totalS)}</strong>
+            {packExtraS > 0 && ` (${t("run.totalParts", { search: timeLeft(0, minutes * 60), pack: timeLeft(0, packExtraS) })})`}
+          </p>
           <button
             type="button"
             className="btn primary"
@@ -336,6 +363,7 @@ export function OptimizeStep() {
           </div>
           <ul className="phase-list">
             {PHASE_STEPS.map((p, i) => {
+              if (p.key === "phase.packing" && !run.packs) return null;
               const status = i < run.maxPhaseIdx ? "done" : i === run.maxPhaseIdx ? "current" : "upcoming";
               const mark = status === "done" ? "✓" : status === "current" ? "▶" : "○";
               return (

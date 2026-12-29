@@ -13,7 +13,7 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
 | [v1.1.2](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.2) | Chains, offline upgrade and one-piece comparison | Published | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) |
 | v1.1.3 | Regression checks, square counts and the 24h production fix | [Tagged](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.3) at b35ecb0 | Verify published downloads |
-| v1.2.0 | Great Buildings, population, bulk edits, boosted totals and step 1–2 views | Great Building inspection and population estimates merged, bulk additions and storage in review | v1.1.3 and game evidence |
+| v1.2.0 | Great Buildings, population, bulk edits, boosted totals, step 1–2 views and grouped free space | Great Building inspection, population estimates, bulk additions and storage merged, free-space grouping in review | v1.1.3 and game evidence |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
 | v1.5.0 | Joint allocation of buildings, upgrades and selection kits | Planned | Inventory and verified kit rules |
@@ -149,6 +149,15 @@ Start with Great Building inputs and population. Develop quantity controls in pa
 
 - [ ] **LAND-01** On the step 1 map, outline the verified expansion grid and show unlocked, locked but available, blocked and unknown areas with a legend. Compute remaining expansions using the region boundary, rectangle union and validated grid rules. Separate remaining possible locations from currently unlockable entitlements. If entitlement data is missing, label it unknown.
 - [ ] **LAND-02** Test the INPUT-06 pair, zero coordinates, mixed-size and overlapping rectangles, irregular edges, fully expanded cities and missing boundaries. Unlocking one confirmed plot must reduce the remaining count by one. Keep the overlay read-only. Verify identical solver inputs, roads and export geometry with it on or off.
+
+### Group the free space
+
+Requested outside the original sequence. It works on the final layout, after the road search.
+
+- [x] **PACK-01** Repack the best layout with its roads fixed so the free squares form one large area. Keep every road need, two-lane path and chain link. Never lose the search's own layouts if this step fails. Code in [free_space.py](../foeopt/free_space.py).
+- [x] **PACK-02** Use up to 15 seconds of the time remaining on runs of 5 minutes or more, including layout selection. Offer extra time behind a switch (30 s, 1 min, 2 min or custom), added after the run.
+- [x] **PACK-03** Show each layout's biggest free rectangle, sort by it and mark packed layouts. Turn the whole-computer checkbox into a matching switch.
+- [ ] **PACK-04** Say whether the free area can be reached from a road. Many buildings need one, and a tight road network often has no frontage left.
 
 Exit when a batch can be entered, inspected, undone, saved, restored and exported with consistent counts and no negative population at any required step. Confirm the step 1 overview against a hand-calculated city and show the matching step 2 breakdown on both maps.
 
@@ -323,3 +332,10 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | 50 | 50 added | 4.05 ms | 6.00 ms | 63.9 KiB |
 | 50 + 50, same ID | 100 added | 12.63 ms | 18.85 ms | 122.5 KiB |
 | 51 or 999, single row | Rejected | — | — | — |
+
+### Free-space grouping
+
+| Date | Tasks | State and evidence | Next step |
+| --- | --- | --- | --- |
+| 2026-12-28 | PACK-01–03 | Built on a88d3d2. 30 local exports, 15 s, 2 threads: the biggest free rectangles add up to 1,375 squares instead of 503, better in 24 cities, every layout legal with identical roads. Nine saved planner results: 261 to 571. A 5-minute run in the browser ended at 4:57. Checked in English and French at 390 and 1000 px. | Review, then PACK-04. |
+| 2026-12-29 | PACK-01–02 review | Reproduced loss of a completed search on a ranking exception in #63. Kept its legal layout and tested expired, short and extended budgets. An expired 300 s run now grants 0 s of automatic packing instead of 5 s. | Check road access separately under PACK-04. |

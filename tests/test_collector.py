@@ -59,14 +59,28 @@ def test_cap_keeps_lowest_road_counts():
     assert c.count == 3
 
 
-def test_entries_sorted_by_roads_then_order_found():
+def test_entries_sorted_by_roads_then_biggest_free_area():
     c = _collector()
     c.offer(_city(6), 6, 6)
     c.offer(_city(4), 4, 4)
     c.offer(_city(6, house_x=8), 6, 6)
     es = c.entries()
     assert [len(e["roads"]) for e in es] == [4, 6, 6]
-    assert es[1]["id"] < es[2]["id"]
+    # Same roads: the bigger free rectangle comes first, whatever was found first.
+    areas = [w * h for w, h in (e["stats"]["free_rect"] for e in es[1:])]
+    assert areas == sorted(areas, reverse=True)
+
+
+def test_packed_layout_enters_a_full_store_and_stays():
+    c = _collector(cap=2)
+    for hx in (6, 5):
+        assert c.offer(_city(4, house_x=hx), 4, 4) is not None
+    tie = _city(4, house_x=4)
+    assert c.offer(tie, 4, 4) is None                    # an ordinary tie is refused
+    packed = c.offer(tie, 4, 4, packed=True)
+    assert packed["packed"] is True and len(c.entries()) == 2
+    assert c.offer(_city(3, house_x=5), 3, 3) is not None    # evicts the other one
+    assert packed["id"] in {e["id"] for e in c.entries()}
 
 
 def test_collector_entries_carry_edit_info():

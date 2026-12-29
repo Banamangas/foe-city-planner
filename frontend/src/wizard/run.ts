@@ -1,10 +1,19 @@
 import type { Edits } from "../types";
+import { sortLayouts } from "./cards";
 import type { LayoutEntry } from "./types";
 
 export const RUN_PRESETS_MIN = [2, 5, 15];
 export const DEFAULT_MINUTES = 5;
 export const CUSTOM_MIN = 1;
 export const CUSTOM_MAX = 120;
+
+/** Extra seconds for grouping the free space, on top of the search. */
+export const PACK_PRESETS_S = [30, 60, 120];
+export const DEFAULT_PACK_S = 60;
+export const PACK_MIN_S = 10;
+export const PACK_MAX_S = 1800;
+/** Runs this long already spend their last seconds on it (webapp/runner.py PACKING_MIN_BOX_S). */
+export const PACK_INCLUDED_FROM_MIN = 5;
 
 /** The checklist shown during a run; each step covers some server phases (null = before any phase). */
 export const PHASE_STEPS: { key: string; phases: (string | null)[] }[] = [
@@ -13,6 +22,7 @@ export const PHASE_STEPS: { key: string; phases: (string | null)[] }[] = [
   { key: "phase.fitting", phases: ["objective_polish", "union_polish", "rebased_polish"] },
   { key: "phase.trying", phases: ["mutation_polish", "seed_polish"] },
   { key: "phase.finishing", phases: ["exact"] },
+  { key: "phase.packing", phases: ["packing"] },
 ];
 
 /** The checklist step of `phase`; never goes backwards, unknown phases keep `previousMax`. */
@@ -40,10 +50,13 @@ export function buildOptimizeBody(a: {
   edits: Edits;
   keepUnconnected: number[];
   allCores?: boolean;
+  /** Extra seconds for grouping the free space; 0 or absent = none. */
+  packExtraS?: number;
 }): Record<string, unknown> {
   return {
     ...a.best,
     ...(a.allCores ? { all_cores: true } : {}),
+    ...(a.packExtraS ? { packing_extra: a.packExtraS } : {}),
     city_id: a.cityId,
     time_box: a.minutes * 60,
     edits: a.edits,
@@ -75,7 +88,7 @@ export function runKey(cityId: string, edits: Edits, keepUnconnected: number[]):
  *  so long runs do not grow the saved session without end. */
 export const MAX_LAYOUTS = 30;
 
-/** Unique by id (incoming wins), sorted by roads then id, so the order is stable while layouts
+/** Unique by id (incoming wins), sorted by roads, biggest free area, then id, so the order is stable while layouts
  *  stream in; trimmed to the best MAX_LAYOUTS, always keeping `keepId` (the player's pick). */
 export function mergeLayouts(
   existing: LayoutEntry[],
@@ -85,7 +98,7 @@ export function mergeLayouts(
   const byId = new Map<number, LayoutEntry>();
   for (const e of existing) byId.set(e.id, e);
   for (const e of incoming) byId.set(e.id, e);
-  const sorted = [...byId.values()].sort((a, b) => a.stats.roads - b.stats.roads || a.id - b.id);
+  const sorted = sortLayouts([...byId.values()], "roads");
   if (sorted.length <= MAX_LAYOUTS) return sorted;
   const kept = sorted.slice(0, MAX_LAYOUTS);
   if (typeof keepId === "number" && !kept.some((e) => e.id === keepId)) {
