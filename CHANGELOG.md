@@ -28,8 +28,14 @@ text, and refuses to make a release without one: add a section
   it could not fully count.
 - **See your army bonuses.** Step 1 adds up attack and defense for your
   attacking and defending armies, with separate columns for Guild
-  Battlegrounds, Guild Expedition and Quantum Incursions. Great Building
-  multipliers are listed but not added in yet.
+  Battlegrounds, Guild Expedition and Quantum Incursions. The estimates for
+  Battlegrounds and Expedition include your base bonuses and the applicable
+  Great Building multipliers. Choose **Show separate bonuses** to see how
+  much each mode adds before multipliers.
+- **Recognize your bonuses at a glance.** The planner uses in-game icons
+  even offline, including the icons for Great Building multipliers. Choose
+  **Show names** to keep the labels visible. The planner remembers your
+  choice. French labels now match the website more closely.
 - **See your expansions.** A small map in step 1 shows which expansions you
   have and how many are left.
 - **Know what each playstyle rewards.** Icons under the playstyle menu show

@@ -215,6 +215,6 @@ export function changeLabel(before: number, after: number, fmt: (n: number) => s
   const relative = percent && before > 0;
   const delta = relative ? (after - before) / before * 100 : after - before;
   const amount = fmt(Math.abs(delta));
-  const sign = amount === fmt(0) ? "" : delta > 0 ? "+" : "−";
+  const sign = amount === fmt(0) || (relative && delta > 0) ? "" : delta > 0 ? "+" : "−";
   return sign + amount + (relative ? "%" : "");
 }

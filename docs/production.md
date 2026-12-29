@@ -49,13 +49,30 @@ needs an in-game comparison.
 
 ## Army bonuses
 
-The next card adds up the attack and defense percentages of ordinary
-buildings, connected chain pieces and Great Buildings, for the attacking and
-the defending army. Bonuses that work everywhere and bonuses tied to Guild
-Battlegrounds, Guild Expedition or Quantum Incursions stay in separate
-columns. Great Building multipliers are listed below the table and not
-applied, because their formula has not been checked against the game.
-The code is in [army.py](../foeopt/army.py).
+The [army overview](../foeopt/army.py) estimates attack and defence separately
+for each army. **Show separate bonuses** displays each source column before
+multipliers. The response retains these values in `army.bonuses`, the individual
+Great Building multipliers in `army.multipliers` and the estimates in `army.totals`.
+
+- Base uses the global bonus and global multiplier.
+- Guild Battlegrounds and Guild Expedition each start from the original base
+  bonus plus their own bonus. Apply the sum of the global and mode-specific
+  multipliers once. For example, 10,000% base and 5,000% GBG with multipliers
+  of 5% and 10% give 15,000% × 1.15 = 17,250%.
+- Quantum Incursions uses only its own bonuses and multipliers.
+
+The table displays up to two decimal places. In-game rounding and the combined
+multiplier case still need a comparison. The estimates do not change scores.
+
+## Icons and names
+
+The planner bundles the in-game PNGs from the website’s
+[stat icons](https://github.com/Banamangas/foe-website/tree/f0d22309fabeb5367a134412e21f35c677b2a6e2/public/assets/icons)
+and [Great Building bonuses](https://github.com/Banamangas/foe-website/tree/f0d22309fabeb5367a134412e21f35c677b2a6e2/assets/great-buildings/images).
+The [icon mapping](../frontend/src/components/StatIcon.tsx) keeps multipliers
+separate by army, bonus and mode. Unknown effects retain a text label.
+Select **Show names** on the overview or beside a playstyle to keep names
+visible across the planner. The preference is saved on this device.
 
 ## Building details
 

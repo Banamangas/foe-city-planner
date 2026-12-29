@@ -13,8 +13,8 @@ The road solver receives the same geometry as before.
 ## Reading an effect
 
 - Keep `category`, `type`, `target` and `multiplier` together. For example, an
-  attacking army bonus in Guild Battlegrounds cannot be combined with a global
-  bonus or a multiplier. A reported critical hit chance is a conditional power.
+  Guild Battlegrounds attack bonus stays separate from a global bonus or
+  multiplier until the [army overview](production.md#army-bonuses) calculates totals. A reported critical hit chance is a conditional power.
 - Use `value` with `unit` and the optional `amount` with `amount_unit`.
   An amount of −1 is absent. Zero remains zero. For Blue Galaxy, the amount
   is the number of collections and the value is a percentage. For Temple of

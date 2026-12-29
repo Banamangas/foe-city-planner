@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { GreatBuilding, GreatEffect, LoadResponse } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
 import { useModalDialog } from "./useModalDialog";
+import { effectIcon, StatLabel } from "./StatIcon";
 import "./greatBuildings.css";
 
 type T = ReturnType<typeof useT>;
@@ -23,7 +24,7 @@ function Effect({ effect, quantity, t }: { effect: GreatEffect; quantity: Quanti
   return (
     <li>
       <div className="gb-value">
-        <span>{label("gb.effect.", type)}</span>
+        <StatLabel name={effectIcon(type, target, multiplier)} label={label("gb.effect.", type)} />
         <strong>{quantity(value, unit)}</strong>
       </div>
       <div className="gb-meta">

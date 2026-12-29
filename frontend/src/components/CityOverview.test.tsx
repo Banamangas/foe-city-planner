@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as api from "../api";
 import type { Expansions, LoadResponse } from "../types";
@@ -12,17 +12,23 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const zero = () => ({ "Red Attack": [0, 0], "Red Defense": [0, 0], "Blue Attack": [0, 0], "Blue Defense": [0, 0] });
 
-it("adds buildings and Great Buildings per mode and only lists multipliers", async () => {
+it("shows effective percentages and the original multiplier with its own icon", async () => {
   vi.spyOn(api, "apiProduction").mockResolvedValue({ army: {
     bonuses: { all: { ...zero(), "Red Attack": [1000, 250] }, battleground: { ...zero(), "Red Attack": [40, 0] },
       guild_expedition: zero(), guild_raids: zero() },
+    totals: { all: { "Red Attack": 1250 }, battleground: { "Red Attack": 1431.9 },
+              guild_expedition: { "Red Attack": 1250 }, guild_raids: {} },
     multipliers: [{ entity: "7", type: "attack_boost", mode: "battleground", value: 11 }],
   } } as never);
   const ui = render(<ArmySummary city={{ city_id: "a", buildings: [{ entity_id: 7, name: "Tower" }] } as unknown as LoadResponse} />);
   await screen.findByRole("table");
   expect([...ui.container.querySelectorAll("tbody tr:first-child td")].map((e) => e.textContent))
-    .toEqual(["+1,250%", "+40%", "—", "—"]);
-  expect(ui.container.querySelector("li")!.textContent).toMatch(/^Tower: .*Guild Battlegrounds · \+11%$/);
+    .toEqual(["1,250%", "1,431.9%", "1,250%", "—"]);
+  expect(ui.container.querySelector("li")!.textContent).toMatch(/Tower.*Guild Battlegrounds · 11%/);
+  expect(ui.container.querySelector("li img")?.getAttribute("src")).toContain("att_boost_attacker_gbg_multiplier");
+  fireEvent.click(screen.getByText("Show separate bonuses"));
+  expect([...ui.container.querySelectorAll("tbody tr:first-child td")].map(e => e.textContent))
+    .toEqual(["1,250%", "40%", "—", "—"]);
 });
 
 const land = (expansions?: Expansions | null) => render(<ExpansionMap city={{ expansions } as LoadResponse} />);

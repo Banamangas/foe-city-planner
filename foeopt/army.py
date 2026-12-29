@@ -1,8 +1,7 @@
 """Army bonuses of a loaded city, by army and by game mode.
 
-Only additive percentages are summed. Great Building multipliers are listed as
-exported: how the game combines them is not confirmed yet, so nothing here is
-an effective total. See docs/production.md.
+Keep source bonuses separate from estimated totals. GBG and GE inherit
+unmultiplied base stats. Quantum Incursions has its own army.
 """
 from __future__ import annotations
 
@@ -29,6 +28,7 @@ def army(buildings: list[dict], projection: dict, monuments: dict) -> dict:
     """`bonuses[mode][channel]` is [ordinary buildings, Great Buildings]."""
     bonuses = {mode: {c: [0, 0] for c in CHANNELS} for mode in MODES}
     multipliers = []
+    rates = {mode: dict.fromkeys(CHANNELS, 0) for mode in MODES}
     for b in buildings:
         entity = str(b["entity_id"])
         if is_great_building(b["cityentity_id"], b.get("type", "")):
@@ -37,6 +37,8 @@ def army(buildings: list[dict], projection: dict, monuments: dict) -> dict:
                 if e["type"] not in EFFECTS or e["unit"] != "percent":
                     continue
                 if e["multiplier"]:
+                    for channel in EFFECTS[e["type"]]:
+                        rates[e["target"]][channel] += e["value"]
                     multipliers.append(dict(entity=entity, type=e["type"], mode=e["target"], value=e["value"]))
                     continue
                 for channel in EFFECTS[e["type"]]:
@@ -47,4 +49,15 @@ def army(buildings: list[dict], projection: dict, monuments: dict) -> dict:
             if METRICS[i] in _CELLS:
                 mode, channel = _CELLS[METRICS[i]]
                 bonuses[mode][channel][0] += n
-    return dict(bonuses=bonuses, multipliers=multipliers)
+
+    # Combine the rates before scaling. The already boosted base total must
+    # never enter the calculation for another mode.
+    totals = {}
+    for mode in MODES:
+        scopes = ("all", mode) if mode in ("battleground", "guild_expedition") else (mode,)
+        totals[mode] = {}
+        for channel in CHANNELS:
+            amount = sum(sum(bonuses[m][channel]) for m in scopes)
+            percent = sum(rates[m][channel] for m in scopes)
+            totals[mode][channel] = amount * (100 + percent) / 100
+    return dict(bonuses=bonuses, multipliers=multipliers, totals=totals)

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { LoadResponse } from "../types";
 import { useProduction } from "../useProduction";
-import { StatIcon } from "./StatIcon";
+import { StatLabel, StatNamesToggle } from "./StatIcon";
 import { useT, useWizardStore } from "../wizard/wizardStore";
 import "./productionSummary.css";
 
@@ -14,6 +14,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
     const short = new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 });
     return (n: number) => (Math.abs(n) >= 1e6 ? short : whole).format(n);
   }, [lang]);
+  const percent = useMemo(() => new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 2 }), [lang]);
   const data = useProduction(city);
   const byId = useMemo(() => new Map(city.buildings.map((b) => [String(b.entity_id), b.name])), [city]);
   /** Names with their number of copies, the most frequent first. */
@@ -25,7 +26,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
 
   return (
     <section className="production-summary" aria-label={t("prod.title")}>
-      <header><strong>{t("prod.title")}</strong><span>{t("population.estimate")}</span></header>
+      <header><strong>{t("prod.title")}</strong><span>{t("population.estimate")}</span>{data && <StatNamesToggle />}</header>
       {data === undefined && <p>{t("prod.loading")}</p>}
       {data === null && <p>{t("prod.unavailable")}</p>}
       {data && <>
@@ -40,10 +41,10 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
           <tbody>
             {data.resources.map((r) => (
               <tr key={r.key}>
-                <th scope="row"><StatIcon name={r.key} /> {t(`prod.${r.key}`)}</th>
+                <th scope="row"><StatLabel name={r.key} label={t(`prod.${r.key}`)} /></th>
                 <td data-label={t("prod.base")}>{format(r.base)}</td>
                 <td data-label={t("prod.boost")}>
-                  {r.percent === null ? "?" : r.boost === null || !r.percent ? "—" : `+${format(r.percent)}%`}
+                  {r.percent === null ? "?" : r.boost === null || !r.percent ? "—" : percent.format(r.percent / 100)}
                 </td>
                 <td data-label={t("prod.great")}>{r.great ? format(r.great) : "—"}</td>
                 <td data-label={t("prod.total")} className="prod-total">{r.total === null ? "?" : format(r.total)}</td>
@@ -62,9 +63,9 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
                 byName.set(name, [n + 1, sum + value]);
               }
               return <div key={kind}>
-                <strong>{t(`prod.boost.${kind}`)}</strong>
+                <StatLabel name={"boost." + kind} label={t(`prod.boost.${kind}`)} />
                 <ul>{[...byName].sort((a, b) => b[1][1] - a[1][1]).map(([name, [n, sum]]) => (
-                  <li key={name}>{name}{n > 1 && ` × ${n}`}: +{format(sum)}%</li>
+                  <li key={name}>{name}{n > 1 && ` × ${n}`}: {percent.format(sum / 100)}</li>
                 ))}</ul>
               </div>;
             })}

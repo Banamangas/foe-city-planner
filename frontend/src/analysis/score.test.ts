@@ -117,7 +117,8 @@ it("rescores only the chain that planned removals shorten", () => {
 
 it("formats efficiency changes without dividing by zero or reversing negative baselines", () => {
   const fmt = new Intl.NumberFormat("fr", { maximumFractionDigits: 2 }).format;
-  expect(changeLabel(80, 90, fmt, true)).toBe("+12,5%");
+  expect(changeLabel(80, 90, fmt, true)).toBe("12,5%");
+  expect(changeLabel(80, 70, fmt, true)).toBe("−12,5%");
   expect(changeLabel(0, 0, fmt, true)).toBe("0");
   expect(changeLabel(0, 5, fmt, true)).toBe("+5");
   expect(changeLabel(-2, -1, fmt, true)).toBe("+1");

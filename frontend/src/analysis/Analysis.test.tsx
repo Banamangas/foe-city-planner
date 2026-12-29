@@ -88,11 +88,11 @@ it("reranks the original city locally and explains unscored tiles", async () => 
 it("persists changed weights and restores defaults", async () => {
   render(<OpenAnalysis />);
   fireEvent.click(await screen.findByText("Edit weights"));
-  fireEvent.change(screen.getByLabelText("FPs"), { target: { value: "2.5" } });
+  fireEvent.change(screen.getByRole("spinbutton", { name: "FPs" }), { target: { value: "2.5" } });
   fireEvent.click(screen.getByText("Apply"));
   screen.getByText("Balanced farmer *");
   fireEvent.click(screen.getByText("Edit weights"));
-  expect((screen.getByLabelText("FPs") as HTMLInputElement).value).toBe("2.5");
+  expect((screen.getByRole("spinbutton", { name: "FPs" }) as HTMLInputElement).value).toBe("2.5");
   fireEvent.click(screen.getByText("Reset preset"));
   fireEvent.click(screen.getByText("Apply"));
   screen.getByText("Balanced farmer");
@@ -170,11 +170,11 @@ it("shows details with the mouse or the keyboard without storing anything", asyn
   const draft = useCityStore.getState().edits;
   await act(async () => {});
   fireEvent.keyDown(canvas, { key: "ArrowRight" });
-  screen.getByText(/Forge Points 10 → 12/);
+  screen.getByText(/10 → 12/);
   fireEvent.keyDown(canvas, { key: "Enter" });
   let dialog = within(screen.getByRole("dialog", { name: "Farm" }));
-  dialog.getByText("Population");
-  dialog.getByText("+5%");
+  dialog.getByTitle("Population");
+  dialog.getByText("5%");
   fireEvent.click(dialog.getByText("Close"));
   fireEvent.click(screen.getByText("See details"));
   click(450);
@@ -229,7 +229,7 @@ it("paints the same ranks as the dialog and lets players remove and restore the 
   expect(tile(0).getAttribute("fill")).toBe(tiles.get(0)?.color);
   dialog.getByText("Compared with 2 buildings and chains");
   fireEvent.click(dialog.getByText("Edit weights"));
-  fireEvent.change(dialog.getByLabelText("FPs"), { target: { value: "10" } });
+  fireEvent.change(dialog.getByRole("spinbutton", { name: "FPs" }), { target: { value: "10" } });
   fireEvent.click(dialog.getByText("Apply"));
   fireEvent.click(dialog.getByText(/Close/));
   expect(tiles.get(0)?.color).toBe(heat(0));
