@@ -11,6 +11,7 @@ import { CARD_SORTS, cardFacts, sortLayouts, type CardSort } from "../cards";
 import { leading, useRepackStore } from "../repackStore";
 import { DEFAULT_PACK_S } from "../run";
 import { statRows } from "../stats";
+import { useSavedFlag } from "../useSavedFlag";
 import type { LayoutEntry } from "../types";
 import { useT, useWizardStore } from "../wizardStore";
 
@@ -32,8 +33,8 @@ export function ChooseStep() {
   const onPlayer = selectedId === "player";
   const entry = selected;
 
-  const [showFacts, setShowFacts] = useState(false);
-  const [showCompare, setShowCompare] = useState(true);
+  const [showFacts, setShowFacts] = useSavedFlag("foeopt.choose.details", false);
+  const [showCompare, setShowCompare] = useSavedFlag("foeopt.choose.compare", true);
   const [repackS, setRepackS] = useState(DEFAULT_PACK_S);
   const repack = useRepackStore();
   const repacking = repack.starting || repack.jobId !== null;

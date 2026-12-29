@@ -17,7 +17,7 @@ text, and refuses to make a release without one: add a section
   in step 4 tells you how many unusable squares each layout has left.
 - **A bigger map in step 4.** Layout cards show only the picture and the road
   count until you press **Show details**. Fold the before and after table to
-  the side to give the map its room.
+  the side to give the map its room. The app remembers both choices.
 - **More layouts are packed.** Searches of 5 minutes or more now also pack
   layouts with up to 3 more roads, if your computer has threads to spare. You
   only see one when its free space beats every layout with fewer roads.

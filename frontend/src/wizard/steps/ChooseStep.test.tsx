@@ -17,6 +17,7 @@ const mk = (id: number, roads: number): LayoutEntry => ({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   useWizardStore.getState().reset();
   useWizardStore.getState().setLang("en");
   useCityStore.setState({ city: { city_id: "c1", stats: stats(92), map_view: { origin: [0, 0], cell: 1, palette: {} } } as any });
@@ -82,6 +83,16 @@ describe("ChooseStep", () => {
     expect(screen.queryByRole("table")).toBeNull();
     fireEvent.click(toggle);
     expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+  });
+
+  it("remembers the folded panel and the shown details on the next visit", () => {
+    const first = render(<ChooseStep />);
+    fireEvent.click(screen.getByRole("button", { name: "Before → after" }));
+    fireEvent.click(screen.getByText("Show details"));
+    first.unmount();
+    render(<ChooseStep />);
+    expect(screen.getByRole("button", { name: "Before → after" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("Hide details")).toBeTruthy();
   });
 
   it("disables Next on the player's card", () => {
