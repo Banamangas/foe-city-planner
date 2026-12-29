@@ -125,11 +125,15 @@ function AddBuildings() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    if (q.trim().length < 2) { setResults([]); return; }
+    setResults([]);
+    if (q.trim().length < 2) return;
+    let stale = false;
     const timer = setTimeout(() => {
-      apiCatalog(q, city.city_id).then((r) => setResults(r.results)).catch((e) => setErr(String(e)));
+      apiCatalog(q, city.city_id)
+        .then((r) => { if (!stale) setResults(r.results); })
+        .catch((e) => { if (!stale) setErr(String(e)); });
     }, 250);
-    return () => clearTimeout(timer);
+    return () => { stale = true; clearTimeout(timer); };
   }, [q, city.city_id]);
 
   const mains = useMemo(
@@ -176,7 +180,7 @@ function AddBuildings() {
         <input type="number" min={1} max={max} step={1} value={count} onChange={(e) => setCount(e.target.value)} />
       </label>
       <input placeholder="search the catalog (name or id)…" value={q}
-        onChange={(e) => { setQ(e.target.value); setPicked(null); }} />
+        onChange={(e) => { setQ(e.target.value); setPicked(null); setLinkTo(""); setErr(""); }} />
       {!picked && results.length > 0 && (
         <div className="btable">
           {results.map((r) => (
@@ -217,7 +221,7 @@ function AddBuildings() {
           )}
           <div className="row">
             <button onClick={addPicked}>Add</button>
-            <button onClick={() => setPicked(null)}>Cancel</button>
+            <button onClick={() => { setPicked(null); setLinkTo(""); }}>Cancel</button>
           </div>
         </div>
       )}

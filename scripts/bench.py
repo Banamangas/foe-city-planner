@@ -117,6 +117,8 @@ def search_kwargs(over: dict, box: float) -> dict:
     pitches = opts.get("lane_pitches")
     if isinstance(pitches, str):
         opts["lane_pitches"] = tuple(int(x) for x in pitches.split(",") if x) or None
+    for name in ("packing", "packing_extra"):   # done by the app after the search
+        opts.pop(name, None)
     opts.setdefault("military", MILITARY)
     opts["time_box"] = box
     return opts

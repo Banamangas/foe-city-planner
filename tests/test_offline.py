@@ -301,3 +301,22 @@ def test_bundle_requires_supported_nonempty_population(tmp_path, monkeypatch, ve
     with pytest.raises(ValueError, match="Run Building list on main before packaging population data"):
         bundle(dest)
     assert not list(dest.iterdir())
+
+
+def test_first_publication_requires_boosts_and_preserves_existing_files(tmp_path):
+    cat = {cid: {"components": {"AllAge": {"chain": {"chainId": "test"}}}}
+           for cid in ("W_Main", "W_Patch")}
+    build(tmp_path, fetch=chain_source())
+    paths = [tmp_path / name for name in (efficiency.ASSET, efficiency.MANIFEST)]
+    original = [path.read_bytes() for path in paths]
+    fetch = chain_source()
+
+    def without_boosts(path):
+        result = fetch(path)
+        for row in result.get("buildings", []):
+            row["analysis"]["extra"].pop("FP boost", None)
+        return result
+
+    with pytest.raises(ValueError, match="boosts"):
+        build(tmp_path, fetch=without_boosts, catalog=cat)
+    assert [path.read_bytes() for path in paths] == original

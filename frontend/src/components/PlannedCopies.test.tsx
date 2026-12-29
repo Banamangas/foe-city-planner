@@ -3,9 +3,11 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as api from "../api";
 import { useCityStore } from "../stores/cityStore";
-import type { LoadResponse } from "../types";
+import type { EditReport, LoadResponse } from "../types";
 import { BuildingsStep } from "../wizard/steps/BuildingsStep";
 import { useWizardStore } from "../wizard/wizardStore";
+import { StoreCopiesButton } from "./StoreCopiesDialog";
+import { BuildingsPanel } from "./BuildingsPanel";
 import { EditsPanel } from "./EditsPanel";
 
 vi.mock("./CityMap", () => ({ CityMap: () => null }));
@@ -94,4 +96,64 @@ it("falls back to the old limit on an older server, and forgets undo on a new ci
   expect(store().editHistory).toHaveLength(1);
   act(() => store().setCity(city()));
   expect(screen.queryByText("Undo last change")).toBeNull();
+});
+
+it("does not copy a quantity or validation error onto the next building after clearing", () => {
+  store().setCity(city({ edits: { remove: [], add: [
+    { cityentity_id: "D", label: "Deco", count: 1 }, { cityentity_id: "T", label: "Tower", count: 5 },
+  ] } }));
+  render(<BuildingsStep />);
+  type("Quantity for Deco", "750");
+  press("Take off");
+  fireEvent.click(screen.getByLabelText("Remove Deco from the list"));
+  expect((screen.getByLabelText("Quantity for Tower") as HTMLInputElement).value).toBe("1");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("ignores delayed advanced catalogue matches after a different search", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (value: Awaited<ReturnType<typeof api.apiCatalog>>) => void;
+    vi.spyOn(api, "apiCatalog").mockReturnValueOnce(new Promise(r => { finish = r; }))
+      .mockResolvedValueOnce({ results: [] });
+    store().setCity(city());
+    render(<EditsPanel />);
+    const q = screen.getByPlaceholderText(/search the catalog/);
+    fireEvent.change(q, { target: { value: "old" } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    fireEvent.change(q, { target: { value: "new" } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await act(async () => finish({ results: [{ ...field, id: "FLAG", type: "decoration", chain_id: null, is_chain_head: false, road_level: 1 }] }));
+    expect(screen.queryByText("Flag")).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it("counts pieces stored with a main only once and unlocks them after a successful relink", () => {
+  store().setCity(city({ edits: { remove: [1, 2], add: [] }, buildings: [
+    { ...field, name: "Farm", entity_id: 1, is_chain_head: true },
+    ...[2, 3].map(entity_id => ({ ...field, entity_id, chain_main: 1 })),
+    { ...field, name: "Farm", entity_id: 4, is_chain_head: true },
+  ] }));
+  render(<StoreCopiesButton />);
+  fireEvent.click(screen.getByText("Store several copies"));
+  screen.getByText("0 on the map, 2 to store");
+  expect(screen.queryByText("Put back")).toBeNull();
+  act(() => {
+    store().setEdits({ ...store().edits, relink: { 1: 4 } });
+    store().setEditReport({ cascades: [{ main: 1, main_name: "Farm", stored: [2, 3], relink_candidates: [] }] } as unknown as EditReport);
+  });
+  screen.getByText("0 on the map, 2 to store");
+  act(() => store().setEditReport({ cascades: [] } as unknown as EditReport));
+  screen.getByText("1 on the map, 1 to store");
+  fireEvent.click(screen.getByText("Put back"));
+  expect(store().edits.remove).toEqual([1]);
+});
+
+it("limits the advanced shortcut to the shown era and keeps other selections", () => {
+  store().setCity(city({ edits: { remove: [4], add: [] } }));
+  render(<BuildingsPanel />);
+  fireEvent.click(screen.getAllByTitle("remove all 3 of this type · IronAge")[0]);
+  expect(store().edits.remove).toEqual([1, 2, 3, 4]);
+  fireEvent.click(screen.getAllByTitle("keep all 3 of this type · IronAge")[1]);
+  expect(store().edits.remove).toEqual([4]);
 });

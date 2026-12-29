@@ -2,6 +2,7 @@
 browse the alternatives at (or near) the best road count."""
 from __future__ import annotations
 
+from foeopt.free_space import rect_rank
 from foeopt.legality import check as check_legality
 from foeopt.model import Layout
 from foeopt.stats import city_stats
@@ -61,8 +62,12 @@ class LayoutCollector:
         return (len(self._kept) < self.cap
                 or len(layout.roads) < self._kept[self._worst()]["achieved"])
 
-    def offer(self, layout: Layout, k: int | None, achieved: int) -> dict | None:
-        if achieved != len(layout.roads) or not self.would_keep(layout):
+    def offer(self, layout: Layout, k: int | None, achieved: int,
+              packed: bool = False) -> dict | None:
+        """The new entry, or None if the layout is not kept. `packed`: the
+        layout comes from the free-space packing. It has as many roads as the
+        best one, so it is admitted even when the store is full of ties."""
+        if achieved != len(layout.roads) or not (packed or self.would_keep(layout)):
             return None
         key = layout_key(layout)
         if key in self._kept:
@@ -77,6 +82,8 @@ class LayoutCollector:
                  "moved": moved_count(layout, self.reference),
                  "legality": leg, **layout_to_dict(layout),
                  **(self.extra or {})}
+        if packed:
+            entry["packed"] = True
         self.count += 1
         if len(self._kept) >= self.cap:
             del self._kept[self._worst()]
@@ -84,8 +91,15 @@ class LayoutCollector:
         return entry
 
     def _worst(self) -> tuple:
-        """Key evicted first, by most roads and then latest admission."""
-        return max(self._kept, key=lambda key: (self._kept[key]["achieved"], self._kept[key]["id"]))
+        """Key evicted first: most roads, then latest admission; packed ones last."""
+        def order(key):
+            e = self._kept[key]
+            return not e.get("packed"), e["achieved"], e["id"]
+        return max(self._kept, key=order)
 
     def entries(self) -> list[dict]:
-        return sorted(self._kept.values(), key=lambda e: (len(e["roads"]), e["id"]))
+        """Fewest roads first, then the biggest free area, then the order found."""
+        def order(e):
+            side, area = rect_rank(*e["stats"]["free_rect"])
+            return len(e["roads"]), -side, -area, e["id"]
+        return sorted(self._kept.values(), key=order)

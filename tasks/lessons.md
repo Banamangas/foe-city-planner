@@ -2963,3 +2963,16 @@ That is a modelling gap (fillers outside the model), not a scheduling one.
 
 ## History rewrites: list every ref, not just branches (2026-11-25)
 When removing a file from history, list `git ls-remote origin` (branches AND tags, e.g. the `catalog` release tag) before planning the force-push, and verify with a fresh clone (`git log --all -- <file>` = 0). I planned branches only and missed a tag holding the old history.
+
+## 2026-12-28: grouping the free squares with the roads fixed (foeopt/free_space.py)
+- Setup: 30 player exports and 9 saved 300 s planner results, 4-core VM, one seed. Score = sum over
+  cities of the largest free rectangle at least 3 wide, in squares.
+- Local search on two CP-SAT windows. `linearization_level = 2` matters most: at 15 s on 7 cities it
+  took the default 422 to 586. A 0.5 s cap per step gave 601. Smaller windows (3-6) tied at 604.
+- 15 s, 2 threads: cities 503 -> 1375 (24 of 30 better), planner results 261 -> 571 (9 of 9).
+  1 thread on 16 of the cities: 290 -> 796 (13 better).
+- Extra time gains little on average: six cities with 100+ free squares went from 520 at 15 s to 577 at 75 s,
+  most of it in one city (128 -> 176).
+- A 300 s run ends its search at ~281-283 s (the exact-finish reserve is hardly used), so the 15 s
+  fit in the box and the search is unchanged.
+- Forcing the area to touch a road failed on a 32-road city: all its road frontage is taken.

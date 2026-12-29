@@ -13,6 +13,7 @@ export function normalizeEdits(e: Edits | null | undefined): Edits {
     remove: [...(e?.remove ?? [])],
     // Older drafts can hold quantities as text. Anything else is left for the server to refuse.
     add: (e?.add ?? []).map((a) => {
+      if (a.count === undefined) return { ...a, count: 1 };
       const n = typeof a.count === "string" ? parseCount(a.count, Infinity) : null;
       return n === null ? a : { ...a, count: n };
     }),
@@ -27,7 +28,7 @@ export const OLD_MAX_COPIES = 50;
 export function parseCount(text: string, max: number): number | null {
   const s = text.trim();
   const n = /^[0-9]+$/.test(s) ? Number(s) : 0;
-  return n >= 1 && n <= max ? n : null;
+  return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : null;
 }
 
 export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
@@ -60,13 +61,39 @@ function updateRemovals(edits: Edits, want: number[], on: boolean): Edits {
   return { ...edits, remove: [...cur].sort((a, b) => a - b), relink };
 }
 
-/** Every building of the same type as `b` (same catalog id, else same name and size). */
-export function sameTypeIds(buildings: BuildingSummary[], b: BuildingSummary): number[] {
-  return buildings
-    .filter((o) => !o.is_townhall && !isGreatBuilding(o) && (b.cityentity_id
-      ? o.cityentity_id === b.cityentity_id
-      : o.name === b.name && o.width === b.width && o.length === b.length))
-    .map((o) => Number(o.entity_id));
+const noStoredPieces = new Set<number>();
+
+/** The preview knows whether reattachment succeeded. Until it arrives, a
+ * removed main without a replacement takes its linked pieces with it. */
+export function storedWithMain(buildings: BuildingSummary[], edits: Edits, report: EditReport | null) {
+  if (report) return report.cascades.length ? new Set(report.cascades.flatMap(c => c.stored)) : noStoredPieces;
+  if (!edits.remove.length) return noStoredPieces;
+  const removed = new Set(edits.remove);
+  const pieces = buildings.filter(b => b.chain_main != null && removed.has(b.chain_main)
+    && edits.relink?.[b.chain_main] == null).map(b => Number(b.entity_id));
+  return pieces.length ? new Set(pieces) : noStoredPieces;
+}
+
+/** Both bulk actions must use the same effective era and chain as the map. */
+export function copyKey(b: BuildingSummary): string | null {
+  if (b.is_townhall || b.is_chain_head || isGreatBuilding(b)) return null;
+  return JSON.stringify([b.cityentity_id || [b.name, b.width, b.length], b.era ?? null, b.chain_main ?? null]);
+}
+
+/** Build the row index once per city, not once per visible building. */
+export function copyIndex(buildings: BuildingSummary[]) {
+  const groups = new Map<string, number[]>();
+  const byId = new Map<number, number[]>();
+  for (const b of buildings) {
+    const key = copyKey(b);
+    if (!key) continue;
+    const ids = groups.get(key) ?? [];
+    const id = Number(b.entity_id);
+    ids.push(id);
+    groups.set(key, ids);
+    byId.set(id, ids);
+  }
+  return byId;
 }
 
 /** Main buildings of a chain still on the map (candidates for `link_to`). */
@@ -103,8 +130,16 @@ const limitKey = (a: AddSpec): string => JSON.stringify(a.cityentity_id
   : [a.width, a.length, !!a.needs_road, a.needs_road ? a.road_level ?? 1 : 1]);
 
 /** How many more copies of `spec` fit under `max`, over every row that shares its limit. */
-export const copiesLeft = (edits: Edits, spec: AddSpec, max: number): number =>
-  Math.max(0, max - edits.add.reduce((n, a) => n + (limitKey(a) === limitKey(spec) ? a.count : 0), 0));
+export function copiesLeft(edits: Edits, spec: AddSpec, max: number): number {
+  // With an automatic link the server requires a single main, so an explicit
+  // ID cannot create a second allowance for the same building.
+  if (spec.cityentity_id && (spec.link_to == null || edits.add.some(a =>
+    a.cityentity_id === spec.cityentity_id && a.link_to == null))) {
+    return Math.max(0, max - edits.add.reduce((n, a) => n + (a.cityentity_id === spec.cityentity_id ? a.count : 0), 0));
+  }
+  const key = limitKey(spec);
+  return Math.max(0, max - edits.add.reduce((n, a) => n + (limitKey(a) === key ? a.count : 0), 0));
+}
 
 /** Adds `spec.count` copies, to the row already planned for the same building when there is one. */
 export function addCopies(edits: Edits, spec: AddSpec): Edits {

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   addCopies, catalogAdd, chainMains, chainNotices, chainRepairs, copiesLeft, customAdd, dropAddAt, editedView, emptyEdits, forServer,
-  isEmptyEdits, normalizeEdits, parseCount, sameTypeIds, setCopies, setRelink, setRemoved, toggleRemove, withAdded,
+  isEmptyEdits, normalizeEdits, parseCount, copyIndex, setCopies, setRelink, setRemoved, toggleRemove, withAdded,
 } from "./edits";
-import type { BuildingSummary, CatalogEntry, EditReport } from "./types";
+import type { BuildingSummary, CatalogEntry, EditReport, Edits } from "./types";
 
 const B = (id: number, extra: Partial<BuildingSummary> = {}): BuildingSummary => ({
   entity_id: id, name: `b${id}`, width: 2, length: 2, needs_road: false, is_townhall: false,
@@ -28,10 +28,10 @@ describe("removal edits", () => {
   });
 
   it("removes all of a type", () => {
-    const ids = sameTypeIds(buildings, buildings[1]);
+    const ids = copyIndex(buildings).get(2)!;
     expect(ids).toEqual([2, 3]);
     expect(setRemoved(emptyEdits(), ids, true, buildings).remove).toEqual([2, 3]);
-    expect(sameTypeIds(buildings, buildings[0])).toEqual([]);   // townhall excluded
+    expect(copyIndex(buildings).get(1) ?? []).toEqual([]);   // townhall excluded
   });
 
   it("drops a relink when its main is kept again", () => {
@@ -192,8 +192,28 @@ describe("Great Building storage", () => {
     expect(draft.remove).toEqual([2]);
     for (const id of [8, 9]) {
       expect(toggleRemove(draft, id, rows)).toBe(draft);
-      expect(sameTypeIds(rows, rows.find(b => b.entity_id === id)!)).toEqual([]);
+      expect(copyIndex(rows).get(id) ?? []).toEqual([]);
       expect(toggleRemove({ ...draft, remove: [2, id] }, id, rows).remove).toEqual([2]);
     }
   });
+});
+
+it("keeps advanced remove-all within one era and chain, and excludes mains", () => {
+  const part = { cityentity_id: "FIELD", era: "IronAge", chain_id: "farm", chain_main: 10 };
+  const rows = [B(11, part), B(12, part), B(13, { ...part, era: "BronzeAge" }),
+    B(21, { ...part, chain_main: 20 }), B(30, { ...part, chain_main: null })];
+  expect(copyIndex(rows).get(11)).toEqual([11, 12]);
+  expect(copyIndex(buildings).get(10) ?? []).toEqual([]);
+});
+
+it("counts automatic patches against the same target as their explicit copies", () => {
+  const part = { cityentity_id: "FIELD", count: 950 };
+  const target = { ...part, link_to: 10 };
+  expect(copiesLeft({ remove: [], add: [target] }, part, 999)).toBe(49);
+  expect(copiesLeft({ remove: [], add: [part] }, target, 999)).toBe(49);
+});
+
+it("defaults missing legacy counts to one just like the server", () => {
+  const draft = normalizeEdits({ remove: [], add: [{ cityentity_id: "FIELD" }] } as unknown as Edits);
+  expect(draft.add[0].count).toBe(1);
 });

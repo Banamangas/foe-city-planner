@@ -72,6 +72,14 @@ export function summaryLines(r: RunReport): SummaryLine[] {
     const after = bestAt(end);
     const label = PHASE_STEPS[s.step].key;
     const time = clock(Math.max(0, end - s.start));
+    if (label === "phase.packing") {
+      const p = r.packing;
+      const size = (v: [number, number]) => `${v[0]} × ${v[1]}`;
+      lines.push(p && p.layouts > 0
+        ? { key: "trace.packed", vars: { phase: label, time, from: size(p.before), to: size(p.after) } }
+        : { key: "trace.notPacked", vars: { phase: label, time } });
+      return;
+    }
     if (PHASE_STEPS[s.step].key === "phase.sketching") {
       const c = levelCounts(trace);
       if (c.tried) {

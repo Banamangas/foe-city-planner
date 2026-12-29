@@ -56,7 +56,7 @@ def compact(item):
 
 
 def boost_values(source, where):
-    values = [source.get(key) or 0 for key in BOOSTS]
+    values = [0 if source.get(key) is None else source[key] for key in BOOSTS]
     if any(type(n) not in (float, int) or not math.isfinite(n) for n in values):
         raise ValueError(f"Bad production boost for {where}")
     return values if any(values) else None
@@ -121,7 +121,7 @@ def pages_needed(meta, previous, force, *, require_chains=True):
             and previous.get("chain_version") == chain_version
             and previous.get("choice_version", 0) == choice_version
             # Snapshots published before the boosts are rebuilt once.
-            and "boosts" in previous
+            and "boosts" in previous and (not require_chains or previous["boosts"] > 0)
             and previous.get("version") == version and previous.get("total") == total):
         return 0
     return math.ceil(total / PAGE_SIZE)
@@ -179,6 +179,8 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
                                   for cid, mask in previous_coverage(prior).items())):
         raise ValueError("Incomplete 24h production data. Keeping previous statistics.")
     boost_count = sum(map(len, boosts.values()))
+    if catalog is not None and not boost_count:
+        raise ValueError("No production boosts in the catalogue. Keeping previous statistics.")
     if boost_count < prior.get("boosts", 0) * .9:
         raise ValueError("Unexpected loss of production boosts")
     if len(rows) < total * .9 or (previous and len(rows) < previous["count"] * .9):

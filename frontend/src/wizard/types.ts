@@ -8,6 +8,8 @@ export type CityStats = {
   roads_pct: number;
   free_pct: number;
   free_cells: number;
+  /** Biggest free rectangle [width, length]; absent from layouts saved before v1.2.0. */
+  free_rect?: [number, number];
   with_roads: number;
   without_roads: number;
   unconnected: number[];
@@ -37,6 +39,8 @@ export type LayoutEntry = {
   added?: AddedBuilding[];
   /** Buildings placed somewhere else than in the player's city (new ones included). */
   moved?: number;
+  /** Made by the last step: same roads as the best layout, free squares grouped. */
+  packed?: boolean;
 };
 
 /** What a run tried (webapp/trace.py), sent with every heartbeat and with the end of the run. */
@@ -59,6 +63,8 @@ export type RunReport = {
   probed: number | null;
   /** Roads of the city the run started from. */
   startRoads: number | null;
+  /** The free-space step: biggest free rectangle before and after. Absent when it did not run. */
+  packing?: { before: [number, number]; after: [number, number]; layouts: number } | null;
 };
 
 export type RunState = {
@@ -74,4 +80,6 @@ export type RunState = {
   layoutsFound: number;
   error: string | null;
   trace?: RunTrace | null;
+  /** Whether this run ends with the free-space step. */
+  packs?: boolean;
 };

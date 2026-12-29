@@ -46,7 +46,7 @@ export function PlannedCopies() {
         const name = `${a.label ?? a.name ?? a.cityentity_id}${main}`;
         const left = copiesLeft(edits, a, max);
         return (
-          <li key={i}>
+          <li key={JSON.stringify([i, a.cityentity_id, a.link_to, a.width, a.length, a.name, a.needs_road, a.road_level])}>
             <div className="added-row">
               <BuildingPicture cityentityId={a.cityentity_id} size={32} />
               <span className="added-name">{name} {a.size && `(${a.size})`} <strong>x{a.count}</strong></span>

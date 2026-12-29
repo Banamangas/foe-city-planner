@@ -156,3 +156,52 @@ def test_details_per_building_match_the_totals():
     assert one["stats"] == [METRICS.index("forge_points"), 15, METRICS.index("Population"), 30]
     assert two["gives"] == [["fp", 10]]
     assert r["forge_points"]["total"] == 17 + two["production"][0][2]
+    # Two linked pieces make one collection of 3, half each.
+    linked, r = run({"1": stats(group="1", forge_points=1), "2": stats(group="1", forge_points=1)},
+                    boosts={"W_1": {PLAYER: [50, 0, 0, 0]}})
+    assert [linked["buildings"][i]["production"] for i in "12"] == [[["forge_points", 1, 1.5]]] * 2
+    assert r["forge_points"]["total"] == 3
+
+
+def test_one_collection_per_chain_even_if_a_piece_appears_first():
+    rows = {"2": stats(group="1", forge_points=1), "1": stats(group="1", forge_points=1),
+            "3": stats(forge_points=1)}
+    _, r = run(rows, boosts={"W_1": {PLAYER: [50, 0, 0, 0]}})
+    # The chain gives 3 and the independent building gives 2.
+    assert r["forge_points"]["total"] == 5
+
+
+def test_chain_goods_round_by_reward_age_before_the_display_buckets():
+    rows = {"1": stats("ProgressiveEra", group="1", goods=1, prev_age_goods=1),
+            "2": stats("IndustrialAge", group="1", next_age_goods=1)}
+    _, r = run(rows, boosts={"W_1": {"ProgressiveEra": [0, 50, 0, 0]}})
+    # Two Progressive goods give 3, one Industrial good gives 2.
+    assert r["goods_lower"]["total"] == 5
+
+
+def test_lower_goods_from_different_ages_are_distinct_collections():
+    _, r = run({"1": stats("IndustrialAge", goods=1, next_age_goods=1)},
+               boosts={"W_1": {"IndustrialAge": [0, 50, 0, 0]}})
+    assert r["goods_lower"]["total"] == 4
+
+
+def test_goods_from_two_chain_pieces_of_the_same_reward_age_round_once():
+    rows = {"1": stats(group="1", goods=1), "2": stats("ProgressiveEra", group="1", next_age_goods=1)}
+    _, r = run(rows, boosts={"W_1": {PLAYER: [0, 50, 0, 0]}})
+    assert r["goods_current"]["total"] == 3
+
+
+@pytest.mark.parametrize("bad", [False, {}, [], ""])
+def test_malformed_falsy_boost_is_not_zero(tmp_path, bad):
+    rows = _boosted_source()
+    rows[0]["analysis"]["extra"]["FP boost"] = bad
+    with pytest.raises(ValueError, match="boost"):
+        build(tmp_path, fetch=pages(rows, []))
+
+
+def test_empty_boost_table_loaded_from_disk_never_means_zero(tmp_path):
+    build(tmp_path, fetch=pages(sample(), []))
+    data = eff.decode((tmp_path / eff.ASSET).read_bytes())
+    projection = {"era": PLAYER, "buildings": {"1": stats(forge_points=10)}}
+    output = overview([b("1", "W_1")], projection, data, {})
+    assert output["resources"][0]["total"] is None

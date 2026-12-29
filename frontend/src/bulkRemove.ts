@@ -1,5 +1,5 @@
 /** Pure helpers to put several existing copies in storage at once. */
-import { isGreatBuilding, setRemoved } from "./edits";
+import { copyKey, setRemoved } from "./edits";
 import type { BuildingSummary, Edits, LoadResponse } from "./types";
 
 export type Copy = { id: number; column: number; row: number };
@@ -18,10 +18,10 @@ export function copyGroups(city: LoadResponse): CopyGroup[] {
   const byId = new Map(city.buildings.map((b) => [Number(b.entity_id), b]));
   const groups = new Map<string, CopyGroup>();
   for (const b of city.buildings) {
-    if (b.is_townhall || b.is_chain_head || isGreatBuilding(b)) continue;
+    const key = copyKey(b);
+    if (!key) continue;
     const view = at.get(Number(b.entity_id));
     if (!view) continue;
-    const key = JSON.stringify([b.cityentity_id ?? [b.name, b.width, b.length], b.era ?? null, b.chain_main ?? null]);
     const group = groups.get(key)
       ?? { key, building: b, main: byId.get(Number(b.chain_main ?? NaN)) ?? null, copies: [] };
     group.copies.push({

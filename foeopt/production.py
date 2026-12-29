@@ -37,12 +37,19 @@ _NEVER_BOOSTED = ("L_AllAge_EasterBonus1", "L_AllAge_Expedition16", "L_AllAge_Sh
                   "CastleSystem")
 
 
+def _goods_age(era: str | None, offset: int) -> int | None:
+    if era not in ORDER:
+        return None
+    return min(ORDER[era] + offset, len(ORDER) - 1)
+
+
 def goods_bucket(era: str | None, offset: int, player: str | None) -> str:
     """The era a reward really has, seen from the player's. In the newest era of
     the game, "next era" rewards are goods of that same era."""
-    if era not in ORDER or player not in ORDER:
+    age = _goods_age(era, offset)
+    if age is None or player not in ORDER:
         return "goods_unverified"
-    gap = min(ORDER[era] + offset, len(ORDER) - 1) - ORDER[player]
+    gap = age - ORDER[player]
     if gap > 1:
         return "goods_unverified"
     return ("goods_lower", "goods_current", "goods_next")[max(gap, -1) + 1]
@@ -58,13 +65,20 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
     """`projection` is foeopt.efficiency.project for the same buildings, so the
     era, the exact variant and the chain bonuses match the playstyle scores.
     `buildings` holds the same numbers per building: raw statistics (pairs of
-    metric index and value), [resource, base, boosted] and the boosts it gives."""
+    metric index and value), [resource, base, boosted] and the boosts it gives.
+    A chain is rounded as one collection, so its members' shares are not."""
     player, chains = projection["era"], data.get("chains", {})
     known = data.get("boosts")
     percent = {k: 0 for k in RESOURCES.values() if k}
     sources = {k: [] for k in percent}
-    unknown, output, great = [], [], {k: 0 for k in RESOURCES}
+    unknown, great = [], {k: 0 for k in RESOURCES}
+    # A linked piece contributes to its main's collection. Earlier-age goods
+    # share a display line but awards of different ages round separately.
+    collections = {k: {} for k in RESOURCES}
+    exempt = set()
     details: dict[str, dict] = {}
+    members: dict[str, int] = {}   # buildings per collection
+    shares = {k: {} for k in RESOURCES}
 
     def give(kind, entity, value):
         if value:
@@ -96,40 +110,48 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
             continue
         era, values = row["era"], row["stats"][-1]
         details[entity] = {"era": era, "stats": values}
-        out: dict[str, float] = {}
+        main = row.get("group", entity)
+        if any(s in cid for s in _NEVER_BOOSTED):
+            exempt.add(entity)
+        members[main] = members.get(main, 0) + 1
         for name, n in ((METRICS[i], n) for i, n in zip(values[::2], values[1::2])):
             if name in _METRIC_BOOSTS:
                 give(_METRIC_BOOSTS[name], entity, n)
                 continue
-            key = goods_bucket(era, _GOODS[name], player) if name in _GOODS else name
-            if key in RESOURCES:
-                out[key] = out.get(key, 0) + n
-        output.append((entity, cid, out))
+            key, age = name, None
+            if name in _GOODS:
+                key = goods_bucket(era, _GOODS[name], player)
+                age = _goods_age(era, _GOODS[name])
+            if key in collections:
+                amounts = collections[key]
+                amounts[main, age] = amounts.get((main, age), 0) + n
+                shares[key].setdefault((entity, main), {})[age] = n
         if known is not None:
             own = known.get(cid, {}).get(era, [0] * len(BOOSTS))
             # A linked piece adds its conditional boosts, like its other bonuses.
-            linked = "group" in row and row["group"] != entity
+            linked = main != entity
             extra = chains.get(cid, {}).get("boosts", {}).get(era) if linked else None
             for name, n, m in zip(BOOSTS, own, extra or [0] * len(BOOSTS)):
                 give(_SNAPSHOT_BOOSTS[name], entity, n + m)
 
     resources = []
     for key, kind in RESOURCES.items():
-        base = sum(out.get(key, 0) for _, _, out in output)
+        amounts = collections[key]
+        base = sum(amounts.values())
         if not base and not great[key]:
             continue
         rate = 0 if kind is None else percent[kind]
         if known is None and kind in _SNAPSHOT_BOOSTS.values():
             rate = None   # statistics older than boost support
-        after = None if rate is None else 0
-        for entity, cid, out in output:
-            if key not in out:
-                continue
-            own = None if rate is None else boosted(
-                out[key], 0 if any(s in cid for s in _NEVER_BOOSTED) else rate)
-            if after is not None:
-                after += own
-            details[entity].setdefault("production", []).append([key, out[key], own])
+        after = None if rate is None else sum(
+            boosted(value, 0 if main in exempt else rate)
+            for (main, _), value in amounts.items())
+        for (entity, main), parts in shares[key].items():
+            # A piece of a chain has no collection of its own: its share is exact.
+            own = None if rate is None else sum(
+                n * (100 + (0 if main in exempt else rate)) / 100 if members[main] > 1
+                else boosted(n, 0 if main in exempt else rate) for n in parts.values())
+            details[entity].setdefault("production", []).append([key, sum(parts.values()), own])
         resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=great[key],
                               bonus=None if after is None else after - base,
                               total=None if after is None else after + great[key]))

@@ -16,7 +16,8 @@ text, and refuses to make a release without one: add a section
 - **See what your city makes in a day.** Step 1 now shows your daily Forge
   Points, goods, guild goods, coins, supplies and medals, with your
   production boosts and Great Buildings added in. Goods are split into your
-  age, the next age and earlier ages. Open the list to see which buildings
+  age, the next age and earlier ages. Linked pieces add to their main
+  building and keep their own age for goods. Open the list to see which buildings
   give you each boost. This is an estimate for one collection a day. It
   leaves out happiness, allies and Blue Galaxy, and tells you which buildings
   it could not fully count.
@@ -44,7 +45,8 @@ text, and refuses to make a release without one: add a section
 - **Store many copies in one go.** "Store several copies" lists your
   buildings by era. Say how many should go to storage and the planner greys
   them out on the map, or tick the exact ones yourself. You can put them back
-  the same way.
+  the same way. In advanced mode, “remove all” also sticks to one era and
+  one chain. Pieces stored with their main building are marked in the list.
 - **Undo one step.** "Undo last change" takes back only your latest edit, on
   the map or in the lists.
 - **Great Buildings stay in your city.** If an older draft puts one in
@@ -53,6 +55,18 @@ text, and refuses to make a release without one: add a section
   planner removes that plan and explains how to start a new search.
 - **Keyboard navigation.** Closing Great Building details or the city
   analysis returns you to the button you used to open it.
+- **Your free squares, in one place.** For searches of 5 minutes or more,
+  the planner uses up to 15 seconds of the time left to group empty squares
+  without changing your roads. You keep the layouts it already found even
+  if it cannot group the squares.
+- **More time for it if you want.** Turn on "More time to group free space"
+  before you start, then pick 30 seconds, 1 minute, 2 minutes or your own time.
+  It is added after the search. It helps most in cities with a lot of free
+  squares, and it also works with shorter searches.
+- **Pick by free area.** Each layout shows its biggest free area, and you can
+  sort by it. Layouts made by this new step are marked "Free space grouped".
+- **Clearer run options.** "Use the whole computer" is now a switch next to the
+  new one, and the total time shows above the Start button.
 
 ## v1.1.4
 
