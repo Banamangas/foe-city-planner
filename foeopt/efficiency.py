@@ -32,6 +32,9 @@ ERAS = (
 )
 ORDER = {era: i for i, era in enumerate(ERAS)}
 SCHEMA = 1
+# Production boosts, in percent. They travel beside the rows, not in them: apps
+# already installed refuse a snapshot whose list of metrics is not theirs.
+BOOSTS = ("FP boost", "Goods Boost", "Guild Goods Production %", "Special Goods Production %")
 ASSET = "efficiency.json.gz"
 MANIFEST = "efficiency-manifest.json"
 BUNDLED = Path(__file__).with_name("data")
@@ -44,6 +47,16 @@ def _valid_values(values):
             and len(set(values[::2])) == len(values) // 2
             and all(type(n) in (float, int) and math.isfinite(n) and abs(n) <= 1e15
                     for n in values[1::2]))
+
+
+def _check_boosts(by_id):
+    if not isinstance(by_id, dict) or any(
+            not isinstance(eras, dict) or any(
+                not isinstance(v, list) or len(v) != len(BOOSTS)
+                or any(type(n) not in (float, int) or not math.isfinite(n) or abs(n) > 1e6 for n in v)
+                for v in eras.values())
+            for eras in by_id.values()):
+        raise ValueError("Invalid production boosts")
 
 
 def _inflate(blob: bytes) -> bytes:
@@ -102,6 +115,12 @@ def _validate(raw: bytes) -> dict:
                     (cid, era) not in seen or not _valid_values(values) or not values
                     for era, values in bonuses.items()):
                 raise ValueError("Invalid chain bonus")
+    _check_boosts(data.get("boosts", {}))
+    # An empty publication cannot establish that the city has zero boosts.
+    # Treat it like older statistics, including when choosing the best cache.
+    if not any(data.get("boosts", {}).values()):
+        data.pop("boosts", None)
+    _check_boosts({cid: v.get("boosts", {}) for cid, v in chains.items()})
     if chains:
         heads = {v["id"] for v in chains.values() if v["role"] == "head"}
         links = {cid: v for cid, v in chains.items() if v["role"] == "link"}
@@ -116,10 +135,11 @@ def _load(path: Path, mtime: int, size: int, require_current: bool) -> dict | No
     raw = _inflate(path.read_bytes())
     # The publisher writes literal ASCII field names. Skip parsing a legacy
     # cache on upgrade. A matching key still requires full validation.
-    if require_current and (b'"chains"' not in raw or b'"choice_version"' not in raw):
+    if require_current and (b'"chains"' not in raw or b'"choice_version"' not in raw
+                            or b'"boosts"' not in raw):
         return None
     data = _validate(raw)
-    current = data.get("chains") and choice_version(data) == 1
+    current = data.get("chains") and choice_version(data) == 1 and "boosts" in data
     return data if current or not require_current else None
 
 
@@ -128,6 +148,7 @@ def active() -> dict | None:
     bundled = BUNDLED / ASSET
     # A cache from an older app can lack chains, or credit every production of
     # a building that grants one. The bundle comes first then.
+    # The same goes for a cache without production boosts.
     # A legacy cache is still usable if the bundle is missing or damaged.
     candidates = [(cached, False)]
     if bundled.is_file():
@@ -167,6 +188,8 @@ def download_verified(manifest: dict) -> tuple[bytes, dict]:
             raise ValueError("Chain statistics manifest mismatch")
     if choice_version(new) != choice_version(manifest):
         raise ValueError("Production statistics manifest mismatch")
+    if manifest.get("boosts", 0) != sum(map(len, new.get("boosts", {}).values())):
+        raise ValueError("Production boosts manifest mismatch")
     return blob, new
 
 

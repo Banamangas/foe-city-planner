@@ -13,6 +13,14 @@ text, and refuses to make a release without one: add a section
   people you would be short. If a value is missing, you can see which
   buildings still need checking. This is an estimate. Check your available
   population in the game before storing buildings.
+- **See what your city makes in a day.** Step 1 now shows your daily Forge
+  Points, goods, guild goods, coins, supplies and medals, with your
+  production boosts and Great Buildings added in. Goods are split into your
+  age, the next age and earlier ages. Linked pieces add to their main
+  building and keep their own age for goods. Open the list to see which buildings
+  give you each boost. This is an estimate for one collection a day. It
+  leaves out happiness, allies and Blue Galaxy, and tells you which buildings
+  it could not fully count.
 - **Inspect your Great Buildings.** Open the list in step 1 or select a
   Great Building on the step 2 map to see its current level, production
   and bonuses from your export. The planner shows conditional effects and

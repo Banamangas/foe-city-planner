@@ -1,7 +1,7 @@
 import type {
   LoadResponse, CityListItem, LayoutListItem, Improvement,
   BuildingSummary, BuildingView, RoadView, Palette, OptionsResponse,
-  CatalogEntry, EditReport, Edits, StartFrom,
+  CatalogEntry, EditReport, Edits, ProductionOverview, StartFrom,
 } from "./types";
 import type { LayoutEntry } from "./wizard/types";
 
@@ -143,6 +143,8 @@ export async function apiSaveEdits(cityId: string, edits: Edits, preview?: strin
   });
   if (!r.ok) throw new Error("Cannot save edits");
 }
+export const apiProduction = (cityId: string): Promise<ProductionOverview> =>
+  jsonGet(`/api/cities/${encodeURIComponent(cityId)}/production`);
 export const apiStop = (jobId: string): Promise<any> => jsonPost(`/api/stop/${jobId}`, {});
 export const apiCities = (): Promise<CityListItem[]> => jsonGet("/api/cities");
 /** Desktop mode is told apart from the developer setup (where these routes are plain 404 pages)

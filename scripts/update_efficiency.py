@@ -10,7 +10,7 @@ import json
 import math
 from pathlib import Path
 
-from foeopt.efficiency import ASSET, MANIFEST, METRICS, ORDER, SCHEMA, decode
+from foeopt.efficiency import ASSET, BOOSTS, MANIFEST, METRICS, ORDER, SCHEMA, decode
 from scripts.catalog_api import Client
 from scripts.statistics_quality import check, read_previous, report_chains, verify_chains
 
@@ -55,6 +55,20 @@ def compact(item):
     return [cid, era, width, height, a["needs_road"], limited, values]
 
 
+def boost_values(source, where):
+    values = [0 if source.get(key) is None else source[key] for key in BOOSTS]
+    if any(type(n) not in (float, int) or not math.isfinite(n) for n in values):
+        raise ValueError(f"Bad production boost for {where}")
+    return values if any(values) else None
+
+
+def collect_boosts(boosts, item):
+    a = item["analysis"]
+    values = boost_values({**a["extra"], **a["metrics"]}, a["building_id"])
+    if values:
+        boosts.setdefault(a["building_id"], {})[a["era"]] = values
+
+
 def collect_chain(chains, item):
     analysis = item["analysis"]
     chain = analysis.get("chain")
@@ -73,6 +87,8 @@ def collect_chain(chains, item):
         if not values:
             raise ValueError(f"No supported chain bonus for {cid} at {era}")
         member.setdefault("bonuses", {})[era] = values
+        if boosts := boost_values(chain["bonuses"], cid):
+            member.setdefault("boosts", {})[era] = boosts
 
 
 def previous_coverage(prior):
@@ -104,6 +120,8 @@ def pages_needed(meta, previous, force, *, require_chains=True):
             and previous.get("schema") == SCHEMA
             and previous.get("chain_version") == chain_version
             and previous.get("choice_version", 0) == choice_version
+            # Snapshots published before the boosts are rebuilt once.
+            and "boosts" in previous and (not require_chains or previous["boosts"] > 0)
             and previous.get("version") == version and previous.get("total") == total):
         return 0
     return math.ceil(total / PAGE_SIZE)
@@ -127,7 +145,7 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
     total = meta["record_counts"]["building_eras"]
     offset, rows = 0, []
     source_keys = set()
-    chains = {}
+    chains, boosts = {}, {}
     while offset < total:
         if client is not None:
             client.require(math.ceil((total - offset) / PAGE_SIZE))
@@ -149,6 +167,7 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
                     cid, era = row[:2]
                     coverage[cid] = coverage.get(cid, 0) | (1 << ORDER[era])
                 collect_chain(chains, item)
+                collect_boosts(boosts, item)
                 for section in ("metrics", "extra"):
                     source_keys.update(k for k, v in item["analysis"][section].items()
                                        if type(v) in (float, int))
@@ -159,16 +178,23 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
                            or any(coverage.get(cid, 0) & mask != mask
                                   for cid, mask in previous_coverage(prior).items())):
         raise ValueError("Incomplete 24h production data. Keeping previous statistics.")
+    boost_count = sum(map(len, boosts.values()))
+    if catalog is not None and not boost_count:
+        raise ValueError("No production boosts in the catalogue. Keeping previous statistics.")
+    if boost_count < prior.get("boosts", 0) * .9:
+        raise ValueError("Unexpected loss of production boosts")
     if len(rows) < total * .9 or (previous and len(rows) < previous["count"] * .9):
         raise ValueError("Unexpected loss of statistics")
     quality = check(rows, previous, source_keys)
     links = {cid for cid, member in chains.items() if member["role"] == "link"}
     if (chain_version and not links) or len(links) < (previous or {}).get("chain_links", 0):
         raise ValueError("Incomplete chain data")
-    data = {"schema": SCHEMA, "version": version, "metrics": METRICS, "rows": rows, "chains": chains}
+    data = {"schema": SCHEMA, "version": version, "metrics": METRICS, "rows": rows, "chains": chains,
+            "boosts": boosts}
     if choice_version:
         data["choice_version"] = choice_version
     print(f"24h productions: {resolved} resolved, {unresolved} unresolved")
+    print(f"Production boosts: {boost_count} building and era rows, {len(boosts)} buildings")
     blob = gzip.compress(json.dumps(data, separators=(",", ":"), allow_nan=False).encode(), mtime=0)
     decode(blob)
     if catalog is not None:
@@ -178,7 +204,7 @@ def build(output, previous=None, force=False, fetch=None, *, catalog=None, meta=
     manifest = {"schema": SCHEMA, "version": version, "count": len(rows),
                 "chain_version": chain_version, "chain_links": len(links),
                 "choice_version": choice_version, "choices": resolved,
-                "choice_coverage": coverage, "unresolved_choices": unresolved,
+                "boosts": boost_count, "choice_coverage": coverage, "unresolved_choices": unresolved,
                 "total": total, "quality": quality, "sha256": hashlib.sha256(blob).hexdigest()}
     output.mkdir(parents=True, exist_ok=True)
     (output / ASSET).write_bytes(blob)
