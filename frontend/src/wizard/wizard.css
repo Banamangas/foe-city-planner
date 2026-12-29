@@ -84,6 +84,16 @@
 .wizard .layout-cards { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; margin-bottom: 8px; }
 .wizard .layout-card { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid #b0b0a8; border-radius: 6px; background: #fff; color: #222; font: inherit; cursor: pointer; white-space: nowrap; }
 .wizard .layout-thumb { display: block; margin-bottom: 4px; border-radius: 3px; }
+.wizard .card-box { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.wizard .card-box .layout-card { flex: 1; }
+.wizard .card-box .btn { padding: 4px 10px; }
+.wizard .card-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.wizard .repack-time { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wizard .repack-time .segments { margin-top: 0; }
+.wizard .repack-panel { margin: 8px 0; padding: 10px 14px; border: 1px solid #2f7d4f; border-radius: 8px; background: #f0f6f2; }
+.wizard .repack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.wizard .repack-head .btn.on { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
+.wizard .repack-outcome { padding: 8px 12px; border-radius: 6px; background: #f0f6f2; }
 .wizard .card-title { font-weight: 600; }
 .wizard .card-fact { font-size: 0.85rem; color: #555; }
 .wizard .layout-card.on .card-fact { color: #e6f2ea; }

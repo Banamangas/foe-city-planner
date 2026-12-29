@@ -158,6 +158,9 @@ Requested outside the original sequence. It works on the final layout, after the
 - [x] **PACK-02** Use up to 15 seconds of the time remaining on runs of 5 minutes or more, including layout selection. Offer extra time behind a switch (30 s, 1 min, 2 min or custom), added after the run.
 - [x] **PACK-03** Show each layout's biggest free rectangle, sort by it and mark packed layouts. Turn the whole-computer checkbox into a matching switch.
 - [ ] **PACK-04** Say whether the free area can be reached from a road. Many buildings need one, and a tight road network often has no frontage left.
+- [x] **PACK-05** Count and reduce the free squares almost nothing fits in: singles and rows one square high. Buildings cannot rotate, and the thin event buildings players want stand upright (Nightmare Box 1x2, Warforge Trench 1x3).
+- [x] **PACK-06** Pack several layouts at the end of a run, up to 3 roads above the best, on threads that would sit idle. Show one with more roads only when its free space beats every layout with fewer.
+- [x] **PACK-07** Repack one layout from step 4, 1 minute by default, with every attempt live on the map.
 
 Exit when a batch can be entered, inspected, undone, saved, restored and exported with consistent counts and no negative population at any required step. Confirm the step 1 overview against a hand-calculated city and show the matching step 2 breakdown on both maps.
 
@@ -351,3 +354,4 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | Date | Tasks | State and evidence | Next step |
 | --- | --- | --- | --- |
 | 2026-12-29 | POP-03–06, partial | Recheck direct population before optimization and both Forge Hammer export paths. Keep drafts editable and show a population-safe order for independent changes. Tested zero, ±1, 999 copies, protected Great Buildings, chain storage, undo and stale exports. All 31 original cities passed offline submission checks. Removing ordinary providers caused 31 deficits and all were refused before search. Median population preview CPU time across the batch went from 1.99 to 2.01 ms in 30 paired runs. | INPUT-01 still needs a matching in-game after-edit reading. Keep missing effects unverified. Confirm modifiers and support corrections before treating estimates as complete. |
+| 2026-12-29 | PACK-05–07 | Built on `feat/repack-layouts` from `f8058c6`. At equal roads, 6 paired 15 s runs on a 12-thread budget total 676 (biggest area minus unusable squares) against 660 before. FR16 goes from 57 to 99 with 3 more roads. Browser run on essay: 9x14 to 27x7, unusable squares 60 to 5 in 30 s. | Test on Windows, where starting processes is slower. |

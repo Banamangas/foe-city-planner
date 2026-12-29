@@ -541,3 +541,45 @@ def test_castle_level_changes_only_army_and_is_not_saved(client, monkeypatch):
     assert changed == {k: v for k, v in original.items() if k != "army"}
     for level in ("-1", "21", "1.5", "false", ""):
         assert client.get(url + "?castle_level=" + level).status_code == 400
+
+
+def _repack_body(client):
+    from foeopt.loader import load_layout_from_dict
+    from webapp.collector import layout_to_dict
+    city = _combined_payload()
+    city["UnlockedAreas"] = [{"x": 0, "y": 0, "width": 9, "length": 9}]     # the Town Hall fits
+    city_id = client.post("/api/load", json=city).get_json()["city_id"]
+    return {"city_id": city_id, "layout": layout_to_dict(load_layout_from_dict(city)), "seconds": 10}
+
+
+def test_repack_rebuilds_the_layout_on_the_cached_city(client, monkeypatch):
+    from webapp.collector import layout_to_dict
+    from webapp.runner import JobBusy, JobManager
+    calls = []
+    monkeypatch.setattr(JobManager, "submit_repack",
+                        lambda self, source, reference, **kw: calls.append((source, reference, kw)) or "j1")
+    body = _repack_body(client)
+    r = client.post("/api/repack", json={**body, "seed": 5})
+    assert r.status_code == 200 and r.get_json() == {"job_id": "j1"}
+    source, reference, kw = calls[0]
+    assert layout_to_dict(source) == body["layout"]
+    assert len(source.buildings) == len(reference.buildings)
+    assert kw["seconds"] == 10 and kw["seed"] == 5 and kw["edit_info"] is None
+
+    def busy(self, *a, **kw):
+        raise JobBusy("j0")
+    monkeypatch.setattr(JobManager, "submit_repack", busy)
+    r = client.post("/api/repack", json=body)
+    assert r.status_code == 409 and r.get_json()["active_job_id"] == "j0"
+
+
+def test_repack_refuses_bad_requests(client):
+    body = _repack_body(client)
+    some = next(iter(body["layout"]["buildings"]))
+    off_map = {**body["layout"], "buildings": {**body["layout"]["buildings"], some: [900, 900, 1, 1]}}
+    for bad in ([], {}, {**body, "city_id": "nope"}, {**body, "seconds": 5}, {**body, "seconds": True},
+                {**body, "seconds": 9999}, {**body, "seed": "x"}, {**body, "military": "x"},
+                {**body, "keep_unconnected": ["1"]}, {**body, "edits": []}, {**body, "layout": None},
+                {**body, "layout": off_map}):
+        r = client.post("/api/repack", json=bad)
+        assert r.status_code == 400 and r.get_json()["error"], bad

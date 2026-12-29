@@ -100,12 +100,17 @@ export function mergeLayouts(
   for (const e of incoming) byId.set(e.id, e);
   const sorted = sortLayouts([...byId.values()], "roads");
   if (sorted.length <= MAX_LAYOUTS) return sorted;
-  const kept = sorted.slice(0, MAX_LAYOUTS);
-  if (typeof keepId === "number" && !kept.some((e) => e.id === keepId)) {
-    const picked = byId.get(keepId);
-    if (picked) kept.splice(MAX_LAYOUTS - 1, 1, picked);
+  // Drop from the end, the repacked layouts last: the player asked for those.
+  let extra = sorted.length - MAX_LAYOUTS;
+  for (const droppable of [(e: LayoutEntry) => !e.packed, () => true]) {
+    for (let i = sorted.length - 1; i >= 0 && extra > 0; i--) {
+      if (sorted[i].id !== keepId && droppable(sorted[i])) {
+        sorted.splice(i, 1);
+        extra--;
+      }
+    }
   }
-  return kept;
+  return sorted;
 }
 
 export function startDecision(

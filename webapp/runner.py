@@ -5,7 +5,9 @@ import threading
 import time
 import uuid
 
-from foeopt.free_space import free_cells, gather_free_space, largest_rect, rect_rank
+from foeopt.free_space import (
+    Packed, free_cells, free_rank, gather_free_space, largest_rect, wasted_cells,
+)
 from foeopt.legality import check as check_legality
 from foeopt.model import Layout
 from foeopt.stats import city_stats
@@ -18,8 +20,49 @@ from webapp.trace import RunTrace
 # The packing step (foeopt/free_space.py) comes off the end of the time box only
 # in boxes this long; `packing_extra` is added after any box.
 PACKING_MIN_BOX_S = 300.0
-# Tied best layouts compared before packing the one with the biggest free area.
+# Layouts compared before packing the most promising ones, and how many roads
+# more than the best one they may have.
 MAX_LEADERS = 30
+PACKING_MORE_ROADS = 3
+# Packed layouts shown at the best road count.
+PACKING_RESULTS = 4
+
+
+# A repack asked for by the player: places tried at least, and layouts returned at most.
+REPACK_ATTEMPTS = 4
+REPACK_RESULTS = 3
+
+
+def free_space_facts(free: set) -> dict:
+    return {"free_rect": list(largest_rect(free)), "wasted_cells": len(wasted_cells(free))}
+
+
+def packing_sources(leaders: list[tuple[Layout, int]], limit: int) -> list[tuple[Layout, int]]:
+    """Which layouts to pack, fewest roads first in line: the one with the best
+    free space of each road count, then the second of each, and so on."""
+    by_roads: dict[int, list] = {}
+    for lay, k in leaders:
+        free = free_cells(lay)
+        rank = free_rank(largest_rect(free), len(wasted_cells(free)))
+        by_roads.setdefault(len(lay.roads), []).append((rank, lay, k))
+    line = []
+    for n, group in by_roads.items():
+        group.sort(key=lambda c: c[0], reverse=True)
+        line += [(place, n, lay, k) for place, (_, lay, k) in enumerate(group)]
+    line.sort(key=lambda c: c[:2])
+    return [(lay, k) for _, _, lay, k in line[:limit]]
+
+
+def worth_showing(found: list[Packed], fewest: int) -> list[Packed]:
+    """Fewest roads first, best free space first. A layout with more roads must
+    beat the free space of every one with fewer."""
+    out: list[Packed] = []
+    for p in sorted(sorted(found, key=lambda p: p.rank, reverse=True),
+                    key=lambda p: len(p.layout.roads)):
+        if (len(out) < PACKING_RESULTS if len(p.layout.roads) == fewest
+                else all(p.rank > o.rank for o in out)):
+            out.append(p)
+    return out
 
 
 def packing_seconds(packing: float, extra: float, time_box: float, left: float) -> float:
@@ -72,6 +115,91 @@ class JobManager:
     def __init__(self) -> None:
         self._jobs: dict[str, dict] = {}
         self._lock = threading.Lock()
+
+    def _admit(self) -> tuple[str, dict]:
+        """Register a new running job, or raise JobBusy."""
+        start = time.monotonic()
+        state = {"state": "running", "start": start, "end": None,
+                 "result": None, "error": None,
+                 "phase": None, "layouts_found": 0, "trace": RunTrace(start)}
+        job = {"state": state, "stop_event": threading.Event(),
+               "improvements": queue.Queue(), "layouts": queue.Queue(),
+               # repack jobs: attempt number -> its latest state
+               "attempts": {}, "streams": 0}
+        with self._lock:
+            active = [jid for jid, j in self._jobs.items()
+                      if j["state"]["state"] == "running"]
+            if len(active) >= self.MAX_ACTIVE:
+                raise JobBusy(active[0])
+            job_id = uuid.uuid4().hex
+            self._jobs[job_id] = job
+        return job_id, job
+
+    def submit_repack(self, source: Layout, reference: Layout, *, seconds: float,
+                      threads: int, k: int | None = None, seed: int = 0,
+                      military: str = "connect",
+                      off_road: frozenset[int] = frozenset(),
+                      edit_info: dict | None = None) -> str:
+        """Group the free squares of one layout the player picked, roads
+        untouched. The attempts can be watched live (`changed_attempts`);
+        the result holds the layouts better than `source`, best first."""
+        job_id, job = self._admit()
+        state, stop = job["state"], job["stop_event"].is_set
+        collector = LayoutCollector(reference, military=military, off_road=off_road,
+                                    extra=edit_info)
+
+        def on_step(n, attempt):
+            # Cheap here (a packing thread): the stream builds the picture.
+            job["attempts"][n] = (attempt.step, attempt.city, attempt.pos, attempt.free)
+
+        def worker():
+            try:
+                state["phase"] = "packing"
+                before = free_space_facts(free_cells(source))
+                found = gather_free_space(source, seconds=seconds, threads=threads,
+                                          targets=max(REPACK_ATTEMPTS, threads),
+                                          seed=seed, should_stop=stop, on_step=on_step)
+                for p in found[:REPACK_RESULTS]:
+                    collector.offer(self._tidy(p.layout, reference, military, off_road),
+                                    k, len(source.roads), packed=True)
+                entries = collector.entries()
+                state["layouts_found"] = len(entries)
+                self._finish(state, "done", result={"before": before, "layouts": entries})
+            except Exception as exc:
+                self._finish(state, "error", error=f"{type(exc).__name__}: {exc}")
+            finally:
+                job["improvements"].put(None)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return job_id
+
+    def changed_attempts(self, job_id: str, seen: dict[int, int]) -> list[dict]:
+        """The packing attempts that moved on since the last call; `seen`
+        (attempt number -> step) is the caller's memory and is updated."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+        out = []
+        for n, (step, city, pos, free) in sorted(dict(job["attempts"]).items() if job else ()):
+            if seen.get(n) != step:
+                seen[n] = step
+                out.append({"attempt": n, "step": step, **free_space_facts(free),
+                            **layout_to_dict(city.build(pos))})
+        return out
+
+    @staticmethod
+    def _tidy(lay: Layout, reference: Layout, military: str,
+              off_road: frozenset[int]) -> Layout:
+        """Identical buildings side by side: same spots, same roads, only which
+        building stands where changes (foeopt/grouping.py)."""
+        try:
+            out = group_same_type(lay, reference)
+            # Belt and braces: never publish a grouping the game refuses.
+            if out is not lay and check_legality(
+                    out, reference, military=military, off_road=off_road).status == "invalid":
+                return lay
+            return out
+        except Exception:
+            return lay
 
     def submit(self, layout: Layout, *, time_box: float, patterns: int = 200,
                probe_limit: float = 60.0, workers: int = 4,
@@ -126,27 +254,9 @@ class JobManager:
         the player keeps off the road (not an option spec; /api/optimize
         builds it from `keep_unconnected`).
         """
-        job_id = uuid.uuid4().hex
-        stop_event = threading.Event()
-        improvements: queue.Queue = queue.Queue()
-        layouts: queue.Queue = queue.Queue()
-        state = {"state": "running", "start": time.monotonic(), "end": None,
-                 "result": None, "error": None,
-                 "phase": None, "layouts_found": 0}
-        trace = RunTrace(state["start"])
-        state["trace"] = trace
-        with self._lock:
-            active = [jid for jid, j in self._jobs.items()
-                      if j["state"]["state"] == "running"]
-            if len(active) >= self.MAX_ACTIVE:
-                raise JobBusy(active[0])
-            self._jobs[job_id] = {
-                "state": state,
-                "stop_event": stop_event,
-                "improvements": improvements,
-                "layouts": layouts,
-                "streams": 0,
-            }
+        job_id, job = self._admit()
+        state, stop_event = job["state"], job["stop_event"]
+        improvements, layouts, trace = job["improvements"], job["layouts"], state["trace"]
 
         last_legality: dict = {}
         # What the user was actually shown. A dropped improvement (illegal, or
@@ -156,39 +266,27 @@ class JobManager:
         collector = LayoutCollector(layout, military=military, off_road=off_road,
                                   extra=edit_info)
 
-        # The layouts to pack from: every published one at the best road count,
-        # the player's own city included when nothing beats it.
-        leaders: dict = {"roads": None, "layouts": []}
+        # The layouts to pack from: published ones at or near the best road
+        # count, the player's own city included when nothing beats it.
+        leaders: list = []
 
         def lead(lay, k):
-            n = len(lay.roads)
-            if leaders["roads"] is None or n < leaders["roads"]:
-                leaders.update(roads=n, layouts=[])
-            if n == leaders["roads"] and len(leaders["layouts"]) < MAX_LEADERS:
-                leaders["layouts"].append((lay, k))
+            leaders.append((lay, k))
+            fewest = min(len(l.roads) for l, _ in leaders)
+            leaders[:] = [c for c in leaders if len(c[0].roads) <= fewest + PACKING_MORE_ROADS]
+            if len(leaders) > MAX_LEADERS:
+                leaders.remove(max(leaders, key=lambda c: len(c[0].roads)))
 
         grouped: dict = {}
         last_offer = None
 
         def tidy(lay):
-            # Identical buildings side by side: same spots, same roads, only
-            # which building stands where changes (foeopt/grouping.py). Cached,
-            # since the best layouts reach both callbacks.
+            # Cached, since the best layouts reach both callbacks.
             key = layout_key(lay)
             if key not in grouped:
                 if len(grouped) > 64:
                     grouped.clear()
-                out = lay
-                try:
-                    out = group_same_type(lay, layout)
-                    # Belt and braces: never publish a grouping the game refuses.
-                    if out is not lay and check_legality(
-                            out, layout, military=military,
-                            off_road=off_road).status == "invalid":
-                        out = lay
-                except Exception:
-                    out = lay
-                grouped[key] = out
+                grouped[key] = self._tidy(lay, layout, military, off_road)
             return grouped[key]
 
         def on_layout(lay, k, achieved):
@@ -242,31 +340,36 @@ class JobManager:
             return stop_event.is_set()
 
         def pack(seconds):
-            """Group the free squares of the best layout, roads untouched, and
+            """Group the free squares of the best layouts, roads untouched, and
             publish the results as further layouts. A failure here is reported
             but never costs the player the search's own layouts."""
-            def rank(lay):
-                return rect_rank(*largest_rect(free_cells(lay)))
             deadline = time.monotonic() + seconds
             info = {"seconds": round(seconds, 1), "layouts": 0,
                     "before": [0, 0], "after": [0, 0]}
             try:
                 on_phase("packing")
-                source, k = max(leaders["layouts"], key=lambda c: rank(c[0]))
-                before = list(largest_rect(free_cells(source)))
-                info.update(roads=len(source.roads), before=before, after=before)
                 threads = max(1, workers * probe_workers)
+                # The best layout gets its full choice of places; layouts with
+                # more roads only use threads that would sit idle.
+                targets = [max(2, min(4, threads))]
+                targets += [2] * ((threads - targets[0]) // 2)
+                sources = packing_sources(leaders, len(targets))
+                fewest = len(sources[0][0].roads)
+                before = list(largest_rect(free_cells(sources[0][0])))
+                info.update(roads=fewest, before=before, after=before)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0 or should_stop():
                     return info
-                found = gather_free_space(source, seconds=remaining, threads=threads,
-                                          targets=max(2, min(4, threads)),
+                found = gather_free_space([lay for lay, _ in sources], seconds=remaining,
+                                          threads=threads, targets=targets,
                                           should_stop=should_stop)
-                for p in found:
-                    entry = collector.offer(tidy(p.layout), k, len(source.roads), packed=True)
+                for p in worth_showing(found, fewest):
+                    n = len(p.layout.roads)
+                    entry = collector.offer(tidy(p.layout), sources[p.source][1], n, packed=True)
                     if entry is None:
                         continue
-                    if not info["layouts"]:     # best first: the advanced page shows it
+                    if n == fewest and info["after"] == before:
+                        # Best first: the advanced page shows it.
                         info["after"] = list(p.rect)
                         improvements.put({name: value for name, value in entry.items()
                                           if name not in ("id", "moved")})
@@ -343,7 +446,7 @@ class JobManager:
                                  on_layout=on_layout)
                 pack_s = packing_seconds(packing, packing_extra, time_box,
                                          state["start"] + time_box - time.monotonic())
-                if pack_s > 0 and leaders["layouts"] and not should_stop():
+                if pack_s > 0 and leaders and not should_stop():
                     res["packing"] = pack(pack_s)
                 res["layouts"] = collector.entries()
                 if last_legality:

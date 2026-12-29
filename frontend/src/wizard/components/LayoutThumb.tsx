@@ -3,7 +3,7 @@ import type { MapView } from "../../types";
 import type { LayoutEntry } from "../types";
 
 /** A small picture of a layout: the city area, roads and buildings, no labels. */
-export function LayoutThumb({ entry, view, width = 132 }: { entry: LayoutEntry | null; view: MapView; width?: number }) {
+export function LayoutThumb({ entry, view, width = 132 }: { entry: Pick<LayoutEntry, "roads" | "buildings"> | null; view: MapView; width?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;

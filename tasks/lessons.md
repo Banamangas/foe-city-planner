@@ -2976,3 +2976,19 @@ When removing a file from history, list `git ls-remote origin` (branches AND tag
 - A 300 s run ends its search at ~281-283 s (the exact-finish reserve is hardly used), so the 15 s
   fit in the box and the search is unchanged.
 - Forcing the area to touch a road failed on a 32-road city: all its road frontage is taken.
+
+## 2026-12-29: packing: unusable squares, more layouts, processes (foeopt/free_space.py)
+- Setup: Ryzen 9700X, layouts from real preset runs on essay, FR16, FR17 (also darkzig, mopi where noted).
+  Score = biggest free rectangle minus wasted squares (no free square above or below).
+- A penalty for wasted squares inside every gathering step made steps 2.5x slower and gained nothing.
+  A separate stage at the end that keeps the big rectangle does: with a second window on another small
+  gap, 5 s took 24 layouts from 280 wasted squares to 83 (209 with one window).
+- **Threads did not scale.** "CP-SAT releases the GIL" is true, but building the models does not. With 12
+  attempts each did a quarter of the steps, less in total than 4 attempts. Processes gave 2-4x the steps.
+  **Rule:** before calling idle threads free, count the work done per attempt at 1 lane and at full width.
+- More roads sometimes buy a better area, and the unpacked layout does not tell which: FR16 at 69 roads
+  scored 92 and at 75 roads 98, against 73 at 68. On FR17 no layout with more roads was better.
+- One seed varies by 10-20% (essay 167 and 200 with the same code). Compare sums over cities and seeds.
+- Failing on untouched main too, with local city files present: 9 tests (test_export_v3 vini and sinj,
+  test_planned, 5 in test_api_export_v3, desktop selftest), and tests/test_wide_skeleton_screen.py
+  hangs in run_recheck.

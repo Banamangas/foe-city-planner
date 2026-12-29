@@ -1,12 +1,18 @@
 """Grouping the free squares with the roads fixed (foeopt/free_space.py)."""
+import json
 import time
 
 import pytest
 
-from foeopt.free_space import free_cells, gather_free_space, largest_area, largest_rect, rect_rank
+from foeopt.free_space import (
+    Packed, free_cells, free_rank, gather_free_space, largest_area, largest_rect, rect_rank, wasted_cells,
+)
 from foeopt.legality import chain_links, check
 from foeopt.model import Building, Footprint, Layout, Region
-from webapp.runner import JobManager, packing_seconds
+from webapp.collector import layout_from_dict, layout_to_dict
+from webapp.runner import (
+    PACKING_RESULTS, JobBusy, JobManager, packing_seconds, packing_sources, worth_showing,
+)
 
 
 def _b(eid, x, y, w, l, *, needs=False, level=1, th=False, chain=None, links=()):
@@ -187,3 +193,99 @@ def test_ranking_failure_keeps_completed_search(monkeypatch):
     assert len(result["layouts"]) == 1 and not result["layouts"][0].get("packed")
     assert result["packing"]["error"] == "RuntimeError: ranking failed"
     assert result["packing"]["layouts"] == 0
+
+
+def test_wasted_cells_are_singles_and_rows_one_high():
+    single, row, column = {(0, 0)}, {(x, 5) for x in range(4)}, {(9, y) for y in range(3)}
+    block = {(x, y) for x in (20, 21) for y in (0, 1)}
+    assert wasted_cells(single | row | column | block) == single | row
+    # A row sticking out of a block is wasted; the block itself is not.
+    assert wasted_cells(block | {(22, 0), (23, 0)}) == {(22, 0), (23, 0)}
+
+
+def test_a_wasted_square_cancels_one_square_of_the_big_area():
+    assert free_rank((6, 6), 0) > free_rank((8, 5), 10) > free_rank((6, 5), 1)
+    assert free_rank((3, 3), 9) > free_rank((31, 1), 0)
+
+
+def test_packs_several_layouts_and_reports_every_step():
+    city = _scattered()
+    other = Layout(city.region, city.buildings, city.townhall, {**city.roads, (0, 8): 1})
+    steps = []
+    out = gather_free_space([city, other], seconds=3, threads=2, targets=2,
+                            on_step=lambda n, a: steps.append((n, a.source, a.step)))
+    assert {p.source for p in out} <= {0, 1} and out
+    for p in out:
+        assert p.layout.roads == (city, other)[p.source].roads
+        assert len(wasted_cells(free_cells(p.layout))) == p.wasted
+    assert out == sorted(out, key=lambda p: p.rank, reverse=True)
+    assert {source for _, source, _ in steps} == {0, 1}
+
+
+def test_layout_survives_the_trip_through_the_browser():
+    city = _scattered()
+    data = json.loads(json.dumps(layout_to_dict(city)))
+    again = layout_from_dict(data, city)
+    assert again.roads == city.roads and again.buildings == city.buildings
+    assert again.townhall == city.townhall
+    gone = {**data, "buildings": {k: v for k, v in data["buildings"].items() if k != "30"}}
+    for bad in (None, [], {}, {**data, "roads": [[0, 0]]}, {**data, "roads": [[0, 0, 3]]},
+                {**data, "roads": [[0.5, 0, 1]]}, {**data, "buildings": {"x": [0, 0, 1, 1]}}, gone):
+        with pytest.raises(ValueError):
+            layout_from_dict(bad, city)
+
+
+def test_repack_job_shows_its_attempts_and_returns_better_layouts():
+    city = _scattered()
+    jobs = JobManager()
+    jid = jobs.submit_repack(city, city, seconds=2, threads=2, k=12)
+    with pytest.raises(JobBusy):
+        jobs.submit_repack(city, city, seconds=2, threads=2)
+    seen, shown = {}, []
+    while not jobs.is_done(jid):
+        shown += jobs.changed_attempts(jid, seen)
+        time.sleep(0.02)
+    assert shown and all(len(a["buildings"]) == len(city.buildings) for a in shown)
+    assert all({(x, y): lvl for x, y, lvl in a["roads"]} == city.roads for a in shown)
+    assert len(jobs.changed_attempts(jid, {})) == len(seen)     # a new viewer sees them all
+    res = jobs.result(jid)
+    assert res["before"]["free_rect"] == list(largest_rect(free_cells(city)))
+    assert 1 <= len(res["layouts"]) <= 3
+    for e in res["layouts"]:
+        assert e["packed"] and e["k"] == 12 and e["achieved"] == len(city.roads)
+
+
+def test_stopping_a_repack_keeps_what_it_found():
+    city = _scattered()
+    jobs = JobManager()
+    jid = jobs.submit_repack(city, city, seconds=60, threads=2)
+    while not jobs.changed_attempts(jid, {}) and not jobs.is_done(jid):
+        time.sleep(0.02)
+    time.sleep(0.5)
+    jobs.stop(jid)
+    t = time.monotonic()
+    while not jobs.is_done(jid):
+        time.sleep(0.02)
+        assert time.monotonic() - t < 5
+    assert jobs.status(jid)["state"] == "done" and jobs.result(jid)["layouts"]
+
+
+def test_packing_sources_take_each_road_count_in_turn():
+    city = _scattered()
+    tidy = gather_free_space(city, seconds=2, threads=2)[0].layout
+    more = Layout(city.region, city.buildings, city.townhall, {**city.roads, (0, 8): 1})
+    leaders = [(more, 13), (city, 12), (tidy, 11)]
+    assert packing_sources(leaders, 1) == [(tidy, 11)]
+    assert packing_sources(leaders, 5) == [(tidy, 11), (more, 13), (city, 12)]
+
+
+def test_more_roads_must_buy_better_free_space():
+    city = _scattered()
+
+    def packed(extra, side):
+        roads = {**city.roads, **{(20 + i, 0): 1 for i in range(extra)}}
+        lay = Layout(city.region, city.buildings, city.townhall, roads)
+        return Packed(lay, (side, side), 0, side * side)
+    a, b, worse, better, equal = packed(0, 5), packed(0, 6), packed(1, 6), packed(2, 8), packed(3, 8)
+    assert worth_showing([a, equal, worse, better, b], 12) == [b, a, better]
+    assert len(worth_showing([packed(0, n) for n in range(3, 12)], 12)) == PACKING_RESULTS

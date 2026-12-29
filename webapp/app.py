@@ -25,6 +25,7 @@ from foeopt.chains import linked_groups
 from foeopt.editing import MAX_ADD_COUNT, UNPLACEABLE_TYPES, EditError, apply_edits, loose_chain_pieces
 from foeopt.export_v3 import ExportError, can_export, to_v3
 from foeopt.planned import PlanError, check_plan, differs, is_plan, use_plan
+from foeopt.legality import MILITARY_POLICIES, check as check_legality
 from foeopt.loader import (UnknownBuildings, city_catalog_defs, count_city_buildings, is_v3,
                            load_layout_from_dict, load_layout)
 from foeopt.report import road_estimate
@@ -34,6 +35,7 @@ from webapp.about import about
 from webapp.pictures import Pictures
 from webapp.settings import Settings
 from webapp.cache import CityCache
+from webapp.collector import layout_from_dict
 from foeopt.bounds import screen_city
 from webapp.params import (
     BEST_PRESET, GROUP_HELP, GROUP_LABELS, GROUP_ORDER, OPTION_SPECS, SMOKE_PRESET, OptionError,
@@ -149,6 +151,15 @@ def _buildings_summary(layout, catalog: Catalog | None = None,
 
 
 MAX_CATALOG_RESULTS = 30
+
+
+# How long a repack may take, and how often its live pictures are sent.
+REPACK_MIN_S, REPACK_MAX_S, REPACK_DEFAULT_S = 10, 1800, 60
+ATTEMPT_EVERY_S = 0.4
+
+
+def _is_id_list(ids) -> bool:
+    return isinstance(ids, list) and all(type(i) is int for i in ids)
 
 
 def _off_road(layout, keep: list[int]) -> frozenset[int]:
@@ -576,8 +587,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             if key not in data:
                 options[key] = sized[key]
         keep = data.get("keep_unconnected", [])
-        if not isinstance(keep, list) or not all(
-                isinstance(i, int) and not isinstance(i, bool) for i in keep):
+        if not _is_id_list(keep):
             return jsonify(error="keep_unconnected must be a list of entity ids"), 400
         edits = data.get("edits", {})
         relink_chains = data.get("relink_chains", True)
@@ -629,6 +639,55 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         except JobBusy as exc:
             return jsonify(error=str(exc), active_job_id=exc.job_id), 409
         return jsonify(job_id=job_id, options=options, edits=edits, report=report)
+
+    @app.post("/api/repack")
+    def api_repack():
+        """Group the free squares of one layout the player picked. The layout
+        comes from the browser (it may be from a restored session), so it is
+        rebuilt on the cached city and checked like any other result."""
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="expected a JSON object"), 400
+        city = cache.get_city(data["city_id"]) if isinstance(data.get("city_id"), str) else None
+        if city is None:
+            return jsonify(error="city not found, load it first"), 400
+        seconds, seed = data.get("seconds", REPACK_DEFAULT_S), data.get("seed", 0)
+        if type(seconds) not in (int, float) or not REPACK_MIN_S <= seconds <= REPACK_MAX_S:
+            return jsonify(error=f"seconds must be from {REPACK_MIN_S} to {REPACK_MAX_S}"), 400
+        if type(seed) is not int or not 0 <= seed < 2 ** 20:
+            return jsonify(error="seed must be a whole number"), 400
+        military = data.get("military", "connect")
+        if military not in MILITARY_POLICIES:
+            return jsonify(error="unknown military setting"), 400
+        keep, edits = data.get("keep_unconnected", []), data.get("edits", {})
+        if not _is_id_list(keep):
+            return jsonify(error="keep_unconnected must be a list of entity ids"), 400
+        edit_info = None
+        try:
+            _validate_edit_shape(edits, True)
+            layout = load_layout_from_dict(city["payload"])
+            if any(edits.values()) or loose_chain_pieces(layout, _catalog_for(city)):
+                layout, report = _edit_city(city, edits, True, layout=layout)
+                edit_info = {"to_store": report["to_store"], "added": report["added"],
+                             "edits": edits}
+        except EditError as exc:
+            return _edit_error(exc)
+        off_road = _off_road(layout, keep)
+        try:
+            source = layout_from_dict(data.get("layout"), layout)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        if check_legality(source, layout, military=military, off_road=off_road).status != "valid":
+            return jsonify(error="this layout does not fit the city any more"), 400
+        k = data["layout"].get("k")
+        try:
+            job_id = jobs.submit_repack(
+                source, layout, seconds=seconds, seed=seed, k=k if type(k) is int else None,
+                threads=machine.machine_info()["threads"], military=military,
+                off_road=off_road, edit_info=edit_info)
+        except JobBusy as exc:
+            return jsonify(error=str(exc), active_job_id=exc.job_id), 409
+        return jsonify(job_id=job_id)
 
     @app.get("/api/catalog")
     def api_catalog():
@@ -702,10 +761,22 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             while (entry := jobs.pop_layout(job_id)) is not None:
                 yield f"event: layout\ndata: {json.dumps(entry)}\n\n"
 
+        seen: dict[int, int] = {}
+        shown = 0.0
+
+        def attempt_events():
+            # A repack's attempts as they are now; steps in between are skipped.
+            nonlocal shown
+            if time.monotonic() - shown >= ATTEMPT_EVERY_S:
+                for attempt in jobs.changed_attempts(job_id, seen):
+                    yield f"event: attempt\ndata: {json.dumps(attempt)}\n\n"
+                shown = time.monotonic()
+
         def generate():
             while not jobs.is_done(job_id):
                 imp = jobs.pop_improvement(job_id, timeout=0.2)
                 yield from layout_events()
+                yield from attempt_events()
                 if imp is not None:
                     yield f"event: improvement\ndata: {json.dumps(imp)}\n\n"
                 elif not jobs.is_done(job_id):
