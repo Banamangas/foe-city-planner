@@ -86,7 +86,7 @@ export type RunState = {
   packs?: boolean;
 };
 
-/** A repack's attempt while it runs: the layout as it is now. */
+/** A repack's attempt while it runs: the layout it tries now, and the free space of its best so far. */
 export type RepackAttempt = {
   attempt: number;
   step: number;

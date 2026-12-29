@@ -246,7 +246,7 @@
   "repack.follow": "Follow the best attempt",
   "repack.attempt": "Attempt {n}",
   "repack.leading": "Best so far",
-  "repack.facts": "{w} × {h} · {n} unusable",
+  "repack.facts": "Best: {w} × {h} · {n} unusable",
   "repack.done": "Biggest free area: {bw} × {bh} → {w} × {h}. Unusable squares: {b} → {n}.",
   "repack.none": "No better arrangement found. Try again with more time, or repack another layout.",
   "repack.busy": "The planner is already working. Wait for it to finish, then try again.",

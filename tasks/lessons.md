@@ -2992,3 +2992,12 @@ When removing a file from history, list `git ls-remote origin` (branches AND tag
 - Failing on untouched main too, with local city files present: 9 tests (test_export_v3 vini and sinj,
   test_planned, 5 in test_api_export_v3, desktop selftest), and tests/test_wide_skeleton_screen.py
   hangs in run_recheck.
+
+## 2026-12-29: a packing attempt that settles must be given another goal (foeopt/free_space.py)
+- The user saw the packer try the same layouts over and over. Measured: attempts settled after 4-52 s of 60,
+  then about 80% of the solver time went to windows that came back unchanged, and over half of the changes
+  shown were shapes already seen. Swaps of same-size buildings were never the cause: 0 of about 2,500.
+- Refusing seen shapes alone gained nothing (336 to 336 over 3 cities, 25 s), a random shake 349. Going back
+  to the best layout and aiming at a new, slightly bigger rectangle gave 374 after 10 idle steps, 368 after 25 (15 adopted).
+- **Rule:** for a local search, log how many steps change nothing and how many results repeat, not only the
+  final score. A plateau looks like work.

@@ -9,9 +9,11 @@ rectangle. For each one, repeatedly lift the buildings of two small windows
 (one round a stray hole, one near the target) and let CP-SAT put them back so
 that the free cells lie as close to the target as possible, measured as walking
 distance around roads. A step is kept only if it is no worse. The best layout
-seen wins (`free_rank`). Then that big rectangle is kept free and the rest is
-rearranged so that few free squares are useless (`wasted_cells`). It is a local
-search: good, not proven optimal.
+seen wins (`free_rank`). Such a search soon settles where no window helps, so
+after STUCK steps without progress the attempt goes back to its best layout and
+aims at a somewhat bigger rectangle it has not aimed at yet. Then that big
+rectangle is kept free and the rest is rearranged so that few free squares are
+useless (`wasted_cells`). It is a local search: good, not proven optimal.
 
 Legal by construction: a building keeps the road level it touches now (0, 1 or
 two-lane), linked chains move as one rigid block, and the caller still runs the
@@ -38,6 +40,7 @@ _DIAG = ((1, 1), (1, -1), (-1, 1), (-1, -1))
 GOOD_SIDE = 3          # a free strip narrower than this fits few buildings
 STEP_S = 0.5           # CP-SAT cap for one pair of windows
 WINDOW = (4, 9)        # half-width of a window, drawn per step
+STUCK = 15             # steps without progress before aiming elsewhere
 CLEAN_SHARE = 0.12     # of the time, kept for the wasted squares
 TARGET_SPACING = 8     # cells between two targets, so they offer a real choice
 
@@ -328,6 +331,51 @@ class _Attempt:
         self.near = sorted(city.open, key=lambda c: (self.far[c], c))[:int(len(self.free) * 1.8)]
         self.start_rank = self.rank = self._see(self.free)
         self.best = self.pos
+        self.idle = 0                               # steps since the last progress
+        self.aimed: set[Footprint] = set()          # rectangles already aimed at
+        self.seen = {self._shape(self.pos)}
+
+    def _shape(self, pos: list[Cell]) -> int:
+        """Which sizes stand where, whichever building it is."""
+        return hash(frozenset((k[0], k[1], p) for k, p in zip(self.city.keys, pos)))
+
+    def _aim(self) -> bool:
+        """From the best layout, go for a bigger rectangle near its big one,
+        rather one with few buildings in the way. False when none is left."""
+        rng, free = self.rng, self.city.free(self.best)
+        big = _largest_rect(free)
+        area = big.width * big.length
+        if min(big.width, big.length) < GOOD_SIDE:
+            # Any usable rectangle beats a thin strip: look round a free cell.
+            x, y = rng.choice(sorted(free))
+            area, big = 0, Footprint(x - 1, y - 1, GOOD_SIDE, GOOD_SIDE)
+        most = min(len(free), max(GOOD_SIDE * (GOOD_SIDE + 1), int(1.4 * area) + 4))
+        choice, least = None, float("inf")
+        for _ in range(400 if most > area else 0):
+            w = max(GOOD_SIDE, big.width + rng.randint(-4, 5))
+            h = max(GOOD_SIDE, big.length + rng.randint(-4, 5))
+            rect = Footprint(big.x + rng.randint(-(w // 2), big.width // 2 + 1),
+                             big.y + rng.randint(-(h // 2), big.length // 2 + 1), w, h)
+            if not area < w * h <= most or rect in self.aimed:
+                continue
+            cells = rect.cells()
+            if cells <= self.city.open:
+                effort = len(cells - free) / (w * h - area) ** 0.5 * rng.uniform(0.8, 1.25)
+                if effort < least:
+                    choice, least = rect, effort
+        if choice is None:
+            return False
+        self.aimed.add(choice)
+        x0, y0, x1, y1 = (choice.x, choice.y, choice.x + choice.width - 1,
+                          choice.y + choice.length - 1)
+        inside = choice.cells()
+        self.far = {(x, y): 0 if (x, y) in inside else
+                    GOOD_SIDE + min(12, max(x0 - x, x - x1, y0 - y, y - y1))
+                    for x, y in self.city.open}
+        self.near = sorted(inside)
+        self.pos, self.free = self.best, free
+        self.cost, self.seen = self._cost(free), {self._shape(self.best)}
+        return True
 
     def _cost(self, free: set[Cell]) -> int:
         return sum(self.far[c] for c in free)
@@ -342,25 +390,38 @@ class _Attempt:
 
     def run(self, end: float, should_stop: Callable[[], bool],
             on_step: Callable[["_Attempt"], None] | None = None) -> None:
-        """Pull the free cells towards the target until `end`."""
-        far, rng = self.far, self.rng
+        """Pull the free cells towards the target, then towards one bigger
+        rectangle after the other, until `end`."""
+        rng = self.rng
         while not should_stop():
             left = end - time.monotonic()
-            stray = sorted(c for c in self.free if far[c])
-            if left <= 0.05 or not stray:
+            if left <= 0.05:
                 return
+            stray = sorted(c for c in self.free if self.far[c])
+            if self.idle >= STUCK or not stray or self.free.issuperset(self.near):
+                self.idle = 0
+                if self._aim():
+                    continue
+                if not stray:
+                    return
+            far = self.far
             hole = rng.choices(stray, [far[c] ** 1.5 for c in stray])[0]
             wanted = [c for c in self.near if c not in self.free] or self.near
             zone = self._window(hole) | self._window(rng.choice(wanted))
             self.step += 1
+            self.idle += 1
             new = _resolve(self.city, self.pos, self.free, far, zone,
                            self.seed + self.step, min(STEP_S, left))
             if new is None or new == self.pos:
                 continue
             free = self.city.free(new)
             cost = self._cost(free)
-            if cost > self.cost:
+            shape = self._shape(new)
+            if cost > self.cost or (cost == self.cost and shape in self.seen):
                 continue
+            self.seen.add(shape)
+            if cost < self.cost:
+                self.idle = 0
             self.pos, self.free, self.cost = new, free, cost
             rank = self._see(free)
             if rank > self.rank:
@@ -378,6 +439,7 @@ class _Attempt:
         rect = _largest_rect(self.free)
         kept = rect.cells() if rect else frozenset()
         wasted = wasted_cells(self.free)
+        seen = {self._shape(self.pos)}
         while wasted and not should_stop():
             left = end - time.monotonic()
             if left <= 0.05:
@@ -393,8 +455,10 @@ class _Attempt:
                 continue
             free = self.city.free(new)
             now = wasted_cells(free)
-            if len(now) > len(wasted):
+            shape = self._shape(new)
+            if len(now) > len(wasted) or (len(now) == len(wasted) and shape in seen):
                 continue
+            seen.add(shape)
             self.pos, self.free, wasted = new, free, now    # equal: try from elsewhere
             rank = self._see(free)
             if rank > self.rank:
@@ -474,7 +538,7 @@ def _lane(job: tuple[list[tuple[int, _Attempt]], str, float]) -> list[tuple[int,
     for i, (n, attempt) in enumerate(attempts):
         now = time.monotonic()
         getattr(attempt, method)(now + (end - now) / (len(attempts) - i), _stopped,
-                                 _tell and (lambda a, n=n: _tell((n, a.step, a.pos, a.free))))
+                                 _tell and (lambda a, n=n: _tell((n, a.step, a.pos, a.best))))
     return attempts
 
 
@@ -531,7 +595,7 @@ class _Crew:
 
     def _report(self) -> None:
         while self.steps and not self.steps.empty():
-            n, step, pos, free = self.steps.get()
+            n, step, pos, best = self.steps.get()
             attempt = self.attempts[n]
-            attempt.step, attempt.pos, attempt.free = step, pos, free
+            attempt.step, attempt.pos, attempt.best = step, pos, best
             self.on_step(n, attempt)

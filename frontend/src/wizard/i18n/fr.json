@@ -246,7 +246,7 @@
   "repack.follow": "Suivre le meilleur essai",
   "repack.attempt": "Essai {n}",
   "repack.leading": "Meilleur pour l'instant",
-  "repack.facts": "{w} × {h} · {n} inutilisables",
+  "repack.facts": "Meilleur : {w} × {h} · {n} inutilisables",
   "repack.done": "Plus grande zone libre : {bw} × {bh} → {w} × {h}. Cases inutilisables : {b} → {n}.",
   "repack.none": "Aucune meilleure disposition trouvée. Réessayez avec plus de temps ou avec une autre disposition.",
   "repack.busy": "Le planificateur travaille déjà. Attendez la fin, puis réessayez.",

@@ -150,7 +150,7 @@ class JobManager:
 
         def on_step(n, attempt):
             # Cheap here (a packing thread): the stream builds the picture.
-            job["attempts"][n] = (attempt.step, attempt.city, attempt.pos, attempt.free)
+            job["attempts"][n] = (attempt.step, attempt.city, attempt.pos, attempt.best)
 
         def worker():
             try:
@@ -175,14 +175,15 @@ class JobManager:
 
     def changed_attempts(self, job_id: str, seen: dict[int, int]) -> list[dict]:
         """The packing attempts that moved on since the last call; `seen`
-        (attempt number -> step) is the caller's memory and is updated."""
+        (attempt number -> step) is the caller's memory and is updated. The
+        layout is the one being tried; the free space is that of its best."""
         with self._lock:
             job = self._jobs.get(job_id)
         out = []
-        for n, (step, city, pos, free) in sorted(dict(job["attempts"]).items() if job else ()):
+        for n, (step, city, pos, best) in sorted(dict(job["attempts"]).items() if job else ()):
             if seen.get(n) != step:
                 seen[n] = step
-                out.append({"attempt": n, "step": step, **free_space_facts(free),
+                out.append({"attempt": n, "step": step, **free_space_facts(city.free(best)),
                             **layout_to_dict(city.build(pos))})
         return out
 

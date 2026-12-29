@@ -54,7 +54,7 @@ describe("repacking a layout", () => {
     expect(useWizardStore.getState().selectedId).toBe(1);
     act(() => { handlers.onAttempt?.(attempt(0, [3, 3], 0)); handlers.onAttempt?.(attempt(1, [5, 5], 2)); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([[1, 0, 1]]);
-    expect(screen.getByText("5 × 5 · 2 unusable")).toBeTruthy();
+    expect(screen.getByText("Best: 5 × 5 · 2 unusable")).toBeTruthy();
     act(() => { fireEvent.click(screen.getByText("Attempt 1")); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([[0, 0, 1]]);
     act(() => { fireEvent.click(screen.getByText("66 roads (best)")); });

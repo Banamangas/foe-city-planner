@@ -11,6 +11,8 @@ text, and refuses to make a release without one: add a section
   moves buildings to make one big free area and keeps the roads as they are.
   It takes one minute unless you choose another time. Watch the attempts live
   on the map, pick the one to follow, or stop early and keep the best.
+  When an attempt gets stuck, it aims at another, bigger area instead of
+  trying the same layouts again.
 - **Fewer unusable gaps.** Grouping the free space now also removes single
   squares and rows one square high, where almost no building fits. Upright
   gaps are fine: a Nightmare Box or a Warforge Trench goes there. **Show details**

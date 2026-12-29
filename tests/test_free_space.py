@@ -5,7 +5,7 @@ import time
 import pytest
 
 from foeopt.free_space import (
-    Packed, free_cells, free_rank, gather_free_space, largest_area, largest_rect, rect_rank, wasted_cells,
+    Packed, _Attempt, _City, _targets, free_cells, free_rank, gather_free_space, largest_area, largest_rect, rect_rank, wasted_cells,
 )
 from foeopt.legality import chain_links, check
 from foeopt.model import Building, Footprint, Layout, Region
@@ -220,6 +220,39 @@ def test_packs_several_layouts_and_reports_every_step():
         assert len(wasted_cells(free_cells(p.layout))) == p.wasted
     assert out == sorted(out, key=lambda p: p.rank, reverse=True)
     assert {source for _, source, _ in steps} == {0, 1}
+
+
+def test_an_attempt_never_shows_the_same_layout_twice_for_one_aim():
+    # Shapes only: which of two same-size buildings stands where does not count.
+    city = _City(_scattered())
+    a = _Attempt(city, _targets(city, 1)[0], 0)
+    shown, before = {}, a.rank
+
+    def note(at):
+        shapes = shown.setdefault(len(at.aimed), [])
+        shapes.append(frozenset((k[:2], p) for k, p in zip(city.keys, at.pos)))
+        assert len(set(shapes)) == len(shapes)
+
+    a.run(time.monotonic() + 2, lambda: False, note)
+    assert shown and a.rank > before
+    assert a.rank == a._see(city.free(a.best))
+
+
+def test_a_stuck_attempt_aims_at_bigger_rectangles_once_each():
+    city = _City(_scattered())
+    a = _Attempt(city, _targets(city, 1)[0], 0)
+    start = rect_rank(*largest_rect(a.free))
+    seen = []
+    for _ in range(20):
+        if not a._aim():
+            continue
+        rect = set(a.near)
+        assert rect <= city.open and len(rect) <= len(a.free)
+        assert rect_rank(*largest_rect(rect)) > start
+        assert all((a.far[c] == 0) == (c in rect) for c in city.open)
+        assert rect not in seen
+        seen.append(rect)
+    assert seen
 
 
 def test_layout_survives_the_trip_through_the_browser():
