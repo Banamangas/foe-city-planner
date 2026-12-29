@@ -520,3 +520,24 @@ def test_api_optimize_all_cores(client, monkeypatch):
     assert r.status_code == 200 and captured[0]["workers"] == 4
     r = client.post("/api/optimize", json={"city_id": city_id, "all_cores": "yes"})
     assert r.status_code == 400
+
+
+def test_castle_level_changes_only_army_and_is_not_saved(client, monkeypatch):
+    from foeopt import efficiency
+
+    city_id = client.post("/api/load", json=_combined_payload()).get_json()["city_id"]
+    monkeypatch.setattr(efficiency, "active", lambda: {"boosts": {}})
+    monkeypatch.setattr(efficiency, "project", lambda *args: {
+        "metrics": [], "era": "IronAge", "buildings": {}})
+    url = f"/api/cities/{city_id}/production"
+    original = client.get(url).get_json()
+    assert original["army"]["castle_bonus"] is None
+    changed = client.get(url + "?castle_level=11").get_json()
+    combat = changed.pop("army")
+    assert combat["castle_bonus"] == 30
+    assert combat["totals"]["all"]["Red Attack"] == 30
+    assert combat["totals"]["guild_raids"]["Red Attack"] == 0
+    assert client.get(url).get_json() == original
+    assert changed == {k: v for k, v in original.items() if k != "army"}
+    for level in ("-1", "21", "1.5", "false", ""):
+        assert client.get(url + "?castle_level=" + level).status_code == 400

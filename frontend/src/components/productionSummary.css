@@ -30,3 +30,6 @@
 .citymap .details-hint { flex-basis: 100%; }
 .gb-dialog .details-stats li { padding: 5px 0; }
 .gb-dialog .details-stats strong { font-size: 14px; }
+.army-castle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; font-size: .9em; }
+.army-castle select { width: auto; padding: 4px 8px; border: 1px solid #b5cfc4; border-radius: 6px; background: white; color: inherit; }
+.army-castle span { font-weight: 600; }

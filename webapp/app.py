@@ -15,7 +15,7 @@ from typing import NamedTuple
 from flask import Flask, abort, Response, jsonify, request, send_from_directory
 
 from foeopt import efficiency, great_buildings, population, production
-from foeopt.army import army
+from foeopt.army import CASTLE_COMBAT, army
 from foeopt.expansions import expansions
 import foeopt.loader as loader
 import foeopt.machine as machine
@@ -761,6 +761,10 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
 
     @app.get("/api/cities/<city_id>/production")
     def api_production(city_id):
+        # The selection belongs to this view only, never the cached upload.
+        level = request.args.get("castle_level")
+        if level is not None and level not in {str(n) for n in range(len(CASTLE_COMBAT))}:
+            return jsonify(error="Invalid Castle System level"), 400
         city = cache.get_city(city_id)
         if city is None:
             return jsonify(error="unknown_city"), 404
@@ -770,7 +774,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         payload = city["payload"]
         monuments = great_buildings.placed(loader.index_sources(payload), load_layout_from_dict(payload))
         projection = efficiency.project(city, data, city_catalog_defs(payload), loader._bundled_catalog())
-        return jsonify(metrics=projection["metrics"], army=army(city["buildings"], projection, monuments),
+        combat = army(city["buildings"], projection, monuments,
+                      castle_level=int(level) if level is not None else None)
+        return jsonify(metrics=projection["metrics"], army=combat,
                        **production.overview(city["buildings"], projection, data, monuments))
 
     @app.get("/api/cities/<city_id>/export")

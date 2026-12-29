@@ -5,8 +5,14 @@ unmultiplied base stats. Quantum Incursions has its own army.
 """
 from __future__ import annotations
 
+from math import floor
+
 from foeopt.great_buildings import is_great_building
 from foeopt.playstyles import METRICS
+
+# Castle System permanent combat rewards by level (0–20). Levels without
+# an upgrade retain the previous rate. The appearance ID cannot give a level.
+CASTLE_COMBAT = (0, 2, 4, 6, 9, 12, 15, 20, 20, 25, 25, 30, 30, 35, 40, 45, 50, 50, 55, 55, 60)
 
 MODES = {"all": "", "battleground": "GBG ", "guild_expedition": "GE ", "guild_raids": "QI "}
 CHANNELS = ("Red Attack", "Red Defense", "Blue Attack", "Blue Defense")
@@ -24,8 +30,11 @@ EFFECTS = {
 }
 
 
-def army(buildings: list[dict], projection: dict, monuments: dict) -> dict:
+def army(buildings: list[dict], projection: dict, monuments: dict, *, castle_level: int | None = None) -> dict:
     """`bonuses[mode][channel]` is [ordinary buildings, Great Buildings]."""
+    if castle_level is not None and (type(castle_level) is not int or not 0 <= castle_level < len(CASTLE_COMBAT)):
+        raise ValueError("Invalid Castle System level")
+    castle_bonus = CASTLE_COMBAT[castle_level] if castle_level is not None else None
     bonuses = {mode: {c: [0, 0] for c in CHANNELS} for mode in MODES}
     multipliers = []
     rates = {mode: dict.fromkeys(CHANNELS, 0) for mode in MODES}
@@ -58,6 +67,8 @@ def army(buildings: list[dict], projection: dict, monuments: dict) -> dict:
         totals[mode] = {}
         for channel in CHANNELS:
             amount = sum(sum(bonuses[m][channel]) for m in scopes)
+            if "all" in scopes and castle_bonus is not None:
+                amount += castle_bonus
             percent = sum(rates[m][channel] for m in scopes)
-            totals[mode][channel] = amount * (100 + percent) / 100
-    return dict(bonuses=bonuses, multipliers=multipliers, totals=totals)
+            totals[mode][channel] = floor(amount * (100 + percent) / 100)
+    return dict(bonuses=bonuses, multipliers=multipliers, totals=totals, castle_bonus=castle_bonus)

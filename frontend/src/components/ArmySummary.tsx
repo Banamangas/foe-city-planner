@@ -8,6 +8,10 @@ import "./productionSummary.css";
 export const ARMY_MODES: ArmyMode[] = ["all", "battleground", "guild_expedition", "guild_raids"];
 const CHANNELS = ["Red Attack", "Red Defense", "Blue Attack", "Blue Defense"] as const;
 
+// Only retain a selection while navigating within this exact upload. City IDs
+// can be reused by new exports with different Castle System levels.
+const levels = new WeakMap<LoadResponse, number>();
+
 export function ArmySummary({ city }: { city: LoadResponse }) {
   const t = useT();
   const lang = useWizardStore((s) => s.lang);
@@ -16,8 +20,11 @@ export function ArmySummary({ city }: { city: LoadResponse }) {
     const f = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 2 });
     return (n: number) => (n ? f.format(n / 100) : "—");
   }, [lang]);
-  const army = useProduction(city)?.army;
-  if (!army) return null;
+  const [selection, setSelection] = useState<{ city: LoadResponse; value?: number }>();
+  const level = selection?.city === city ? selection.value : levels.get(city);
+  const data = useProduction(city, level);
+  const army = data?.army;
+  if (!army && level === undefined) return null;
   const names = new Map(city.buildings.map((b) => [String(b.entity_id), b.name]));
   return (
     <section className="production-summary" aria-label={t("army.title")}>
@@ -27,6 +34,21 @@ export function ArmySummary({ city }: { city: LoadResponse }) {
           {t("army.raw")}
         </button>
       </header>
+      <label className="army-castle">{t("army.castle")}
+        <select value={level ?? ""} onChange={event => {
+          const value = event.target.value === "" ? undefined : Number(event.target.value);
+          if (value === undefined) levels.delete(city);
+          else levels.set(city, value);
+          setSelection({ city, value });
+        }}>
+          <option value="">{t("army.excluded")}</option>
+          {Array.from({ length: 21 }, (_, n) => <option key={n} value={n}>{t("gb.level", { n })}</option>)}
+        </select>
+        <span aria-live="polite">{army?.castle_bonus != null && t("army.castleValue", {
+          bonus: army.castle_bonus ? percent(army.castle_bonus) : "0%",
+        })}</span>
+      </label>
+      {!army ? <p role="status">{t(data === null ? "prod.unavailable" : "prod.loading")}</p> : <>
       <table>
         <thead><tr>
           <th scope="col">{t("army.bonus")}</th>
@@ -37,9 +59,11 @@ export function ArmySummary({ city }: { city: LoadResponse }) {
             <th scope="row"><StatLabel name={c} label={t(`army.${c}`)} /></th>
             {ARMY_MODES.map((m) => {
               const [own, great] = army.bonuses[m][c];
+              const castle = m === "all" ? (army.castle_bonus ?? 0) : 0;
+              const split = t("army.split", { own: percent(own), great: percent(great) });
               return <td key={m} data-label={t(`army.mode.${m}`)}
-                title={raw ? t("army.split", { own: percent(own), great: percent(great) }) : undefined}>
-                {percent(raw ? own + great : army.totals[m][c])}</td>;
+                title={raw ? split + (castle ? " · " + t("army.castleValue", { bonus: percent(castle) }) : "") : undefined}>
+                {percent(raw ? own + great + castle : army.totals[m][c])}</td>;
             })}
           </tr>
         ))}</tbody>
@@ -56,6 +80,7 @@ export function ArmySummary({ city }: { city: LoadResponse }) {
           ))}</ul>
         </details>
       )}
+      </>}
     </section>
   );
 }

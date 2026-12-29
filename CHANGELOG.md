@@ -30,7 +30,9 @@ text, and refuses to make a release without one: add a section
   attacking and defending armies, with separate columns for Guild
   Battlegrounds, Guild Expedition and Quantum Incursions. The estimates for
   Battlegrounds and Expedition include your base bonuses and the applicable
-  Great Building multipliers. Choose **Show separate bonuses** to see how
+  Great Building multipliers. Select your **Castle System level** to add
+  its army bonuses. The planner rounds down the final totals and leaves
+  out temporary tavern boosts. Choose **Show separate bonuses** to see how
   much each mode adds before multipliers.
 - **Recognize your bonuses at a glance.** The planner uses in-game icons
   even offline, including the icons for Great Building multipliers. Choose

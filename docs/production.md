@@ -61,8 +61,25 @@ Great Building multipliers in `army.multipliers` and the estimates in `army.tota
   of 5% and 10% give 15,000% × 1.15 = 17,250%.
 - Quantum Incursions uses only its own bonuses and multipliers.
 
-The table displays up to two decimal places. In-game rounding and the combined
-multiplier case still need a comparison. The estimates do not change scores.
+Round down once, after applying the combined multiplier. In an ally-free
+comparison, all 16 displayed values agreed with Forge Hammer after including
+the reported temporary tavern bonus for the comparison only. The planner
+excludes that temporary bonus. The estimates do not change scores.
+
+### Castle System
+
+The uploaded castle ID describes its appearance. Several levels can share
+one appearance, so the overview leaves the castle out until the player
+chooses a level. The choice lasts for the current upload. The local
+production endpoint accepts an optional `castle_level` from 0 to 20
+and returns `army.castle_bonus` separately from the original building sums.
+
+The level table comes from the website’s `castle_system_levels.json`
+permanent rewards for attacking and defending armies. Take the latest
+applicable reward for each army. Levels 11 and 12 both give 30 percentage
+points on all four channels. Add that bonus to the base before applying
+multipliers in Base, GBG and GE. It has no effect on QI. This selector
+only affects the army overview, leaving production estimates unchanged.
 
 ## Icons and names
 
