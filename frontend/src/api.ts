@@ -198,7 +198,7 @@ export async function apiExportV3(
   });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    throw new Error(data.error ?? `export failed (${r.status})`);
+    throw new RefusedError(data.error ?? `export failed (${r.status})`, data);
   }
   let warnings: string[] = [];
   try { warnings = JSON.parse(r.headers.get("X-Export-Warnings") ?? "[]"); } catch { /* none */ }

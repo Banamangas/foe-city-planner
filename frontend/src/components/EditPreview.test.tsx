@@ -96,3 +96,25 @@ it("blocks after failure, malformed preview, overflow and impossible chain until
   await tick();
   expect(blocked()).toBe(false);
 });
+
+it.each([true, false])("blocks a deficit after restore and accepts correction to zero (advanced=%s)", async advanced => {
+  const withFree = (free: number) => ({ report: { ...ok.report, population: {
+    after: { free }, shortfall: Math.max(0, -free),
+  } } as EditReport });
+  vi.spyOn(api, "apiPreviewEdits").mockResolvedValueOnce(withFree(-10)).mockResolvedValueOnce(withFree(0));
+  vi.spyOn(api, "apiSaveEdits").mockResolvedValue(undefined);
+  render(<Editor advanced={advanced} />);
+  await tick();
+  expect(blocked()).toBe(true);
+  act(() => store().setEdits({ remove: [1, 2], add: [] }));
+  await tick();
+  expect(blocked()).toBe(false);
+});
+
+it("does not let an unverified addition hide a known shortage", async () => {
+  const report = { ...ok.report, population: { shortfall: null, needs_proof: true } } as EditReport;
+  vi.spyOn(api, "apiPreviewEdits").mockResolvedValue({ report });
+  render(<Editor advanced={false} />);
+  await tick();
+  expect(blocked()).toBe(true);
+});

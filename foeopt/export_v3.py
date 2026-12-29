@@ -142,7 +142,8 @@ class _Streets:
 
 
 def to_v3(original: dict, result, to_store=(), added=(), *,
-          catalog: Catalog | None = None, warnings: list | None = None) -> dict:
+          catalog: Catalog | None = None, warnings: list | None = None,
+          written_additions: list | None = None) -> dict:
     """The v3 file to import into Forge Hammer: `original` with mapBuildings
     and storedBuildings replaced (see the module docstring). `result` is a
     Layout or a published result dict; `to_store`/`added` are plan E's report
@@ -214,6 +215,11 @@ def to_v3(original: dict, result, to_store=(), added=(), *,
                         "not in the exported plan")
             continue
         buildings.append(_entry(cid, x, y, current_era, True))
+        # Only actual export entries count. Ignore client-supplied sizes,
+        # surplus report entries and omitted size-only placeholders.
+        if written_additions is not None:
+            width, length = catalog.size(cid) or (None, None)
+            written_additions.append(dict(entity_id=eid, cityentity_id=cid, width=width, length=length))
 
     streets = _Streets(city, catalog, current_era)
     lane1 = sorted((c for c, lvl in roads.items() if lvl < 2), key=lambda c: (c[1], c[0]))

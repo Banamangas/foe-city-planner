@@ -343,3 +343,9 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | --- | --- | --- | --- |
 | 2026-12-28 | PACK-01–03 | Built on a88d3d2. 30 local exports, 15 s, 2 threads: the biggest free rectangles add up to 1,375 squares instead of 503, better in 24 cities, every layout legal with identical roads. Nine saved planner results: 261 to 571. A 5-minute run in the browser ended at 4:57. Checked in English and French at 390 and 1000 px. | Review, then PACK-04. |
 | 2026-12-29 | PACK-01–02 review | Reproduced loss of a completed search on a ranking exception in #63. Kept its legal layout and tested expired, short and extended budgets. An expired 300 s run now grants 0 s of automatic packing instead of 5 s. | Check road access separately under PACK-04. |
+
+### Population checks
+
+| Date | Tasks | State and evidence | Next step |
+| --- | --- | --- | --- |
+| 2026-12-29 | POP-03–06, partial | Recheck direct population before optimization and both Forge Hammer export paths. Keep drafts editable and show a population-safe order for independent changes. Tested zero, ±1, 999 copies, protected Great Buildings, chain storage, undo and stale exports. All 31 original cities passed offline submission checks. Removing ordinary providers caused 31 deficits and all were refused before search. Median population preview CPU time across the batch went from 1.99 to 2.01 ms in 30 paired runs. | INPUT-01 still needs a matching in-game after-edit reading. Keep missing effects unverified. Confirm modifiers and support corrections before treating estimates as complete. |

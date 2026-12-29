@@ -1,4 +1,4 @@
-"""Read-only estimates of direct population, independent of playstyle scores."""
+"""Direct population checks, independent of playstyle scores."""
 from __future__ import annotations
 
 from collections import Counter
@@ -88,7 +88,7 @@ def preview(data: dict, placed, report: dict, cat: Catalog) -> dict:
     before = balance(placed)
     stored = {str(b["entity_id"]) for b in report["to_store"]}
     kept = [(key, n) for key, n in placed if key not in stored]
-    changes = [None if n is None else -n for key, n in placed if key in stored]
+    changes = [(key, True, None if n is None else -n) for key, n in placed if key in stored]
     for b in report["added"]:
         cid = b["cityentity_id"]
         # Forge Hammer exports additions at the player's era.
@@ -97,8 +97,26 @@ def preview(data: dict, placed, report: dict, cat: Catalog) -> dict:
                 and cat.size(cid) == (b["width"], b["length"])):
             n = cat.population(cid, current)
         kept.append((str(b["entity_id"]), n))
-        changes.append(n)
+        changes.append((str(b["entity_id"]), False, n))
 
     after = balance(kept)
-    return dict(before=before, after=after, delta=None if None in changes else sum(changes),
-                shortfall=None if after["free"] is None else max(0, -after["free"]))
+    complete = before["free"] is not None and after["free"] is not None
+    deltas = [n for _, _, n in changes]
+    # Even an unknown addition must not paper over a deficit in an otherwise
+    # fully covered city. An incomplete starting city has no such baseline.
+    needs_proof = (before["free"] is not None and after["free"] is None
+                   and after["provided"] < after["required"])
+    order = None
+    if complete and before["free"] >= 0 and after["free"] >= 0:
+        # A cascade or relink can make individual moves inseparable. Do not
+        # promise a sequence until those dependencies are resolved.
+        linked = (report.get("cascades") or report.get("reattached") or report.get("relinked")
+                  or any(b.get("chain_id") for b in report["added"]))
+        if not linked:
+            # Release workers first, then add housing before spending any of
+            # that population. This is a population order, not a space check.
+            order = [dict(store=store, id=key, delta=n)
+                     for key, store, n in sorted(changes, key=lambda x: (x[2] < 0, not x[1])) if n]
+    return dict(before=before, after=after, delta=None if None in deltas else sum(deltas),
+                shortfall=None if after["free"] is None else max(0, -after["free"]),
+                needs_proof=needs_proof, order=order)

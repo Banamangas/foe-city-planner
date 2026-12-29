@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiExportV3 } from "../../api";
+import { apiExportV3, RefusedError } from "../../api";
 import { useCityStore } from "../../stores/cityStore";
 import { Guide } from "../Guide";
 import { StepNav } from "../StepNav";
@@ -19,6 +19,7 @@ export function ExportStep() {
   const [saved, setSaved] = useState(false);
   const [warnings, setWarnings] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [deficit, setDeficit] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [guide, setGuide] = useState(false);
 
@@ -28,6 +29,7 @@ export function ExportStep() {
     if (!cityId || !entry || busy) return;
     setBusy(true);
     setError(null);
+    setDeficit(null);
     setCopied(false);
     setSaved(false);
     setWarnings(0);
@@ -39,6 +41,7 @@ export function ExportStep() {
       setWarnings(r.warnings.length);
       setSaved(true);
     } catch (err) {
+      if (err instanceof RefusedError && err.body?.population_shortfall) setDeficit(err.body.population_shortfall);
       setError(String(err instanceof Error ? err.message : err));
     } finally {
       setBusy(false);
@@ -64,7 +67,7 @@ export function ExportStep() {
       {saved && <p className="copied">{t("export.saved")}</p>}
       {error !== null && (
         <div className="problem">
-          <p className="field-error">{t("export.failed")}</p>
+          <p className="field-error">{deficit ? t("population.short", { n: deficit }) + " " + t("population.correct") : t("export.failed")}</p>
           <button type="button" className="btn" onClick={copy}>{t("error.copyDetails")}</button>
           {copied && <span className="copied"> {t("error.copied")}</span>}
         </div>

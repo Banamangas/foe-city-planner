@@ -4,8 +4,21 @@ import { emptyEdits, forServer, isEmptyEdits } from "../edits";
 import { useCityStore } from "../stores/cityStore";
 import { useT } from "../wizard/wizardStore";
 
-export function canSubmitEdits({ edits, editReport, editError }: ReturnType<typeof useCityStore.getState>) {
-  return isEmptyEdits(edits) || !!(editReport?.preview_id && !editError
+type CityState = ReturnType<typeof useCityStore.getState>;
+
+export function populationBlocked({ city, edits, editReport }: CityState) {
+  if (isEmptyEdits(edits)) {
+    const free = city?.population?.free;
+    return free != null && free < 0;
+  }
+  return !!(editReport?.population?.shortfall || editReport?.population?.needs_proof);
+}
+
+export function canSubmitEdits(state: CityState) {
+  if (populationBlocked(state)) return false;
+  const { edits, editReport, editError } = state;
+  if (isEmptyEdits(edits)) return true;
+  return !!(editReport?.preview_id && !editError
     && editReport.space.fits_without_roads && !editReport.not_composable.length);
 }
 

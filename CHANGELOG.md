@@ -13,6 +13,11 @@ text, and refuses to make a release without one: add a section
   people you would be short. If a value is missing, you can see which
   buildings still need checking. This is an estimate. Check your available
   population in the game before storing buildings.
+- **Avoid running short of people.** You can save and undo changes even
+  when you need more people. The planner stops optimization and export
+  if it finds a shortage. Exactly zero is fine. For independent changes,
+  you can see which buildings to store or place first to avoid a shortage
+  along the way. Check that you have room for each move.
 - **See what your city makes in a day.** Step 1 now shows your daily Forge
   Points, goods, guild goods, coins, supplies and medals, with your
   production boosts and Great Buildings added in. Goods are split into your
