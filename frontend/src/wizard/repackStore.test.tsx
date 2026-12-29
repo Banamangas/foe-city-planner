@@ -155,3 +155,27 @@ it("allows retry when the stop request fails", async () => {
   expect(useRepackStore.getState().stopping).toBe(false);
   done([]);
 });
+
+it("shows road access for the measured rectangle only, including live attempts", async () => {
+  localStorage.setItem("foeopt.choose.details", "1");
+  const layout = mk(1, 68);
+  Object.assign(layout.stats, { free_access: { x: 1, y: 1, extra_roads: 0 } });
+  useWizardStore.setState({ layouts: [layout, mk(2, 66)] });
+  await start();
+  expect(screen.getAllByText("Connected road alongside")).toHaveLength(1);
+  const a = attempt(0, [3, 3], 0);
+  const live = (extra_roads: number | null) => act(() => handlers.onAttempt?.({
+    ...a, stats: { ...stats(68, [3, 3], 0), free_access: { x: 5, y: 6, extra_roads } },
+  }));
+  live(1);
+  expect(screen.getByText("Needs 1 road square")).toBeTruthy();
+  live(3);
+  expect(screen.getByText("Needs 3 road squares")).toBeTruthy();
+  live(null);
+  expect(screen.getByText("No clear road route")).toBeTruthy();
+  act(() => useWizardStore.getState().setLang("fr"));
+  expect(screen.getByText("Route adjacente reliée")).toBeTruthy();
+  expect(screen.getByText("Passage bloqué")).toBeTruthy();
+  done([]);
+  localStorage.removeItem("foeopt.choose.details");
+});

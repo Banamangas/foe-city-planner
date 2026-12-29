@@ -7,6 +7,11 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Check road access.** In step 4, open **Show details** to see the
+  largest free rectangle outlined in turquoise. Each card tells you if a
+  road already reaches it, how many ordinary road squares you would need
+  to add, or whether the way is blocked. The outline also follows live
+  repacking attempts. Your roads stay where they are.
 - **Repack any layout.** Select a layout in step 4 and press **Repack**. It
   moves buildings to make one big free area and keeps the roads as they are.
   It takes one minute unless you choose another time. Watch the attempts live

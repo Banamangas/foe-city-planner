@@ -10,6 +10,8 @@ export type CityStats = {
   free_cells: number;
   /** Biggest free rectangle [width, length]; absent from layouts saved before v1.2.0. */
   free_rect?: [number, number];
+  /** Origin of that rectangle. Zero means connected, null means blocked. */
+  free_access?: { x: number; y: number; extra_roads: number | null };
   /** Free squares with no free square above or below. */
   wasted_cells?: number;
   free_area?: number;

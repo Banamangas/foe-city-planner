@@ -1,3 +1,5 @@
+import { outlineFreeArea } from "./freeArea";
+import type { CityStats } from "../wizard/types";
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { ScoreControls, ScoreStatus } from "../analysis/ScoreControls";
 import type { AnalysisState } from "../analysis/useAnalysis";
@@ -61,7 +63,8 @@ const missingGB: GreatBuilding = {
 export const clickTogglesRemoval = (editable: boolean, showOpt: boolean): boolean =>
   editable && !showOpt;
 
-export function CityMap({ labels, editable = true, tr, analysis }: {
+export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
+  freeArea?: CityStats;
   analysis?: AnalysisState;
   labels?: Partial<CityMapLabels>; editable?: boolean; tr?: (key: string, vars?: Record<string, string | number>) => string;
 } = {}) {
@@ -276,7 +279,8 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
       ctx.stroke();
       ctx.restore();
     }
-  }, [view, t, size, optimized, showOpt, shown, scoreById, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (freeArea) outlineFreeArea(ctx, view, showOpt ? freeArea : city?.stats, t.scale);
+  }, [freeArea, city?.stats, view, t, size, optimized, showOpt, shown, scoreById, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cv = canvasRef.current;

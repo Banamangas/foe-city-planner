@@ -1,9 +1,15 @@
 import { useEffect, useRef } from "react";
 import type { MapView } from "../../types";
-import type { LayoutEntry } from "../types";
+import { outlineFreeArea } from "../../components/freeArea";
+import type { CityStats, LayoutEntry } from "../types";
 
 /** A small picture of a layout: the city area, roads and buildings, no labels. */
-export function LayoutThumb({ entry, view, width = 132 }: { entry: Pick<LayoutEntry, "roads" | "buildings"> | null; view: MapView; width?: number }) {
+export function LayoutThumb({ entry, view, width = 132, area }: {
+  entry: Pick<LayoutEntry, "roads" | "buildings"> | null;
+  view: MapView;
+  width?: number;
+  area?: CityStats;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;
@@ -31,6 +37,7 @@ export function LayoutThumb({ entry, view, width = 132 }: { entry: Pick<LayoutEn
     } else {
       for (const b of view.buildings) ctx.fillRect(b.x, b.y, b.w, b.h);
     }
-  }, [entry, view, width]);
+    outlineFreeArea(ctx, view, area, s);
+  }, [entry, view, width, area]);
   return <canvas ref={ref} className="layout-thumb" aria-hidden="true" />;
 }
