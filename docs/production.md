@@ -49,13 +49,47 @@ needs an in-game comparison.
 
 ## Army bonuses
 
-The next card adds up the attack and defense percentages of ordinary
-buildings, connected chain pieces and Great Buildings, for the attacking and
-the defending army. Bonuses that work everywhere and bonuses tied to Guild
-Battlegrounds, Guild Expedition or Quantum Incursions stay in separate
-columns. Great Building multipliers are listed below the table and not
-applied, because their formula has not been checked against the game.
-The code is in [army.py](../foeopt/army.py).
+The [army overview](../foeopt/army.py) estimates attack and defence separately
+for each army. **Show separate bonuses** displays each source column before
+multipliers. The response retains these values in `army.bonuses`, the individual
+Great Building multipliers in `army.multipliers` and the estimates in `army.totals`.
+
+- Base uses the global bonus and global multiplier.
+- Guild Battlegrounds and Guild Expedition each start from the original base
+  bonus plus their own bonus. Apply the sum of the global and mode-specific
+  multipliers once. For example, 10,000% base and 5,000% GBG with multipliers
+  of 5% and 10% give 15,000% × 1.15 = 17,250%.
+- Quantum Incursions uses only its own bonuses and multipliers.
+
+Round down once, after applying the combined multiplier. In an ally-free
+comparison, all 16 displayed values agreed with Forge Hammer after including
+the reported temporary tavern bonus for the comparison only. The planner
+excludes that temporary bonus. The estimates do not change scores.
+
+### Castle System
+
+The uploaded castle ID describes its appearance. Several levels can share
+one appearance, so the overview leaves the castle out until the player
+chooses a level. The choice lasts for the current upload. The local
+production endpoint accepts an optional `castle_level` from 0 to 20
+and returns `army.castle_bonus` separately from the original building sums.
+
+The level table comes from the website’s `castle_system_levels.json`
+permanent rewards for attacking and defending armies. Take the latest
+applicable reward for each army. Levels 11 and 12 both give 30 percentage
+points on all four channels. Add that bonus to the base before applying
+multipliers in Base, GBG and GE. It has no effect on QI. This selector
+only affects the army overview, leaving production estimates unchanged.
+
+## Icons and names
+
+The planner bundles the in-game PNGs from the website’s
+[stat icons](https://github.com/Banamangas/foe-website/tree/f0d22309fabeb5367a134412e21f35c677b2a6e2/public/assets/icons)
+and [Great Building bonuses](https://github.com/Banamangas/foe-website/tree/f0d22309fabeb5367a134412e21f35c677b2a6e2/assets/great-buildings/images).
+The [icon mapping](../frontend/src/components/StatIcon.tsx) keeps multipliers
+separate by army, bonus and mode. Unknown effects retain a text label.
+Select **Show names** on the overview or beside a playstyle to keep names
+visible across the planner. The preference is saved on this device.
 
 ## Building details
 

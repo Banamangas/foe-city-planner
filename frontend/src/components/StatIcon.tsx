@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { create } from "zustand";
+import { useT } from "../wizard/wizardStore";
 import "./statIcon.css";
 
-/** Icons drawn for this app and bundled with it. A name is always shown or read
- *  out next to them; the mode badge and the shape carry the meaning, not the colour. */
+/** Local vector fallbacks for unavailable images. */
 type Icon = { shape: keyof typeof SHAPES; color?: "red" | "blue"; badge?: string };
 
 const SHAPES = {
@@ -68,10 +69,88 @@ export const familyOf = (stat: string) =>
   Object.keys(FAMILIES).find((f) => FAMILIES[f].stats.includes(stat)) ?? stat;
 
 /** Decorative: the caller gives the name, as text or as an accessible label. */
-export function StatIcon({ name }: { name: string }) {
+function FallbackIcon({ name }: { name: string }) {
   const { shape, color, badge } = ICONS[name] ?? { shape: "other" };
   return <span className={`stat-icon ${color ?? ""}`} aria-hidden="true">
     <svg viewBox="0 0 24 24">{SHAPES[shape]}</svg>
     {badge && <small>{badge}</small>}
   </span>;
+}
+
+// PNGs copied from foe-website. Vite resolves a fixed, local set at build
+// time. An unknown effect in an upload cannot trigger a remote request.
+const images = import.meta.glob<string>("../icons/*.png", { eager: true, import: "default" });
+const aliases: Record<string, string> = {
+  goods_current: "goods", goods_next: "next_age_goods", goods_lower: "prev_age_goods",
+  units: "heavy_units", qi_start: "qi_goods_at_start", qi_actions: "qa_per_hour", boosts: "coin_percent",
+  "boost.fp": "fp_boost", "boost.goods": "goods_boost", "boost.guild_goods": "guild_goods_production_percent",
+  "boost.special_goods": "special_goods_production_percent", "boost.coins": "coin_percent",
+  "boost.supplies": "supplies_percent", "boost.medals": "medal_boost",
+};
+
+const combat: Record<string, string> = {
+  advanced_tactics: "att_def_boost_attacker_defender",
+  military_boost: "att_def_boost_attacker", fierce_resistance: "att_def_boost_defender",
+  attack_boost: "att_boost_attacker", attacker_defense_boost: "def_boost_attacker",
+  defender_attack_boost: "att_boost_defender", defense_boost: "def_boost_defender",
+};
+const scopes: Record<string, string> = { all: "", battleground: "_gbg", guild_expedition: "_gex", guild_raids: "_gr" };
+const gbKeys: Record<string, string> = {
+  happiness: "happy", money: "coins", clan_goods: "guild_goods", clan_goods_extended: "guild_goods_adjacent_era",
+  random_goods: "goods", previous_era_goods: "previous_era_good_production", strategy_points: "forgepoints",
+  double_collection: "double_collect", totem_drop: "relic_hunt", quest_boost: "scroll", allies_quest_boost: "scroll",
+};
+
+export function effectIcon(type: string, target: string | null, multiplier: boolean) {
+  if (Object.hasOwn(combat, type) && target && Object.hasOwn(scopes, target)) {
+    return combat[type] + scopes[target] + (multiplier ? "_multiplier" : "");
+  }
+  if (type === "money_boost") return "coin_percent";
+  if (type === "supplies_boost") return "supplies_percent";
+  return "gb_" + (Object.hasOwn(gbKeys, type) ? gbKeys[type] : type);
+}
+
+function imageFor(name: string) {
+  const key = aliases[name] ?? name.toLowerCase().replaceAll(" ", "_").replace("%", "percent");
+  return images[`../icons/${key}.png`];
+}
+
+const saved = () => {
+  try { return localStorage.getItem("foeopt.statNames") === "1"; } catch { return false; }
+};
+export const useStatNames = create<{ show: boolean; toggle: () => void }>((set) => ({
+  show: saved(),
+  toggle: () => set(({ show }) => {
+    try { localStorage.setItem("foeopt.statNames", show ? "0" : "1"); } catch { /* This visit only. */ }
+    return { show: !show };
+  }),
+}));
+
+export function StatNamesToggle() {
+  const t = useT();
+  const { show, toggle } = useStatNames();
+  return <button type="button" className="stat-names" aria-pressed={show} onClick={toggle}>{t("stat.showNames")}</button>;
+}
+
+/** Labels stay available on focus and to screen readers, including in icon-only mode. */
+export function StatLabel({ name, label }: { name: string; label: string }) {
+  const show = useStatNames(s => s.show);
+  const [failed, setFailed] = useState<string>();
+  const src = imageFor(name);
+  if (!src || failed === src) return <span><FallbackIcon name={name} /> {label}</span>;
+  return <span className="stat-label" title={label} role="img" aria-label={label}
+    tabIndex={show ? undefined : 0}>
+    <img alt="" src={src} onError={() => setFailed(src)} />
+    {show && label}
+  </span>;
+}
+
+/** A preset button already supplies its label. Show both sides of an army family. */
+export function StatIcon({ name }: { name: string }) {
+  const [failed, setFailed] = useState(false);
+  const family = FAMILIES[name];
+  const icons = (family?.color ? family.stats : [name]).map(imageFor);
+  if (failed || icons.some(src => !src)) return <FallbackIcon name={name} />;
+  return <span className="stat-icon" aria-hidden="true">{icons.map(src =>
+    <img key={src} alt="" src={src} onError={() => setFailed(true)} />)}</span>;
 }

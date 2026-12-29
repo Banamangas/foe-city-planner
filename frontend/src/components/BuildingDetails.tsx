@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { ProductionOverview } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
-import { StatIcon } from "./StatIcon";
+import { StatLabel } from "./StatIcon";
 import { useModalDialog } from "./useModalDialog";
 import "./greatBuildings.css";
 import "./productionSummary.css";
@@ -12,7 +12,11 @@ const PRODUCED = new Set(["forge_points", "forgepoint_package", "coins", "suppli
 
 function useNumber() {
   const lang = useWizardStore((s) => s.lang);
-  return useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format, [lang]);
+  return useMemo(() => {
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+    const percentage = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 2 });
+    return (n: number, asPercent = false) => asPercent ? percentage.format(n / 100) : number.format(n);
+  }, [lang]);
 }
 
 function read(data: ProductionOverview, id: string) {
@@ -33,9 +37,9 @@ export function BuildingFacts({ data, id }: { data: ProductionOverview; id: stri
   return <div className="building-facts">
     <div>{t("ea.era." + era)}</div>
     {production.slice(0, 4).map(([key, base, total]) => <div key={key}>
-      <StatIcon name={key} /> {t("prod." + key)} {fmt(base)}{total !== null && total !== base && ` → ${fmt(total)}`}
+      <StatLabel name={key} label={t("prod." + key)} /> {fmt(base)}{total !== null && total !== base && ` → ${fmt(total)}`}
     </div>)}
-    {gives.map(([kind, n]) => <div key={kind}>{t("details.gives", { what: t("prod.boost." + kind), n: fmt(n) })}</div>)}
+    {gives.map(([kind, n]) => <div key={kind}><StatLabel name={"boost." + kind} label={t("details.boostGiven", { what: t("prod.boost." + kind) })} /> {fmt(n, true)}</div>)}
     {more > 0 && <div>{t("details.more", { n: more })}</div>}
   </div>;
 }
@@ -63,7 +67,7 @@ export function BuildingDetailsDialog({ data, id, name, size, road, chain, close
         <thead><tr><th scope="col">{t("details.daily")}</th><th scope="col">{t("details.base")}</th>
           <th scope="col">{t("details.boosted")}</th></tr></thead>
         <tbody>{production.map(([key, base, total]) => <tr key={key}>
-          <th scope="row"><StatIcon name={key} /> {t("prod." + key)}</th>
+          <th scope="row"><StatLabel name={key} label={t("prod." + key)} /></th>
           <td data-label={t("details.base")}>{fmt(base)}</td>
           <td data-label={t("details.boosted")} className="prod-total">{total === null ? "?" : fmt(total)}</td>
         </tr>)}</tbody>
@@ -71,9 +75,9 @@ export function BuildingDetailsDialog({ data, id, name, size, road, chain, close
       {unboosted && <p className="gb-warning">{t("prod.noBoosts")}</p>}
       {(gives.length > 0 || stats.length > 0) && <ul className="details-stats">
         {gives.map(([kind, n]) => <li key={kind}><div className="gb-value">
-          <span>{t("details.boostGiven", { what: t("prod.boost." + kind) })}</span><strong>+{fmt(n)}%</strong></div></li>)}
+          <StatLabel name={"boost." + kind} label={t("details.boostGiven", { what: t("prod.boost." + kind) })} /><strong>{fmt(n, true)}</strong></div></li>)}
         {stats.map(([stat, n]) => <li key={stat}><div className="gb-value">
-          <span><StatIcon name={stat} /> {t("ea.metric." + stat)}</span><strong>{fmt(n)}{/ (Attack|Defense)$/.test(stat) && "%"}</strong></div></li>)}
+          <StatLabel name={stat} label={t("ea.metric." + stat)} /><strong>{fmt(n, / (Attack|Defense)$/.test(stat))}</strong></div></li>)}
       </ul>}
       <p className="gb-meta">{t("details.note")}</p>
     </dialog>

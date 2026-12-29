@@ -83,6 +83,8 @@ export type ProductionOverview = {
   army: {
     /** [ordinary buildings, Great Buildings], additive percentages only. */
     bonuses: Record<ArmyMode, Record<string, [number, number]>>;
+    castle_bonus: number | null;
+    totals: Record<ArmyMode, Record<string, number>>;
     multipliers: { entity: string; type: string; mode: ArmyMode; value: number }[];
   };
 };

@@ -73,3 +73,11 @@ it("formats French effect values and chances as localized percentages", () => {
   expect(text).toMatch(/1\s102,5\s%/);
   expect(text).toMatch(/12,5\s%/);
 });
+
+it("uses the matching mode-specific multiplier image and keeps the effect name accessible", () => {
+  render(<GreatBuildings city={city} />);
+  fireEvent.click(screen.getByText("Arctic Orangery"));
+  const label = screen.getByRole("dialog").querySelector('img[src*="att_def_boost_attacker_gbg_multiplier"]')?.parentElement;
+  expect(label?.getAttribute("aria-label")).toBeTruthy();
+  expect(label?.textContent).toBe("");
+});

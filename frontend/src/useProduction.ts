@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { apiProduction } from "./api";
 import type { LoadResponse, ProductionOverview } from "./types";
 
-// One request per loaded city, shared by the overview and the map.
+// The map and overview share the original city. Castle previews never overwrite it.
 const requests = new WeakMap<LoadResponse, Promise<ProductionOverview>>();
 
 function request(city: LoadResponse) {
@@ -16,15 +16,16 @@ function request(city: LoadResponse) {
 }
 
 /** undefined while loading, null when the statistics are not available. */
-export function useProduction(city: LoadResponse | null): ProductionOverview | null | undefined {
-  const [state, setState] = useState<{ city: LoadResponse; data: ProductionOverview | null }>();
+export function useProduction(city: LoadResponse | null, castleLevel?: number): ProductionOverview | null | undefined {
+  const [state, setState] = useState<{ city: LoadResponse; castleLevel?: number; data: ProductionOverview | null }>();
   useEffect(() => {
     if (!city) return;
     let active = true;
-    request(city)
-      .then((data) => { if (active) setState({ city, data }); })
-      .catch(() => { if (active) setState({ city, data: null }); });
+    const pending = castleLevel === undefined ? request(city) : apiProduction(city.city_id, castleLevel);
+    pending
+      .then((data) => { if (active) setState({ city, castleLevel, data }); })
+      .catch(() => { if (active) setState({ city, castleLevel, data: null }); });
     return () => { active = false; };
-  }, [city]);
-  return state?.city === city ? state?.data : undefined;
+  }, [city, castleLevel]);
+  return state?.city === city && state.castleLevel === castleLevel ? state?.data : undefined;
 }

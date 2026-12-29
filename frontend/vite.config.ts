@@ -13,6 +13,8 @@ export default defineConfig({
   build: {
     outDir: "../webapp/dist",
     emptyOutDir: true,
+    // Load only the icons used on the current screen.
+    assetsInlineLimit: file => file.slice(-4) === ".png" ? false : undefined,
   },
   test: {
     environment: "node",

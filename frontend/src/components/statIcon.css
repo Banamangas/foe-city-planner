@@ -5,3 +5,10 @@
 .stat-icon.red { color: #b32d22; }
 .stat-icon.blue { color: #1f5fa8; }
 .stat-icon small { font-size: 9px !important; font-weight: 700; line-height: 1; color: inherit !important; }
+.stat-icon img, .stat-label img { width: 24px; height: 24px; object-fit: contain; flex: none; }
+.stat-label { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; }
+.stat-label[tabindex] { cursor: help; border-radius: 4px; }
+.stat-label[tabindex]:focus { outline: 2px solid #337958; outline-offset: 2px; }
+.stat-label[tabindex]:focus::after { content: attr(aria-label); font-size: 13px; }
+.stat-names { cursor: pointer; border: 1px solid #b5cfc4; border-radius: 6px; background: white; color: #195e45; font: inherit; font-size: 13px; padding: 4px 8px; }
+.stat-names[aria-pressed=true] { background: #e2f1e7; border-color: #276749; }

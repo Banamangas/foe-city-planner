@@ -1,18 +1,15 @@
 import { useMemo, useState } from "react";
-import { FAMILIES, StatIcon, familyOf } from "../components/StatIcon";
+import { FAMILIES, StatIcon, StatNamesToggle, useStatNames, familyOf } from "../components/StatIcon";
 import { useT, useWizardStore } from "../wizard/wizardStore";
 import { influence, LEVELS, type Level, type Snapshot, type Weights } from "./score";
 import "./presetSummary.css";
-
-const storageKey = "foeopt.statNames";
-const savedNames = () => { try { return localStorage.getItem(storageKey) === "1"; } catch { return false; } };
 
 /** What a playstyle rewards, as icons sorted by their weight in the score. */
 export function PresetSummary({ data, preset, weights }: { data: Snapshot; preset: string; weights: Weights }) {
   const t = useT();
   const lang = useWizardStore((s) => s.lang);
   const fmt = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }).format, [lang]);
-  const [names, setNames] = useState(savedNames);
+  const names = useStatNames(s => s.show);
   const [open, setOpen] = useState<string>();
   const groups = useMemo(() => {
     const levels = influence(data, preset, weights);
@@ -33,10 +30,7 @@ export function PresetSummary({ data, preset, weights }: { data: Snapshot; prese
     <section className="preset-summary" aria-label={t("stat.title")}>
       <div className="preset-head">
         <span>{t(`ea.about.${preset}`)}</span>
-        <button type="button" aria-pressed={names} onClick={() => {
-          setNames(!names);
-          try { localStorage.setItem(storageKey, names ? "0" : "1"); } catch { /* This visit only. */ }
-        }}>{t("stat.showNames")}</button>
+        <StatNamesToggle />
       </div>
       <dl>
         {groups.map(([level, families]) => (
