@@ -338,3 +338,15 @@ it("shows a shared chain colour with the individual removal estimate on both map
   expect(document.querySelector("[data-chain-role]")).toBeNull();
   expect(tile(0).getAttribute("opacity")).toBe("1");
 });
+
+it("continues keyboard inspection from the last building after closing details", () => {
+  const { canvas } = editor({ ...city });
+  const draft = useCityStore.getState().edits;
+  for (const name of ["Farm", "Forge"]) {
+    fireEvent.keyDown(canvas, { key: "ArrowRight" });
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    const dialog = within(screen.getByRole("dialog", { name }));
+    fireEvent.click(dialog.getByText("Close"));
+  }
+  expect(useCityStore.getState().edits).toBe(draft);
+});

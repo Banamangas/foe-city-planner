@@ -125,7 +125,9 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
             if key in collections:
                 amounts = collections[key]
                 amounts[main, age] = amounts.get((main, age), 0) + n
-                shares[key].setdefault((entity, main), {})[age] = n
+                # At the last age, current and next rewards share an age.
+                parts = shares[key].setdefault((entity, main), {})
+                parts[age] = parts.get(age, 0) + n
         if known is not None:
             own = known.get(cid, {}).get(era, [0] * len(BOOSTS))
             # A linked piece adds its conditional boosts, like its other bonuses.

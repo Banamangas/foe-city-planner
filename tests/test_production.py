@@ -205,3 +205,12 @@ def test_empty_boost_table_loaded_from_disk_never_means_zero(tmp_path):
     projection = {"era": PLAYER, "buildings": {"1": stats(forge_points=10)}}
     output = overview([b("1", "W_1")], projection, data, {})
     assert output["resources"][0]["total"] is None
+
+
+def test_latest_age_goods_in_details_match_the_collection():
+    last = eff.ERAS[-1]
+    result = overview([b("1", "W_1")], {"era": last, "buildings": {
+        "1": stats(last, goods=1, next_age_goods=1)}},
+        {"boosts": {"W_1": {last: [0, 50, 0, 0]}}}, {})
+    assert result["resources"][0]["total"] == 3
+    assert result["buildings"]["1"]["production"] == [["goods_current", 2, 3]]

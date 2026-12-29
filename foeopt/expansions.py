@@ -33,6 +33,10 @@ def expansions(payload: dict) -> dict | None:
     if not unlocked or not blocked or unlocked & blocked:
         return None
     width, height = (max(p[i] for p in blocked) + 1 for i in (0, 1))
+    # Each supported boundary has all four corners blocked. A partial
+    # export can still have the same maximum x and y as a complete one.
+    if not all((x, y) in blocked for x in (0, width - 1) for y in (0, height - 1)):
+        return None
     if any(x >= width or y >= height for x, y in unlocked):
         return None
     locked = {(x, y) for x in range(width) for y in range(height)} - unlocked - blocked
