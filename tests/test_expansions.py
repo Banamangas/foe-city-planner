@@ -38,3 +38,8 @@ def test_a_fully_expanded_city_has_nothing_left():
 ])
 def test_an_unclear_map_is_unknown_never_a_guess(payload):
     assert expansions(payload) is None
+
+
+def test_a_partial_boundary_cannot_establish_the_plot_count():
+    assert expansions(city(blocked=CORNERS[1:])) is None
+    assert expansions(city(blocked=[CORNERS[-1]])) is None

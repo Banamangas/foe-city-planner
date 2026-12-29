@@ -33,7 +33,9 @@ text, and refuses to make a release without one: add a section
 - **Look at a building without storing it.** Hover over a building on the
   step 2 map to see its age, its daily production with your boosts and the
   boosts it gives. Choose "See details" above the map to get the full list
-  with a click or tap. The arrow keys and Enter work too.
+  with a click or tap. Use the arrow keys and Enter to inspect buildings.
+  After closing the details, you can continue from the same building.
+  In the latest age, the details include both current and next-age goods.
 - **Inspect your Great Buildings.** Open the list in step 1 or select a
   Great Building on the step 2 map to see its current level, production
   and bonuses from your export. The planner shows conditional effects and

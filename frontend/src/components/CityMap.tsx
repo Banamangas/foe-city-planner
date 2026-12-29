@@ -328,18 +328,27 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
     }
   };
 
+  // Opening a modal blurs the canvas. Keep the keyboard position separate
+  // from its transient tooltip so the next arrow resumes at the same place.
+  const cursor = useRef<string | number>();
+  useEffect(() => { cursor.current = undefined; }, [view, showOpt, optimized]);
+  const order = useMemo(() => [...shown].sort((a, b) => a.y - b.y || a.x - b.x), [shown]);
+
   // Arrow keys walk through the buildings, Enter opens the details. Never stores one.
   const onKeyDown = (e: React.KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (e.key === "Enter" && !showOpt && tip?.b.id !== undefined && viewById.has(String(tip.b.id))) {
       e.preventDefault();  // or the same key press closes the dialog
+      cursor.current = tip.b.id;
       inspect(String(tip.b.id));
       setTip(null);
     } else if (step && shown.length) {
       e.preventDefault();
-      const order = [...shown].sort((a, b) => a.y - b.y || a.x - b.x);
-      const at = tip ? order.findIndex((b) => b.id === tip.b.id) : step > 0 ? -1 : 0;
-      const b = order[(at + step + order.length) % order.length];
+      const selected = tip?.b.id ?? cursor.current;
+      const at = selected === undefined ? -1 : order.findIndex(b => b.id === selected);
+      const start = at < 0 && step < 0 ? 0 : at;
+      const b = order[(start + step + order.length) % order.length];
+      cursor.current = b.id;
       setTip({ b, x: (b.x + b.w / 2) * t.scale + t.offsetX, y: (b.y + b.h / 2) * t.scale + t.offsetY });
     }
   };
@@ -475,7 +484,7 @@ export function CityMap({ labels, editable = true, tr, analysis }: {
             </div>}
             {showOpt && optimized && tip.b.id !== undefined
               ? ` · ${movedNow.has(String(tip.b.id)) ? T("map.movedMark") : T("map.sameSpot")}` : ""}
-            {!showOpt && isRemoved(tip.b.id) ? ` · ${L.removedClickToKeep}` : ""}
+            {!showOpt && !detailsMode && isRemoved(tip.b.id) ? ` · ${L.removedClickToKeep}` : ""}
           </div>
         )}
       </div>
