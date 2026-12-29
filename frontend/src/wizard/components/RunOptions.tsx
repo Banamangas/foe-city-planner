@@ -27,8 +27,10 @@ export function RunOption({ title, hint, checked, onChange, children }: {
   );
 }
 
-/** How much extra time: the presets, or the player's own number of seconds. */
-export function PackTime({ seconds, onChange }: { seconds: number; onChange: (s: number) => void }) {
+/** How long to pack: the presets, or the player's own number of seconds. `extra`: time on top of a run. */
+export function PackTime({ seconds, onChange, label: name, extra = true, disabled = false }: {
+  seconds: number; onChange: (s: number) => void; label?: string; extra?: boolean; disabled?: boolean;
+}) {
   const t = useT();
   const [custom, setCustom] = useState(!PACK_PRESETS_S.includes(seconds));
   // The raw text, so a number can be typed digit by digit; only valid ones are passed on.
@@ -40,20 +42,22 @@ export function PackTime({ seconds, onChange }: { seconds: number; onChange: (s:
   };
   const label = (s: number) => (s < 60 ? t("run.seconds", { n: s }) : t("run.minutes", { n: s / 60 }));
   return (
-    <div className="segments" role="group" aria-label={t("run.packTime")}>
+    <div className="segments" role="group" aria-label={name ?? t("run.packTime")}>
       {PACK_PRESETS_S.map((s) => (
         <button
           key={s}
           type="button"
+          disabled={disabled}
           className={!custom && seconds === s ? "on" : undefined}
           aria-pressed={!custom && seconds === s}
           onClick={() => { setCustom(false); onChange(s); }}
         >
-          +{label(s)}
+          {extra && "+"}{label(s)}
         </button>
       ))}
       <button
         type="button"
+        disabled={disabled}
         className={custom ? "on" : undefined}
         aria-pressed={custom}
         onClick={() => { setCustom(true); setText(String(seconds)); }}
@@ -64,6 +68,7 @@ export function PackTime({ seconds, onChange }: { seconds: number; onChange: (s:
         <label className="run-custom">
           <input
             type="number"
+            disabled={disabled}
             min={PACK_MIN_S}
             max={PACK_MAX_S}
             value={text}

@@ -81,9 +81,19 @@
 .wizard .run-numbers { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0; }
 .wizard .run-numbers dt { color: #555; font-size: 0.85rem; }
 .wizard .run-numbers dd { margin: 0; font-size: 1.4rem; font-weight: 600; }
-.wizard .layout-cards { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; margin-bottom: 8px; }
+.wizard .layout-cards { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding: 8px 0; margin-bottom: 8px; }
 .wizard .layout-card { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid #b0b0a8; border-radius: 6px; background: #fff; color: #222; font: inherit; cursor: pointer; white-space: nowrap; }
 .wizard .layout-thumb { display: block; margin-bottom: 4px; border-radius: 3px; }
+/* As wide as the card: the repack times wrap under it. */
+.wizard .card-box { flex: 0 0 auto; width: min-content; display: flex; flex-direction: column; gap: 4px; }
+.wizard .card-box .btn { padding: 4px 10px; }
+.wizard .card-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.wizard .card-box .segments { margin-top: 0; gap: 4px; }
+.wizard .card-box .segments button { flex: 1 1 auto; padding: 3px 6px; font-size: 0.85rem; white-space: nowrap; }
+.wizard .repack-panel { margin: 8px 0; padding: 10px 14px; border: 1px solid #2f7d4f; border-radius: 8px; background: #f0f6f2; }
+.wizard .repack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.wizard .repack-head .btn.on { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
+.wizard .repack-outcome { padding: 8px 12px; border-radius: 6px; background: #f0f6f2; }
 .wizard .card-title { font-weight: 600; }
 .wizard .card-fact { font-size: 0.85rem; color: #555; }
 .wizard .layout-card.on .card-fact { color: #e6f2ea; }
@@ -110,6 +120,15 @@
 .swatch.cross { border: none; font-weight: 700; line-height: 12px; text-align: center; }
 .wizard .stats-table th.sub-head { padding-top: 10px; font-weight: 600; text-align: left; }
 .wizard .changes-panel { flex-basis: 300px; }
+/* The city's own shape, so a wider map is also a taller one. */
+.wizard .choose-layout .citymap-canvas-wrap { height: auto; aspect-ratio: var(--city-shape, 1); min-height: 480px; max-height: max(480px, 85vh); }
+.wizard .compare-toggle { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 0; border: none; background: none; color: #222; font: inherit; font-size: 1.1rem; font-weight: 600; cursor: pointer; }
+.wizard .compare-arrow { color: #2f7d4f; font-size: 1.3rem; line-height: 1; }
+/* Folded to the side: a thin strip with its title upright, and the map takes the room. */
+.wizard .compare-toggle + .stats-table { margin-top: 8px; }
+.wizard .changes-panel.folded { flex-basis: 40px; align-self: stretch; padding: 0; }
+.wizard .folded .compare-toggle { flex-direction: column-reverse; justify-content: flex-end; height: 100%; padding: 12px 0; }
+.wizard .folded .compare-toggle span:first-child { writing-mode: vertical-rl; }
 .wizard .header-tools { display: flex; align-items: center; gap: 12px; }
 .wizard .header-tools .btn { padding: 4px 12px; }
 .wizard .settings-dialog { width: 480px; }
@@ -135,6 +154,11 @@
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .wizard .changes-panel { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  /* Under the map there is no side to fold to: a plain bar. */
+  .wizard .changes-panel.folded { flex-basis: 100%; }
+  .wizard .folded .compare-toggle { flex-direction: row; justify-content: space-between; padding: 10px 16px; }
+  .wizard .folded .compare-toggle span:first-child { writing-mode: horizontal-tb; }
+  .wizard .compare-arrow { transform: rotate(-90deg); }
   .wizard .step-nav { gap: 8px; flex-wrap: wrap; }
   .wizard .guide-modal { max-width: 100%; }
 }

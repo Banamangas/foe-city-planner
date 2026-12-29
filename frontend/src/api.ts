@@ -3,7 +3,7 @@ import type {
   BuildingSummary, BuildingView, RoadView, Palette, OptionsResponse,
   CatalogEntry, EditReport, Edits, ProductionOverview, StartFrom,
 } from "./types";
-import type { LayoutEntry } from "./wizard/types";
+import type { LayoutEntry, RepackAttempt } from "./wizard/types";
 
 export function parseSSE(buffer: string): { event: string; data: any }[] {
   const out: { event: string; data: any }[] = [];
@@ -116,12 +116,11 @@ export const apiOptions = (): Promise<OptionsResponse> => jsonGet("/api/options"
 export const apiOptimize = (
   body: { city_id: string } & Record<string, unknown>,
 ): Promise<{ job_id: string; options: Record<string, unknown> }> => jsonPost("/api/optimize", body);
-/** Like apiOptimize, but never throws: the wizard needs the status and body of a refusal. */
-export async function apiOptimizeResult(
-  body: Record<string, unknown>,
-): Promise<{ ok: true; job_id: string } | { ok: false; status: number; body: any }> {
+type JobStart = { ok: true; job_id: string } | { ok: false; status: number; body: any };
+/** Starts a job and never throws: the wizard needs the status and body of a refusal. */
+async function startJob(path: string, body: Record<string, unknown>): Promise<JobStart> {
   try {
-    const r = await fetch("/api/optimize", {
+    const r = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -132,6 +131,9 @@ export async function apiOptimizeResult(
     return { ok: false, status: 0, body: { error: String(err) } };
   }
 }
+export const apiOptimizeResult = (body: Record<string, unknown>) => startJob("/api/optimize", body);
+/** Groups the free squares of one layout, roads untouched. */
+export const apiRepack = (body: Record<string, unknown>) => startJob("/api/repack", body);
 export const apiCatalog = (q: string, cityId?: string, lang?: string): Promise<{ results: CatalogEntry[] }> =>
   jsonGet(`/api/catalog?q=${encodeURIComponent(q)}${cityId ? `&city_id=${encodeURIComponent(cityId)}` : ""}${lang ? `&lang=${encodeURIComponent(lang)}` : ""}`);
 export const apiPreviewEdits = (cityId: string, edits: Edits): Promise<{ report: EditReport }> =>
@@ -215,6 +217,7 @@ export function openStream(
     onImprovement?: (data: Improvement) => void;
     onHeartbeat?: (data: any) => void;
     onLayout?: (entry: LayoutEntry) => void;
+    onAttempt?: (a: RepackAttempt) => void;
     /** The connection failed; check `es.readyState === 2` (CLOSED) for a stream that will not come back. */
     onError?: (es: EventSource) => void;
     onDone?: (data: any) => void;
@@ -223,6 +226,7 @@ export function openStream(
   const es = new EventSource(`/api/stream/${jobId}`);
   es.addEventListener("improvement", (e) => handlers.onImprovement?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener("layout", (e) => handlers.onLayout?.(JSON.parse((e as MessageEvent).data)));
+  es.addEventListener("attempt", (e) => handlers.onAttempt?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener("heartbeat", (e) => handlers.onHeartbeat?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener("done", (e) => {
     handlers.onDone?.(JSON.parse((e as MessageEvent).data));

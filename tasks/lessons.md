@@ -2976,3 +2976,42 @@ When removing a file from history, list `git ls-remote origin` (branches AND tag
 - A 300 s run ends its search at ~281-283 s (the exact-finish reserve is hardly used), so the 15 s
   fit in the box and the search is unchanged.
 - Forcing the area to touch a road failed on a 32-road city: all its road frontage is taken.
+
+## 2026-12-29: packing: unusable squares, more layouts, processes (foeopt/free_space.py)
+- Setup: Ryzen 9700X, layouts from real preset runs on essay, FR16, FR17 (also darkzig, mopi where noted).
+  Score = biggest free rectangle minus wasted squares (no free square above or below).
+- A penalty for wasted squares inside every gathering step made steps 2.5x slower and gained nothing.
+  A separate stage at the end that keeps the big rectangle does: with a second window on another small
+  gap, 5 s took 24 layouts from 280 wasted squares to 83 (209 with one window).
+- **Threads did not scale.** "CP-SAT releases the GIL" is true, but building the models does not. With 12
+  attempts each did a quarter of the steps, less in total than 4 attempts. Processes gave 2-4x the steps.
+  **Rule:** before calling idle threads free, count the work done per attempt at 1 lane and at full width.
+- More roads sometimes buy a better area, and the unpacked layout does not tell which: FR16 at 69 roads
+  scored 92 and at 75 roads 98, against 73 at 68. On FR17 no layout with more roads was better.
+- One seed varies by 10-20% (essay 167 and 200 with the same code). Compare sums over cities and seeds.
+- Failing on untouched main too, with local city files present: 9 tests (test_export_v3 vini and sinj,
+  test_planned, 5 in test_api_export_v3, desktop selftest), and tests/test_wide_skeleton_screen.py
+  hangs in run_recheck.
+
+## 2026-12-29: a packing attempt that settles must be given another goal (foeopt/free_space.py)
+- The user saw the packer try the same layouts over and over. Measured: attempts settled after 4-52 s of 60,
+  then about 80% of the solver time went to windows that came back unchanged, and over half of the changes
+  shown were shapes already seen. Swaps of same-size buildings were never the cause: 0 of about 2,500.
+- Refusing seen shapes alone gained nothing (336 to 336 over 3 cities, 25 s), a random shake 349. Going back
+  to the best layout and aiming at a new, slightly bigger rectangle gave 374 after 10 idle steps, 368 after 25 (15 adopted).
+- **Rule:** for a local search, log how many steps change nothing and how many results repeat, not only the
+  final score. A plateau looks like work.
+
+## 2026-12-29: packing, what else was tried (foeopt/free_space.py)
+- Score = biggest free area minus wasted squares. Screened with 12 attempts on 4 cities, 20 s, one seed.
+- Kept: `symmetry_level` and `cp_model_probing_level` 0. 50% more steps; 907 to 927 over 6 fresh paired 20 s
+  runs on essay and FR16, better in 5.
+- No clear gain: other window sizes, a third window, a shorter solver cap, smaller or bigger aims, no presolve,
+  skipping windows already proven optimal, sometimes carrying on from the present layout.
+- Much worse: `linearization_level = 1` and big windows (6-12).
+- Weaker attempts copying the best one midway: 640 against 592 on the seeds used to choose it, but only 930
+  against 927 on fresh ones. **Rule:** confirm a variant picked from many on seeds it was not picked on.
+- One exact solve of the whole city ("can this rectangle be emptied?") had no answer in 10 s on 12 threads,
+  even for a rectangle known to be possible.
+- Ceiling: darkzig already gathers all 192 of its free squares in one rectangle, FR17 90 of 96. Room is left
+  in essay (about 210 of 249) and FR16 (about 105 of 138).

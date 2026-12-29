@@ -1907,3 +1907,12 @@ CI: on "Run workflow" it builds Windows, macOS (Apple chip) and Linux and self-t
 3. Download the Windows file from the run's artifacts and try it on a real Windows PC (including the "Windows protected your PC" steps).
 4. Add the screenshots listed above for `docs/download.md`.
 5. When happy: tag `v0.1.0`, push the tag, then review and publish the draft release.
+
+## Free-space packing, second round (2026-12-29, branch feat/repack-layouts, not pushed)
+- [x] Measure the three ideas before building: wasted squares, more layouts, repack button.
+- [x] Clean-up stage for wasted squares; attempts in processes; several layouts at the end of a run.
+- [x] /api/repack, live attempts on the stream, Repack button on each card of step 4 (EN and FR).
+- [x] Tests, real browser run, comparison with main.
+- [ ] Player test on this computer, then a check on Windows.
+
+Review: numbers in tasks/lessons.md (2026-12-29) and in the roadmap log.

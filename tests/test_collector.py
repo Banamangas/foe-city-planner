@@ -130,3 +130,11 @@ def test_bad_tile_and_wrong_count_cannot_hide_a_later_valid_offer():
     assert c.offer(bad, 4, 4) is None
     assert c.offer(_city(4), 4, 3) is None
     assert c.offer(_city(4), 4, 4) is not None
+
+
+def test_packed_alternatives_never_evict_the_only_road_winner():
+    c = _collector(cap=2)
+    c.offer(_city(3, house_x=5), 3, 3)
+    c.offer(_city(4, house_x=5), 4, 4, packed=True)
+    c.offer(_city(4, house_x=6), 4, 4, packed=True)
+    assert [e["achieved"] for e in c.entries()] == [3, 4]

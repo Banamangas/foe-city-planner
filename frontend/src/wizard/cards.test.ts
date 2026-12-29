@@ -28,8 +28,8 @@ describe("sortLayouts", () => {
 
 describe("cardFacts", () => {
   it("gains against the player's city", () => {
-    expect(cardFacts(all[0], stats(84, 20))).toEqual({ roads: 70, gain: 14, moved: 120, freeGain: 10, area: null });
-    expect(cardFacts(all[2], null)).toEqual({ roads: 71, gain: null, moved: null, freeGain: null, area: null });
+    expect(cardFacts(all[0], stats(84, 20))).toEqual({ roads: 70, gain: 14, moved: 120, freeGain: 10, area: null, wasted: null });
+    expect(cardFacts(all[2], null)).toEqual({ roads: 71, gain: null, moved: null, freeGain: null, area: null, wasted: null });
     const packed = { ...all[0], stats: { ...stats(70, 30), free_rect: [11, 10] } as CityStats };
     expect(cardFacts(packed, null).area).toEqual([11, 10]);
   });

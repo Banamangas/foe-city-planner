@@ -2,7 +2,9 @@
 browse the alternatives at (or near) the best road count."""
 from __future__ import annotations
 
-from foeopt.free_space import rect_rank
+from dataclasses import replace
+
+from foeopt.free_space import free_rank
 from foeopt.legality import check as check_legality
 from foeopt.model import Layout
 from foeopt.stats import city_stats
@@ -26,6 +28,28 @@ def layout_to_dict(layout: Layout) -> dict:
                                          b.footprint.width, b.footprint.length]
                       for b in layout.buildings},
     }
+
+
+def layout_from_dict(data, reference: Layout) -> Layout:
+    """Undo `layout_to_dict` for a layout of the `reference` city. Raises
+    ValueError on malformed data; the caller still checks the game's rules."""
+    try:
+        roads = {(x, y): level for x, y, level in data["roads"]}
+        spots = {int(eid): (x, y) for eid, (x, y, _w, _l) in data["buildings"].items()}
+        numbers = [n for (x, y), level in roads.items() for n in (x, y, level)]
+        numbers += [n for spot in spots.values() for n in spot]
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError("not a layout") from exc
+    if any(type(n) is not int for n in numbers) or not set(roads.values()) <= {1, 2}:
+        raise ValueError("not a layout")
+    if spots.keys() != {b.entity_id for b in reference.buildings}:
+        raise ValueError("the layout has other buildings than the city")
+    buildings = [replace(b, footprint=replace(b.footprint, x=spots[b.entity_id][0],
+                                              y=spots[b.entity_id][1]))
+                 for b in reference.buildings]
+    return Layout(reference.region, buildings,
+                  next((b for b in buildings if b.is_townhall), None), roads,
+                  catalog_known=reference.catalog_known)
 
 
 def layout_key(layout: Layout):
@@ -69,6 +93,10 @@ class LayoutCollector:
         best one, so it is admitted even when the store is full of ties."""
         if achieved != len(layout.roads) or not (packed or self.would_keep(layout)):
             return None
+        if packed and len(self._kept) == self.cap == 1:
+            winner = self.entries()[0]
+            if achieved > winner["achieved"]:
+                return None
         key = layout_key(layout)
         if key in self._kept:
             return None
@@ -86,20 +114,27 @@ class LayoutCollector:
             entry["packed"] = True
         self.count += 1
         if len(self._kept) >= self.cap:
-            del self._kept[self._worst()]
+            del self._kept[self._worst(protect_best=packed)]
         self._kept[key] = entry
         return entry
 
-    def _worst(self) -> tuple:
-        """Key evicted first: most roads, then latest admission; packed ones last."""
+    def _worst(self, protect_best: bool = False) -> tuple:
+        """Keep the best road result even among packed alternatives."""
+        best = min(self._kept.values(), key=_entry_order) if protect_best else None
+
         def order(key):
             e = self._kept[key]
-            return not e.get("packed"), e["achieved"], e["id"]
+            if not protect_best:
+                return e["achieved"], not e.get("packed"), e["id"]
+            return e is not best, not e.get("packed"), *_entry_order(e)
         return max(self._kept, key=order)
 
     def entries(self) -> list[dict]:
-        """Fewest roads first, then the biggest free area, then the order found."""
-        def order(e):
-            side, area = rect_rank(*e["stats"]["free_rect"])
-            return len(e["roads"]), -side, -area, e["id"]
-        return sorted(self._kept.values(), key=order)
+        """Fewest roads first, then the best free space, then the order found."""
+        return sorted(self._kept.values(), key=_entry_order)
+
+
+def _entry_order(e):
+    stats = e["stats"]
+    space = free_rank(stats["free_rect"], stats["wasted_cells"], stats["free_area"])
+    return e["achieved"], *(-n for n in space), e["id"]
