@@ -9,13 +9,16 @@ export type Snapshot = {
   era: string | null;
   metrics: string[];
   presets: Record<string, { mode: "classic" | "normalised"; weights: Weights }>;
-  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string; group?: string }>;
+  buildings: Record<string, { era: string | null; stats?: Stats; reason?: string; group?: string; indirect?: number[] }>;
   reference: Stats[];
+  boostPeaks?: Record<string, number>;
+  partialProduction?: boolean;
+  missingBoosts?: boolean;
 };
 
 export type Metric = "efficiency" | "total";
 export type Scope = "city" | "catalog";
-export type Contribution = { name: string; value: number; points: number };
+export type Contribution = { name: string; value: number; points: number; indirect?: boolean };
 export type Row = {
   building: BuildingView; id: string; era: string | null; stats?: Stats;
   reason?: string; area: number; total: number; efficiency: number;
@@ -40,15 +43,39 @@ function peaks(source: Stats[], names: string[]) {
   return peak;
 }
 
-function weighted(stats: Stats, factors: number[], names: string[], parts?: Contribution[]) {
+function weighted(stats: Stats, factors: number[], names: string[], parts?: Contribution[], indirect?: number[]) {
   let total = 0;
   const values = stats[4];
   for (let j = 0; j < values.length; j += 2) {
     const index = values[j], value = values[j + 1], points = factors[index] * value;
     total += points;
-    if (parts && points) parts.push({ name: names[index], value, points });
+    if (!parts || !points) continue;
+    const name = names[index];
+    const offset = indirect?.findIndex((n, i) => i % 2 === 0 && n === index) ?? -1;
+    const extra = offset < 0 ? 0 : indirect![offset + 1];
+    if (value !== extra) parts.push({ name, value: value - extra, points: factors[index] * (value - extra) });
+    if (extra) parts.push({ name, value: extra, points: factors[index] * extra, indirect: true });
   }
   return total;
+}
+
+export const BOOST_OUTPUTS: Record<string, string[]> = {
+  "boost.fp": ["forge_points"], "boost.goods": ["goods", "prev_age_goods", "next_age_goods"],
+  "boost.guild_goods": ["guild_goods"], "boost.special_goods": ["special_goods"],
+  "boost.coins": ["coins"], "boost.supplies": ["supplies"], "boost.medals": ["medals"],
+};
+export const PERCENT: Record<string, string> = {
+  "boost.coins": "Coin %", "boost.supplies": "Supplies %", "boost.medals": "Medal Boost",
+};
+
+// A saved percentage weight remains useful when the resource itself is ignored.
+export function scoringWeights(data: Snapshot, weights: Weights) {
+  if (!data.boostPeaks) return weights;
+  const active = { ...weights };
+  for (const [boost, direct] of Object.entries(PERCENT)) {
+    if (weights[BOOST_OUTPUTS[boost][0]]) active[direct] = 0;
+  }
+  return active;
 }
 
 export const LEVELS = ["high", "medium", "low", "noData", "ignored"] as const;
@@ -62,14 +89,33 @@ export function influence(data: Snapshot, preset: string, weights: Weights): Rec
   const catalog = peaks(data.reference, data.metrics);
   const city = peaks(Object.values(data.buildings).flatMap(b => b.stats ? [b.stats] : []), data.metrics);
   const normalised = data.presets[preset].mode === "normalised";
-  const reach = data.metrics.map((k, i) => {
+  const active = scoringWeights(data, weights);
+  const reach: Record<string, number> = {};
+  const counted = new Set<string>();
+  for (const [i, k] of data.metrics.entries()) {
     const peak = catalog[i] || city[i];
-    return (weights[k] ?? 0) * (normalised ? Number(peak > 0) : peak);
-  });
-  const top = Math.max(...reach);
-  return Object.fromEntries(data.metrics.map((k, i) => {
-    const share = top ? reach[i] / top : 0;
-    return [k, !weights[k] ? "ignored" : !share ? "noData" : share >= 0.5 ? "high" : share >= 0.15 ? "medium" : "low"];
+    reach[k] = (active[k] ?? 0) * (normalised ? Number(peak > 0) : peak);
+    if (active[k]) counted.add(k);
+  }
+  // Apply the same scale as rank() to the best indirect output for each
+  // resource. As with other families, show the strongest goods age.
+  const boosts = data.boostPeaks;
+  if (boosts) for (const [key, outputs] of Object.entries(BOOST_OUTPUTS)) {
+    const direct = PERCENT[key];
+    reach[key] = reach[direct] ?? 0;
+    if (active[direct]) counted.add(key);
+    for (const k of outputs) {
+      if (!active[k]) continue;
+      counted.add(key);
+      const i = data.metrics.indexOf(k);
+      const peak = catalog[i] || city[i];
+      if (peak) reach[key] = Math.max(reach[key], reach[k] * (boosts[k] ?? 0) / peak);
+    }
+  }
+  const top = Math.max(...Object.values(reach));
+  return Object.fromEntries(Object.entries(reach).map(([k, points]) => {
+    const share = top ? points / top : 0;
+    return [k, !counted.has(k) ? "ignored" : !share ? "noData" : share >= 0.5 ? "high" : share >= 0.15 ? "medium" : "low"];
   }));
 }
 
@@ -95,7 +141,8 @@ export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
                      weights: Weights, metric: Metric, scope: Scope) {
   // A single common scale makes buildings from different eras comparable.
   // Switching the comparison group changes colours, never the point values.
-  const factors = data.metrics.map(k => weights[k] ?? 0);
+  const active = scoringWeights(data, weights);
+  const factors = data.metrics.map(k => active[k] ?? 0);
   if (data.presets[preset].mode === "normalised") {
     const city = peaks(Object.values(data.buildings).flatMap(b => b.stats ? [b.stats] : []), data.metrics);
     const catalog = peaks(data.reference, data.metrics);
@@ -110,7 +157,7 @@ export function rank(buildings: BuildingView[], data: Snapshot, preset: string,
     const item = data.buildings[id];
     const stats = item?.stats;
     const parts: Contribution[] = [];
-    const total = stats ? weighted(stats, factors, data.metrics, parts) : 0;
+    const total = stats ? weighted(stats, factors, data.metrics, parts, item.indirect) : 0;
     const area = stats ? effectiveArea(stats) : 0;
     parts.sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
     return { building, id, era: item?.era ?? null, area, total, stats, parts,

@@ -193,3 +193,25 @@ def test_great_buildings_are_never_stored(client, monkeypatch, kind, cid):
     response = client.post("/api/export/v3", json={"city_id": city_id, "layout": result})
     assert response.status_code == 400
     assert "Great Building" in response.get_json()["error"]
+
+
+def test_analysis_reuses_only_matching_upload_effects(client, monkeypatch):
+    from foeopt import efficiency, great_buildings
+
+    doc = city()
+    doc["cityData"]["other"]["era"] = doc["currentEra"]
+    metric = efficiency.METRICS.index("goods")
+    row = ["W_TestA10", doc["currentEra"], 2, 2, False, False, [metric, 100]]
+    monkeypatch.setattr(efficiency, "active", lambda: {"rows": [row], "version": "v", "boosts": {}})
+    previous = None
+    for boost in (10, 25):
+        doc["cityData"]["a"]["bonuses"] = [bonus("goods_production_boost", boost)]
+        cid = client.post("/api/load?start_from=city", json=doc).get_json()["city_id"]
+        assert previous in (None, cid)
+        previous = cid
+        with monkeypatch.context() as patch:
+            patch.setattr(great_buildings, "placed", lambda *args: pytest.fail("re-read the same upload"))
+            scores = client.get(f"/api/cities/{cid}/efficiency").get_json()
+            assert scores["buildings"]["10"]["stats"][4] == [metric, 100 + boost]
+            daily = client.get(f"/api/cities/{cid}/production").get_json()
+            assert daily["resources"][0]["total"] == 100 + boost

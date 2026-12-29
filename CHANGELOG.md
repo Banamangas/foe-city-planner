@@ -43,6 +43,11 @@ text, and refuses to make a release without one: add a section
 - **Know what each playstyle rewards.** Icons under the playstyle menu show
   what counts most, what counts a little and what is ignored. Select one to
   see its exact weights.
+- **See what a production boost is worth.** Playstyle scores now include
+  what a building makes with your boosts and the extra production it gives
+  other buildings. Open the score breakdown to see the two amounts. The
+  scores use your original city, so adding them together can overstate
+  what you would lose by storing several buildings.
 - **Look at a building without storing it.** Hover over a building on the
   step 2 map to see its age, its daily production with your boosts and the
   boosts it gives. Choose "See details" above the map to get the full list
@@ -52,8 +57,9 @@ text, and refuses to make a release without one: add a section
 - **Inspect your Great Buildings.** Open the list in step 1 or select a
   Great Building on the step 2 map to see its current level, production
   and bonuses from your export. The planner shows conditional effects and
-  military multipliers separately and flags incomplete data. These bonuses
-  do not affect your playstyle scores.
+  military multipliers separately and flags incomplete data. Great
+  Buildings can boost other buildings’ production. Their own production
+  stays unchanged and they never receive a removal score.
 - **Add up to 999 copies at once.** Type how many copies you want before you
   pick a building. In the list of changes you can then add more, take some
   off or set a new total.
