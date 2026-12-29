@@ -281,6 +281,11 @@ def test_repack_job_shows_its_attempts_and_returns_better_layouts():
     assert shown and all(len(a["buildings"]) == len(city.buildings) for a in shown)
     assert all({(x, y): lvl for x, y, lvl in a["roads"]} == city.roads for a in shown)
     assert len(jobs.changed_attempts(jid, {})) == len(seen)     # a new viewer sees them all
+    for a in shown:
+        free = free_cells(layout_from_dict(a, city))
+        assert a["free_rect"] == list(largest_rect(free))
+        assert a["wasted_cells"] == len(wasted_cells(free))
+        assert a["free_area"] == largest_area(free)
     res = jobs.result(jid)
     assert res["before"]["free_rect"] == list(largest_rect(free_cells(city)))
     assert 1 <= len(res["layouts"]) <= 3
@@ -322,3 +327,42 @@ def test_more_roads_must_buy_better_free_space():
     a, b, worse, better, equal = packed(0, 5), packed(0, 6), packed(1, 6), packed(2, 8), packed(3, 8)
     assert worth_showing([a, equal, worse, better, b], 12) == [b, a, better]
     assert len(worth_showing([packed(0, n) for n in range(3, 12)], 12)) == PACKING_RESULTS
+
+
+@pytest.mark.parametrize("width", [1, 3])
+def test_cleanup_when_the_kept_row_is_all_the_free_space(width):
+    th = _b(1, 0, 0, 2, 2, th=True)
+    house = _b(2, 2, 0, 2, 2)
+    region = Region(frozenset(th.footprint.cells() | house.footprint.cells()
+                              | {(x, 2) for x in range(width)}))
+    a = _Attempt(_City(Layout(region, [th, house], th, {})), (0, 2), 0)
+    a.clean(time.monotonic() + 1, lambda: False)
+    assert a.step == 0
+
+
+def test_stopped_before_packing_never_starts_workers(monkeypatch):
+    import foeopt.free_space as fs
+    monkeypatch.setattr(fs, "_Crew", lambda *args: pytest.fail("unexpected worker pool"))
+    assert not gather_free_space(_scattered(), seconds=10, should_stop=lambda: True)
+
+
+def test_packing_limits_workers_to_actual_sources_and_machine(monkeypatch):
+    import foeopt.free_space as fs
+    sizes = []
+
+    def pool(n, *_):
+        sizes.append(n)
+        raise RuntimeError("size recorded")
+
+    monkeypatch.setattr(fs, "_Crew", pool)
+    for targets in ([2, 2, 2, 2], [4096]):
+        with pytest.raises(RuntimeError, match="size recorded"):
+            gather_free_space(_scattered(), seconds=10, threads=4096, targets=targets)
+    assert sizes[0] <= 2 and sizes[1] <= 6
+
+
+def test_unimproved_cheaper_layout_counts_in_road_tradeoff():
+    city = _scattered()
+    improved = Packed(city, (4, 4), 0, 16)
+    assert worth_showing([improved], 11, {11: free_rank((4, 4), 0, 17)}) == []
+    assert worth_showing([improved], 11, {11: free_rank((4, 4), 0, 15)}) == [improved]

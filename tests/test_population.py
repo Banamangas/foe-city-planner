@@ -355,3 +355,14 @@ def test_great_building_supports_consumers_but_cannot_be_stored(client, city, su
     r = client.post("/api/optimize", json=body)
     assert r.status_code == 400 and r.get_json()["protected_id"] == 2
     assert len(submitted) == 1
+
+
+def test_repack_recounts_population_before_starting(client, city, monkeypatch):
+    from webapp.runner import JobManager
+    monkeypatch.setattr(JobManager, "submit_repack", lambda *a, **k: "unexpected")
+    cid, layout = export_city(client, city)
+    del layout["buildings"]["2"]
+    body = dict(city_id=cid, layout=layout, edits={"remove": [2]}, keep_unconnected=[3])
+    response = client.post("/api/repack", json=body)
+    assert response.status_code == 400
+    assert response.get_json()["population_shortfall"] == 10

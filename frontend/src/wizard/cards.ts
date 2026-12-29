@@ -11,10 +11,18 @@ export function areaRank(s: Pick<CityStats, "free_rect">): number {
   return Math.min(w, h, 3) * 1e6 + w * h;
 }
 
-/** The server's order of free space (foeopt.free_space.free_rank): a square nothing fits in
- *  cancels one square of the big area. */
-export function spaceRank(s: Pick<CityStats, "free_rect" | "wasted_cells">): number {
-  return areaRank(s) - (s.wasted_cells ?? 0);
+type Space = Pick<CityStats, "free_rect" | "wasted_cells" | "free_area">;
+
+/** Best first, matching free_rank. Older sessions lack gap counts. Keep
+ *  those together after measured layouts of the same width class. */
+export function compareSpace(a: Space, b: Space): number {
+  const [aw, ah] = a.free_rect ?? [0, 0];
+  const [bw, bh] = b.free_rect ?? [0, 0];
+  const left = aw * ah, right = bw * bh;
+  return Math.min(bw, bh, 3) - Math.min(aw, ah, 3)
+    || Number(a.wasted_cells == null) - Number(b.wasted_cells == null)
+    || (right - (b.wasted_cells ?? 0)) - (left - (a.wasted_cells ?? 0))
+    || right - left || (b.free_area ?? 0) - (a.free_area ?? 0);
 }
 
 /** Best first for every order; ties fall back to fewer roads, the best free space, then the order found. */
@@ -23,7 +31,7 @@ export function sortLayouts(layouts: LayoutEntry[], by: CardSort): LayoutEntry[]
     by === "moved" ? l.moved ?? Number.MAX_SAFE_INTEGER : by === "free" ? -l.stats.free_cells
       : by === "area" ? -areaRank(l.stats) : l.stats.roads;
   return [...layouts].sort((a, b) => key(a) - key(b) || a.stats.roads - b.stats.roads
-    || spaceRank(b.stats) - spaceRank(a.stats) || a.id - b.id);
+    || compareSpace(a.stats, b.stats) || a.id - b.id);
 }
 
 export type CardFacts = {

@@ -94,6 +94,7 @@ export function mergeLayouts(
   existing: LayoutEntry[],
   incoming: LayoutEntry[],
   keepId: number | "player" | null = null,
+  winnerId?: number,
 ): LayoutEntry[] {
   const byId = new Map<number, LayoutEntry>();
   for (const e of existing) byId.set(e.id, e);
@@ -101,10 +102,11 @@ export function mergeLayouts(
   const sorted = sortLayouts([...byId.values()], "roads");
   if (sorted.length <= MAX_LAYOUTS) return sorted;
   // Drop from the end, the repacked layouts last: the player asked for those.
+  const keep = new Set([sorted[0].id, keepId, winnerId]);
   let extra = sorted.length - MAX_LAYOUTS;
   for (const droppable of [(e: LayoutEntry) => !e.packed, () => true]) {
     for (let i = sorted.length - 1; i >= 0 && extra > 0; i--) {
-      if (sorted[i].id !== keepId && droppable(sorted[i])) {
+      if (!keep.has(sorted[i].id) && droppable(sorted[i])) {
         sorted.splice(i, 1);
         extra--;
       }

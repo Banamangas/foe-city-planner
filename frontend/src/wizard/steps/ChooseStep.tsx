@@ -65,7 +65,7 @@ export function ChooseStep() {
       setViewMode("current");
     }
     // The entry object is stable per id; re-apply only when the choice (or the language) changes.
-  }, [live, entry?.id, onPlayer, lang, applyImprovement, setViewMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, entry, onPlayer, lang, applyImprovement, setViewMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const labels = {
     current: t("map.current"), optimized: t("map.optimized"), fit: t("map.fit"),
@@ -73,7 +73,7 @@ export function ChooseStep() {
     removedClickToKeep: t("map.removedClickToKeep"),
   };
   const before = city?.stats;
-  const after = entry?.stats ?? before;
+  const after = live ? live.stats : entry?.stats ?? before;
   const rows = before && after ? statRows(before, after, lang) : [];
   const best = layouts.length ? sortLayouts(layouts, "roads")[0].id : null;
   const view = city?.map_view ?? null;
@@ -164,14 +164,14 @@ export function ChooseStep() {
             <OverviewTable
               view={view}
               before={{ buildings: view.buildings, roads: view.current_roads }}
-              after={entry && optimized ? { buildings: optimized.buildings, roads: optimized.roads }
+              after={(entry || live) && optimized ? { buildings: optimized.buildings, roads: optimized.roads }
                 : { buildings: view.buildings, roads: view.current_roads }}
             />
           )}
           </>}
         </aside>
       </div>
-      <StepNav canBack={true} canNext={entry !== null} onBack={() => go(3)} onNext={() => go(5)} />
+      <StepNav canBack={true} canNext={entry !== null && !live} onBack={() => go(3)} onNext={() => go(5)} />
     </section>
   );
 }

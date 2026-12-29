@@ -47,11 +47,18 @@ function askBeforeClosing(e: BeforeUnloadEvent): void {
   e.returnValue = "";
 }
 
+const runningJobs = new Set<"search" | "repack">();
+
 /** Tells the desktop shell whether a search is running (it then asks before closing the window,
  *  with `quit`/`cancel` as the button labels where the system allows it);
  *  the browser's own "leave this page?" prompt covers the browser build. */
 export function setRunningFlag(running: boolean, title: string, message: string,
-                               quit = "", cancel = ""): void {
+                               quit = "", cancel = "", owner: "search" | "repack" = "search"): void {
+  if (running) runningJobs.add(owner);
+  else {
+    runningJobs.delete(owner);
+    if (runningJobs.size) return;
+  }
   try {
     void Promise.resolve(window.pywebview?.api?.set_running?.(running, title, message, quit, cancel)).catch(() => undefined);
   } catch {

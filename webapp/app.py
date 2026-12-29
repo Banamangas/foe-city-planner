@@ -665,13 +665,20 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         edit_info = None
         try:
             _validate_edit_shape(edits, True)
-            layout = load_layout_from_dict(city["payload"])
+            layout = original_layout = load_layout_from_dict(city["payload"])
+            report = {"to_store": [], "added": []}
             if any(edits.values()) or loose_chain_pieces(layout, _catalog_for(city)):
                 layout, report = _edit_city(city, edits, True, layout=layout)
+                if report["not_composable"]:
+                    return jsonify(error="; ".join(w for w in report["warnings"]
+                                                   if "rigid block" in w), report=report), 400
                 edit_info = {"to_store": report["to_store"], "added": report["added"],
                              "edits": edits}
         except EditError as exc:
             return _edit_error(exc)
+        refusal = _population_error(_population(city, report, original_layout))
+        if refusal:
+            return refusal
         off_road = _off_road(layout, keep)
         try:
             source = layout_from_dict(data.get("layout"), layout)

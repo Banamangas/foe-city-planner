@@ -16,7 +16,7 @@ const stats = (roads: number, rect: [number, number] = [2, 2], wasted = 9) => ({
   free_rect: rect, wasted_cells: wasted, with_roads: 1, without_roads: 1, unconnected: [],
 });
 const mk = (id: number, roads: number): LayoutEntry => ({
-  id, k: 1, achieved: roads, stats: stats(roads), legality: { status: "valid" }, roads: [], buildings: {},
+  id, k: 1, achieved: roads, stats: stats(roads), legality: { status: "valid" }, roads: [], buildings: { "1": [id, 0, 1, 1] },
 });
 const attempt = (n: number, rect: [number, number], wasted: number): RepackAttempt => ({
   attempt: n, step: 1, free_rect: rect, wasted_cells: wasted, roads: [[n, 0, 1]], buildings: {},
@@ -54,7 +54,7 @@ describe("repacking a layout", () => {
     expect(useWizardStore.getState().selectedId).toBe(1);
     act(() => { handlers.onAttempt?.(attempt(0, [3, 3], 0)); handlers.onAttempt?.(attempt(1, [5, 5], 2)); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([[1, 0, 1]]);
-    expect(screen.getByText("Best: 5 × 5 · 2 unusable")).toBeTruthy();
+    expect(screen.getByText("Best: 5 × 5 · 2 in thin gaps")).toBeTruthy();
     act(() => { fireEvent.click(screen.getByText("Attempt 1")); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([[0, 0, 1]]);
     act(() => { fireEvent.click(screen.getByText("66 roads (best)")); });
@@ -67,7 +67,7 @@ describe("repacking a layout", () => {
     const s = useWizardStore.getState();
     expect(s.layouts.map((l) => l.id).sort()).toEqual([1, 2, 3]);
     expect(s.selectedId).toBe(3);
-    expect(screen.getByText("Biggest free area: 2 × 2 → 6 × 5. Unusable squares: 9 → 1.")).toBeTruthy();
+    expect(screen.getByText("Biggest free area: 2 × 2 → 6 × 5. Squares in thin gaps: 9 → 1.")).toBeTruthy();
   });
 
   it("does not change the choice of a player who picked another card", async () => {
@@ -109,4 +109,49 @@ it("keeps repacked layouts and the player's pick when the list is full", () => {
   const kept = mergeLayouts(many, [{ ...mk(90, 200), packed: true }, mk(91, 201)], 91);
   expect(kept).toHaveLength(MAX_LAYOUTS);
   expect(kept.map((l) => l.id)).toEqual(expect.arrayContaining([90, 91]));
+});
+
+it("protects the fewest roads even if every other layout is packed", () => {
+  const others = Array.from({ length: 30 }, (_, i) => ({ ...mk(i + 1, 63), packed: true }));
+  expect(mergeLayouts([mk(0, 60)], others, 1)[0].id).toBe(0);
+});
+
+it("keeps the incoming winner selectable in a full list of packed layouts", async () => {
+  const layouts = Array.from({ length: 30 }, (_, i) => ({ ...mk(i, i === 29 ? 63 : 60), packed: true }));
+  useWizardStore.setState({ layouts, selectedId: 29 });
+  await useRepackStore.getState().start(layouts[29], 60);
+  done([{ ...mk(30, 63), id: 0, packed: true, stats: stats(63, [6, 5], 1) }]);
+  const s = useWizardStore.getState();
+  expect(s.selectedId).toBe(30);
+  expect(s.layouts.some((l) => l.id === s.selectedId)).toBe(true);
+});
+
+it("does not accept results from a replaced run with reused ids and key", async () => {
+  await start();
+  act(() => useWizardStore.setState({ layouts: [mk(1, 68)], run: { key: "k", state: "done" } as any }));
+  done([mk(0, 68)]);
+  expect(useWizardStore.getState().layouts).toHaveLength(1);
+});
+
+it("breaks ties on rectangle size and then connected area", () => {
+  const a = attempt(0, [4, 4], 0);
+  const b = { ...attempt(1, [4, 5], 4), free_area: 20 };
+  const c = { ...b, attempt: 2, free_area: 21 };
+  expect(leading([a, b, c])).toBe(c);
+});
+
+it("reuses the existing id for an identical arrangement", async () => {
+  await start();
+  done([{ ...mk(1, 68), id: 0, packed: true }]);
+  const s = useWizardStore.getState();
+  expect(s.selectedId).toBe(1);
+  expect(s.layouts).toHaveLength(2);
+});
+
+it("allows retry when the stop request fails", async () => {
+  await start();
+  vi.mocked(api.apiStop).mockRejectedValueOnce(new Error("offline"));
+  await act(async () => { useRepackStore.getState().stop(); });
+  expect(useRepackStore.getState().stopping).toBe(false);
+  done([]);
 });

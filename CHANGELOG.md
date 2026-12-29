@@ -13,10 +13,11 @@ text, and refuses to make a release without one: add a section
   on the map, pick the one to follow, or stop early and keep the best.
   When an attempt gets stuck, it aims at another, bigger area instead of
   trying the same layouts again.
-- **Fewer unusable gaps.** Grouping the free space now also removes single
-  squares and rows one square high, where almost no building fits. Upright
-  gaps are fine: a Nightmare Box or a Warforge Trench goes there. **Show details**
-  in step 4 tells you how many unusable squares each layout has left.
+- **Fewer thin gaps.** In step 4, **Show details** counts free squares with
+  no free neighbour above or below. Small buildings can still fit there.
+- **Keep your best layout.** Repacking keeps the layout with the fewest
+  roads even when the list is full. Each live map shows the arrangement
+  that earned the figures next to it.
 - **A bigger map in step 4.** Layout cards show only the picture and the road
   count until you press **Show details**. Fold the before and after table to
   the side to give the map its room. The app remembers both choices.

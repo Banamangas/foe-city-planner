@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from foeopt.free_space import largest_rect, wasted_cells
+from foeopt.free_space import largest_area, largest_rect, wasted_cells
 from foeopt.model import Layout
 from foeopt.validate import unsatisfied
 
@@ -51,7 +51,8 @@ def city_stats(layout: Layout, reference: Layout | None = None) -> dict:
         "free_cells": free,
         # Biggest free rectangle [width, length], thin strips last.
         "free_rect": list(largest_rect(open_cells)),
-        # Free squares almost no building fits in.
+        "free_area": largest_area(open_cells),
+        # Free squares with no free neighbour directly above or below.
         "wasted_cells": len(wasted_cells(open_cells)),
         "with_roads": len(connected),
         "without_roads": len([b for b in layout.buildings

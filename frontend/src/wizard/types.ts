@@ -10,8 +10,9 @@ export type CityStats = {
   free_cells: number;
   /** Biggest free rectangle [width, length]; absent from layouts saved before v1.2.0. */
   free_rect?: [number, number];
-  /** Free squares with no free square above or below: almost nothing fits there. */
+  /** Free squares with no free square above or below. */
   wasted_cells?: number;
+  free_area?: number;
   with_roads: number;
   without_roads: number;
   unconnected: number[];
@@ -86,12 +87,14 @@ export type RunState = {
   packs?: boolean;
 };
 
-/** A repack's attempt while it runs: the layout it tries now, and the free space of its best so far. */
+/** A repack's attempt while it runs: the best layout seen and its matching stats. */
 export type RepackAttempt = {
   attempt: number;
   step: number;
   free_rect: [number, number];
   wasted_cells: number;
+  free_area?: number;
+  stats?: CityStats;
   roads: [number, number, number][];
   buildings: Record<string, [number, number, number, number]>;
 };

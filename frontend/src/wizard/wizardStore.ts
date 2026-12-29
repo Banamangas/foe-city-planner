@@ -37,7 +37,7 @@ type WizardState = {
   /** What the last finished run tried (shown on the Choose step). */
   report: RunReport | null;
   setReport: (r: RunReport | null) => void;
-  addLayouts: (entries: LayoutEntry[]) => void;
+  addLayouts: (entries: LayoutEntry[], winnerId?: number) => void;
   clearLayouts: () => void;
   /** Drops the run and its layouts (and the layout drawn on the map). */
   invalidateRun: () => void;
@@ -78,7 +78,7 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   layouts: [],
   report: null,
   setReport: (r) => set({ report: r }),
-  addLayouts: (entries) => set((s) => ({ layouts: mergeLayouts(s.layouts, entries, s.selectedId) })),
+  addLayouts: (entries, winnerId) => set((s) => ({ layouts: mergeLayouts(s.layouts, entries, s.selectedId, winnerId) })),
   clearLayouts: () => set({ layouts: [], selectedId: null }),
   invalidateRun: () => {
     set({ run: null, layouts: [], selectedId: null, report: null, discardedGBPlan: false });

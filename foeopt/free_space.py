@@ -22,6 +22,9 @@ full legality gate. Measured 2026-12-28 on 30 player cities, see tasks/lessons.m
 from __future__ import annotations
 
 import multiprocessing
+import os
+import sys
+import threading
 import random
 import time
 from collections import defaultdict, deque
@@ -30,6 +33,7 @@ from typing import Callable
 
 from foeopt.chains import compose, expand
 from foeopt.legality import two_lane_connected
+from foeopt.machine import MAX_THREADS, total_memory_gb
 from foeopt.model import Building, Footprint, Layout, contact_cells
 from foeopt.validate import connected_road_cells
 
@@ -135,8 +139,7 @@ def free_rank(rect: tuple[int, int], wasted: int, area: int = 0) -> tuple:
 
 
 class _City:
-    """The fixed part of the problem: open cells, and each building class with
-    the anchors it may take. Read-only once built."""
+    """Shared geometry of a source layout. Each worker caches only anchors it tries."""
 
     def __init__(self, layout: Layout):
         self.layout = layout
@@ -162,9 +165,12 @@ class _City:
             (x + dx, y + dy) for x, y in self.connected for dx, dy in _ORTHO) & self.open
         self.keys = [self._key(b) for b in self.movable]
         self.start = [(b.footprint.x, b.footprint.y) for b in self.movable]
-        sample = dict(zip(self.keys, self.movable))
-        # class -> {anchor: cells covered there}
-        self.spots = {k: self._spots(k, b) for k, b in sample.items()}
+        self._cache = {}
+
+    def __getstate__(self):
+        # The next round may run in a different process. Never send the large
+        # footprint cache through the pool or hold it in the parent between rounds.
+        return {**vars(self), "_cache": {}}
 
     def _key(self, b: Building) -> tuple:
         fp, level = b.footprint, 0
@@ -174,23 +180,22 @@ class _City:
             level = min(b.road_level, have)
         return fp.width, fp.length, level, b.contact if level else None
 
-    def _spots(self, key: tuple, b: Building) -> dict[Cell, frozenset[Cell]]:
-        w, h, level, _ = key
-        if level:
-            # Anchors that put one contact cell of the building on a road.
+    def spot(self, k: tuple, p: Cell, b: Building):
+        row = self._cache.setdefault(k, {})
+        if p not in row:
+            x, y = p
+            w, h, level, _ = k
             roads = self.lane if level == 2 else self.connected
-            offsets = contact_cells(b, 0, 0)
-            anchors = {(x - dx, y - dy) for x, y in roads for dx, dy in offsets}
-        else:
-            anchors = self.open
-        runs = self._runs
-        return {(x, y): Footprint(x, y, w, h).cells() for x, y in anchors
-                if all(runs.get((x, y + dy), 0) >= w for dy in range(h))}
+            fits = all(self._runs.get((x, y + dy), 0) >= w for dy in range(h))
+            if fits and level:
+                fits = not roads.isdisjoint(contact_cells(b, x, y))
+            row[p] = Footprint(x, y, w, h).cells() if fits else None
+        return row[p]
 
     def free(self, pos: list[Cell]) -> set[Cell]:
         out = set(self.open)
         for k, p in zip(self.keys, pos):
-            out -= self.spots[k][p]
+            out -= Footprint(*p, k[0], k[1]).cells()
         return out
 
     def neighbours(self, c: Cell):
@@ -224,12 +229,14 @@ class _City:
                              dict(src.roads), catalog_known=src.catalog_known))
 
 
-def _targets(city: _City, count: int) -> list[Cell]:
+def _targets(city: _City, count: int, until: float = float("inf")) -> list[Cell]:
     """Cells round which the free squares would form the largest rectangle,
     preferring places next to a road and places already partly free."""
     free = city.free(city.start)
     scored = []
     for c in city.open:
+        if _stopped() or time.monotonic() >= until:
+            break
         if (c[0] + c[1]) % 2:
             continue
         blob = set(city.walk(c, len(free)))
@@ -258,9 +265,12 @@ def _resolve(city: _City, pos: list[Cell], free: set[Cell], far: dict[Cell, int]
     lifted: dict[tuple, list[int]] = defaultdict(list)
     room = free & zone
     for i, (k, p) in enumerate(zip(city.keys, pos)):
-        if p in zone and city.spots[k][p] <= zone:
+        if p not in zone:
+            continue
+        cells = Footprint(*p, k[0], k[1]).cells()
+        if cells <= zone:
             lifted[k].append(i)
-            room |= city.spots[k][p]
+            room |= cells
     if not lifted:
         return None
     m = cp_model.CpModel()
@@ -270,9 +280,9 @@ def _resolve(city: _City, pos: list[Cell], free: set[Cell], far: dict[Cell, int]
     for k, members in lifted.items():
         now = {pos[i] for i in members}
         row = chosen[k] = {}
-        spots = city.spots[k]
+        sample = city.movable[members[0]]
         for p in sorted(room):
-            cells = spots.get(p)
+            cells = city.spot(k, p, sample)
             if cells is None or not cells <= room:
                 continue
             v = row[p] = m.new_bool_var("")
@@ -444,7 +454,7 @@ class _Attempt:
         kept = rect.cells() if rect else frozenset()
         wasted = wasted_cells(self.free)
         seen = {self._shape(self.pos)}
-        while wasted and not should_stop():
+        while wasted and self.free != kept and not should_stop():
             left = end - time.monotonic()
             if left <= 0.05:
                 return
@@ -492,22 +502,26 @@ def gather_free_space(layouts: Layout | list[Layout], *, seconds: float, threads
     every attempt gets an equal first share of the time, then the weaker half
     is dropped, and so on until the attempts left fit on `threads` (at least
     two stay, for a choice). `on_step(attempt number, attempt)` is called in
-    the caller's thread after every change."""
+    the caller's thread on the first change and each new best."""
     if isinstance(layouts, Layout):
         layouts = [layouts]
     if isinstance(targets, int):
         targets = [targets] * len(layouts)
-    if seconds <= 0:
+    stop = should_stop or (lambda: False)
+    jobs = [(i, lay, min(n, MAX_THREADS)) for i, (lay, n) in enumerate(zip(layouts, targets))
+            if n > 0 and lay.townhall is not None]
+    if not jobs or seconds <= 0.05 or stop():
         return []
     end = time.monotonic() + seconds
     gathered = end - CLEAN_SHARE * seconds
-    lanes = max(1, min(threads, sum(targets)))
-    with _Crew(lanes, should_stop or (lambda: False), on_step) as crew:
-        ready = crew.map(_prepare, [(i, lay, n, seed) for i, (lay, n)
-                                    in enumerate(zip(layouts, targets))])
+    lanes = min(packing_workers(threads), sum(n for _, _, n in jobs))
+    with _Crew(lanes, stop, on_step, end) as crew:
+        # Leave time for actual packing even on unusually empty maps.
+        until = time.monotonic() + max(0, gathered - time.monotonic()) * 0.4
+        ready = crew.map(_prepare, [(*job, seed, until) for job in jobs])
         attempts = dict(enumerate(a for group in ready for a in group))
-        alive, keep = list(attempts), max(2, threads)
-        while alive:
+        alive, keep = list(attempts), max(2, lanes)
+        while alive and not stop() and time.monotonic() < gathered:
             rounds = 1                      # this one and the halvings still to come
             while len(alive) >> (rounds - 1) > keep:
                 rounds += 1
@@ -518,22 +532,29 @@ def gather_free_space(layouts: Layout | list[Layout], *, seconds: float, threads
                 break
             alive.sort(key=lambda n: attempts[n].rank, reverse=True)
             del alive[max(keep, len(alive) // 2):]
-        crew.work(attempts, alive, "clean", end)
+        if alive and not stop() and time.monotonic() < end:
+            crew.work(attempts, alive, "clean", end)
     found = [p for a in attempts.values() if (p := a.result()) is not None]
     found.sort(key=lambda p: p.rank, reverse=True)
     return found
 
 
-def _prepare(job: tuple[int, Layout, int, int]) -> list[_Attempt]:
+def packing_workers(threads: int) -> int:
+    """Each lane runs a separate Python interpreter and a single-threaded solver."""
+    ram = total_memory_gb() or 2
+    return max(1, min(threads, os.cpu_count() or 1, MAX_THREADS, 6, int(ram)))
+
+
+def _prepare(job: tuple[int, Layout, int, int, float]) -> list[_Attempt]:
     """The attempts for one layout."""
-    source, layout, targets, seed = job
-    if layout.townhall is None:
+    source, layout, targets, seed, until = job
+    if _stopped() or time.monotonic() >= until:
         return []
     city = _City(layout)
     if not city.movable or not city.free(city.start):
         return []
     return [_Attempt(city, target, seed + 10_000 * source + 1000 * i, source)
-            for i, target in enumerate(_targets(city, targets))]
+            for i, target in enumerate(_targets(city, targets, until))]
 
 
 def _lane(job: tuple[list[tuple[int, _Attempt]], str, float]) -> list[tuple[int, _Attempt]]:
@@ -561,28 +582,44 @@ class _Crew:
     as much Python as solver time, and 12 threads got less done than 4."""
 
     def __init__(self, lanes: int, should_stop: Callable[[], bool],
-                 on_step: Callable[[int, _Attempt], None] | None):
+                 on_step: Callable[[int, _Attempt], None] | None, end: float):
+        self.end = end
         self.lanes, self.should_stop, self.on_step = lanes, should_stop, on_step
         self.attempts: dict[int, _Attempt] = {}
         self.pool = None
 
     def __enter__(self):
-        self.stop = multiprocessing.Event()
-        self.steps = multiprocessing.SimpleQueue() if self.on_step else None
-        self.pool = multiprocessing.Pool(self.lanes, _join_crew, (self.stop, self.steps))
+        # Do not fork a threaded web server with locks held. Frozen POSIX
+        # executables need their platform default start method.
+        method = None
+        if (threading.active_count() > 1 and not getattr(sys, "frozen", False)
+                and multiprocessing.get_start_method() == "fork"):
+            method = "spawn"
+        ctx = multiprocessing.get_context(method)
+        self.stop = ctx.Event()
+        self.steps = ctx.SimpleQueue() if self.on_step else None
+        self.pool = ctx.Pool(self.lanes, _join_crew, (self.stop, self.steps))
         return self
 
     def __exit__(self, *exc):
         self.pool.terminate()
         self.pool.join()
+        if self.steps:
+            self.steps.close()
 
     def map(self, job: Callable, items: list) -> list:
         """`job` on every item; meanwhile pass on the steps and the stop."""
         result = self.pool.map_async(job, items, chunksize=1)
         while not result.ready():
             result.wait(0.05)
-            if self.should_stop():
+            now = time.monotonic()
+            if now >= self.end or self.should_stop():
                 self.stop.set()
+                self.end = min(self.end, now)
+                # A solver step may still be unwinding. If a worker stalls,
+                # keep the snapshots already received and terminate the pool.
+                if now > self.end + STEP_S + 0.5:
+                    return []
             self._report()
         # Steps still queued are older than the attempts about to be returned.
         self._report()
@@ -601,5 +638,7 @@ class _Crew:
         while self.steps and not self.steps.empty():
             n, step, pos, best = self.steps.get()
             attempt = self.attempts[n]
-            attempt.step, attempt.pos, attempt.best = step, pos, best
-            self.on_step(n, attempt)
+            if attempt.best != best or attempt.step == 0:
+                attempt.step, attempt.pos, attempt.best = step, pos, best
+                attempt.rank = attempt._see(attempt.city.free(best))
+                self.on_step(n, attempt)

@@ -6,7 +6,7 @@ import time
 import uuid
 
 from foeopt.free_space import (
-    Packed, free_cells, free_rank, gather_free_space, largest_rect, wasted_cells,
+    Packed, free_cells, free_rank, gather_free_space, largest_area, largest_rect, packing_workers, wasted_cells,
 )
 from foeopt.legality import check as check_legality
 from foeopt.model import Layout
@@ -34,16 +34,21 @@ REPACK_RESULTS = 3
 
 
 def free_space_facts(free: set) -> dict:
-    return {"free_rect": list(largest_rect(free)), "wasted_cells": len(wasted_cells(free))}
+    return {"free_rect": list(largest_rect(free)), "wasted_cells": len(wasted_cells(free)),
+            "free_area": largest_area(free)}
 
 
-def packing_sources(leaders: list[tuple[Layout, int]], limit: int) -> list[tuple[Layout, int]]:
+def packing_sources(leaders: list[tuple[Layout, int]], limit: int,
+                    originals: dict[int, tuple] | None = None) -> list[tuple[Layout, int]]:
     """Which layouts to pack, fewest roads first in line: the one with the best
     free space of each road count, then the second of each, and so on."""
     by_roads: dict[int, list] = {}
     for lay, k in leaders:
         free = free_cells(lay)
-        rank = free_rank(largest_rect(free), len(wasted_cells(free)))
+        rank = free_rank(largest_rect(free), len(wasted_cells(free)), largest_area(free))
+        if originals is not None:
+            n = len(lay.roads)
+            originals[n] = max(originals.get(n, ()), rank)
         by_roads.setdefault(len(lay.roads), []).append((rank, lay, k))
     line = []
     for n, group in by_roads.items():
@@ -53,14 +58,17 @@ def packing_sources(leaders: list[tuple[Layout, int]], limit: int) -> list[tuple
     return [(lay, k) for _, _, lay, k in line[:limit]]
 
 
-def worth_showing(found: list[Packed], fewest: int) -> list[Packed]:
+def worth_showing(found: list[Packed], fewest: int,
+                  originals: dict[int, tuple] | None = None) -> list[Packed]:
     """Fewest roads first, best free space first. A layout with more roads must
     beat the free space of every one with fewer."""
     out: list[Packed] = []
     for p in sorted(sorted(found, key=lambda p: p.rank, reverse=True),
                     key=lambda p: len(p.layout.roads)):
-        if (len(out) < PACKING_RESULTS if len(p.layout.roads) == fewest
-                else all(p.rank > o.rank for o in out)):
+        n = len(p.layout.roads)
+        if (len(out) < PACKING_RESULTS if n == fewest else
+                all(p.rank > rank for roads, rank in (originals or {}).items() if roads < n)
+                and all(p.rank > o.rank for o in out)):
             out.append(p)
     return out
 
@@ -149,8 +157,14 @@ class JobManager:
                                     extra=edit_info)
 
         def on_step(n, attempt):
-            # Cheap here (a packing thread): the stream builds the picture.
-            job["attempts"][n] = (attempt.step, attempt.city, attempt.pos, attempt.best)
+            # Reconnects need only the best picture, never a worker's search state.
+            best = attempt.city.build(attempt.best)
+            stats = city_stats(best, reference=reference)
+            snapshot = {"attempt": n, "step": attempt.step, "stats": stats,
+                        **{k: stats[k] for k in ("free_rect", "wasted_cells", "free_area")},
+                        **layout_to_dict(best)}
+            with self._lock:
+                job["attempts"][n] = snapshot
 
         def worker():
             try:
@@ -159,7 +173,9 @@ class JobManager:
                 found = gather_free_space(source, seconds=seconds, threads=threads,
                                           targets=max(REPACK_ATTEMPTS, threads),
                                           seed=seed, should_stop=stop, on_step=on_step)
-                for p in found[:REPACK_RESULTS]:
+                for p in found:
+                    if collector.count >= REPACK_RESULTS:
+                        break
                     collector.offer(self._tidy(p.layout, reference, military, off_road),
                                     k, len(source.roads), packed=True)
                 entries = collector.entries()
@@ -176,15 +192,15 @@ class JobManager:
     def changed_attempts(self, job_id: str, seen: dict[int, int]) -> list[dict]:
         """The packing attempts that moved on since the last call; `seen`
         (attempt number -> step) is the caller's memory and is updated. The
-        layout is the one being tried; the free space is that of its best."""
+        map and figures describe the same best placement."""
         with self._lock:
             job = self._jobs.get(job_id)
+            snapshots = sorted(job["attempts"].items()) if job else []
         out = []
-        for n, (step, city, pos, best) in sorted(dict(job["attempts"]).items() if job else ()):
-            if seen.get(n) != step:
-                seen[n] = step
-                out.append({"attempt": n, "step": step, **free_space_facts(city.free(best)),
-                            **layout_to_dict(city.build(pos))})
+        for n, snapshot in snapshots:
+            if seen.get(n) != snapshot["step"]:
+                seen[n] = snapshot["step"]
+                out.append(snapshot)
         return out
 
     @staticmethod
@@ -349,12 +365,17 @@ class JobManager:
                     "before": [0, 0], "after": [0, 0]}
             try:
                 on_phase("packing")
-                threads = max(1, workers * probe_workers)
+                threads = packing_workers(workers * probe_workers)
                 # The best layout gets its full choice of places; layouts with
                 # more roads only use threads that would sit idle.
                 targets = [max(2, min(4, threads))]
                 targets += [2] * ((threads - targets[0]) // 2)
-                sources = packing_sources(leaders, len(targets))
+                originals = {}
+                for entry in collector.entries():
+                    stats = entry["stats"]
+                    originals.setdefault(entry["achieved"], free_rank(
+                        stats["free_rect"], stats["wasted_cells"], stats["free_area"]))
+                sources = packing_sources(leaders, len(targets), originals)
                 fewest = len(sources[0][0].roads)
                 before = list(largest_rect(free_cells(sources[0][0])))
                 info.update(roads=fewest, before=before, after=before)
@@ -364,12 +385,14 @@ class JobManager:
                 found = gather_free_space([lay for lay, _ in sources], seconds=remaining,
                                           threads=threads, targets=targets,
                                           should_stop=should_stop)
-                for p in worth_showing(found, fewest):
+                reported = False
+                for p in worth_showing(found, fewest, originals):
                     n = len(p.layout.roads)
                     entry = collector.offer(tidy(p.layout), sources[p.source][1], n, packed=True)
                     if entry is None:
                         continue
-                    if n == fewest and info["after"] == before:
+                    if n == fewest and not reported:
+                        reported = True
                         # Best first: the advanced page shows it.
                         info["after"] = list(p.rect)
                         improvements.put({name: value for name, value in entry.items()

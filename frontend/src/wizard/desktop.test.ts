@@ -51,3 +51,11 @@ describe("startPinging", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+it("keeps the close prompt when leaving Optimize during a repack", () => {
+  setRunningFlag(true, "T", "M", "", "", "repack");
+  setRunningFlag(false, "", "");
+  expect(fireUnload().defaultPrevented).toBe(true);
+  setRunningFlag(false, "", "", "", "", "repack");
+  expect(fireUnload().defaultPrevented).toBe(false);
+});

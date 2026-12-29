@@ -93,6 +93,10 @@ class LayoutCollector:
         best one, so it is admitted even when the store is full of ties."""
         if achieved != len(layout.roads) or not (packed or self.would_keep(layout)):
             return None
+        if packed and len(self._kept) == self.cap == 1:
+            winner = self.entries()[0]
+            if achieved > winner["achieved"]:
+                return None
         key = layout_key(layout)
         if key in self._kept:
             return None
@@ -110,21 +114,27 @@ class LayoutCollector:
             entry["packed"] = True
         self.count += 1
         if len(self._kept) >= self.cap:
-            del self._kept[self._worst()]
+            del self._kept[self._worst(protect_best=packed)]
         self._kept[key] = entry
         return entry
 
-    def _worst(self) -> tuple:
-        """Key evicted first: most roads, then latest admission; packed ones last."""
+    def _worst(self, protect_best: bool = False) -> tuple:
+        """Keep the best road result even among packed alternatives."""
+        best = min(self._kept.values(), key=_entry_order) if protect_best else None
+
         def order(key):
             e = self._kept[key]
-            return not e.get("packed"), e["achieved"], e["id"]
+            if not protect_best:
+                return e["achieved"], not e.get("packed"), e["id"]
+            return e is not best, not e.get("packed"), *_entry_order(e)
         return max(self._kept, key=order)
 
     def entries(self) -> list[dict]:
         """Fewest roads first, then the best free space, then the order found."""
-        def order(e):
-            stats = e["stats"]
-            space = free_rank(stats["free_rect"], stats["wasted_cells"])
-            return len(e["roads"]), *(-n for n in space), e["id"]
-        return sorted(self._kept.values(), key=order)
+        return sorted(self._kept.values(), key=_entry_order)
+
+
+def _entry_order(e):
+    stats = e["stats"]
+    space = free_rank(stats["free_rect"], stats["wasted_cells"], stats["free_area"])
+    return e["achieved"], *(-n for n in space), e["id"]
