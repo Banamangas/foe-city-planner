@@ -214,3 +214,22 @@ def test_latest_age_goods_in_details_match_the_collection():
         {"boosts": {"W_1": {last: [0, 50, 0, 0]}}}, {})
     assert result["resources"][0]["total"] == 3
     assert result["buildings"]["1"]["production"] == [["goods_current", 2, 3]]
+
+
+def test_conditional_references_do_not_change_production_or_army_totals():
+    from foeopt.army import army
+    from foeopt.great_buildings import _record
+
+    great = [b("g", "X_OceanicFuture_Landmark3", "greatbuilding")]
+    fp = dict(type="strategy_points", value=15, bonusCategory={"value": "productionBonus"})
+    passive = {"value": "passiveBonus"}
+    powers = [dict(type="double_collection", value=65, bonusCategory=passive),
+              dict(type="critical_hit_chance", targetedFeature="all", value=40, bonusCategory=passive)]
+    src = dict(cityentity_id="X_OceanicFuture_Landmark3", level=100)
+    base = _record(dict(src, bonuses=[fp]))
+    mixed = _record(dict(src, bonuses=[fp, *powers]))
+    assert mixed["effects"][1]["gap"]["reference"] == 13
+    before, _ = run({"1": stats(forge_points=100)}, {"g": base}, great=great)
+    after, _ = run({"1": stats(forge_points=100)}, {"g": mixed}, great=great)
+    assert before["resources"] == after["resources"]
+    assert army(great, {}, {"g": base}) == army(great, {}, {"g": mixed})

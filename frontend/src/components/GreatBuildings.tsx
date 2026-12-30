@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { GreatBuilding, GreatEffect, LoadResponse } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
+import { useCityStore } from "../stores/cityStore";
 import { useModalDialog } from "./useModalDialog";
 import { effectIcon, StatLabel } from "./StatIcon";
 import "./greatBuildings.css";
@@ -11,10 +12,70 @@ export function levelText(gb: GreatBuilding, t: T) {
   return gb.level === null ? t("gb.noLevel") : t("gb.level", { n: gb.level });
 }
 
-type Quantity = (value: number, unit: GreatEffect["unit"]) => string;
+type Quantity = (value: number | null, unit: GreatEffect["unit"]) => string;
+
+// Only these powers have verified triggers. Never derive them from the display name.
+const powers: Record<string, string> = {
+  critical_hit_chance: "gb.critical", all_units_critical_hit_chance: "gb.otherCritical",
+  double_collection: "gb.double", guild_raids_double_collection: "gb.quantum",
+  first_strike: "gb.first", second_strike: "gb.second",
+  spoils_of_war: "gb.spoils", spoils_of_war_enhanced: "gb.spoils",
+  diplomatic_gifts: "gb.diplomacy", plunder_repel: "gb.repel",
+  helping_hands: "gb.help", helping_hands_boosted: "gb.better",
+  algorithmic_core: "gb.core", aid_goods: "gb.aid",
+  totem_drop: "gb.relic", mysterious_shards: "gb.shards",
+};
+
+function isPower(e: GreatEffect) {
+  return e.unit && !e.multiplier && e.category === "passiveBonus" && Object.hasOwn(powers, e.type);
+}
+
+function PowerInput({ effect, field, entered }: {
+  effect: GreatEffect; field: "amount" | "value"; entered?: number;
+}) {
+  const t = useT();
+  const [text, setText] = useState(String(entered ?? ""));
+  const [invalid, setInvalid] = useState(false);
+  const percent = (field === "amount" ? effect.amount_unit : effect.unit) === "percent";
+  const label = t(percent ? "gb.percentField" : "gb.numberField");
+  const save = (reset: boolean) => {
+    const raw = text.trim().replace(",", ".");
+    const n = Number(raw);
+    const valid = percent ? /^\d+(?:\.\d+)?$/.test(raw) && n <= 100
+      : /^\d+$/.test(raw) && Number.isSafeInteger(n);
+    if (!reset && !valid) {
+      setInvalid(true);
+      return;
+    }
+    useCityStore.setState(s => {
+      const powerValues = new Map(s.powerValues);
+      if (reset) powerValues.delete(effect);
+      else powerValues.set(effect, n);
+      return { powerValues };
+    });
+  };
+  return <details className="gb-entry">
+    <summary>{t("gb.correct")}</summary>
+    <p>{t("gb.local")}</p>
+    <label>{label}
+      <input type="text" inputMode={percent ? "decimal" : "numeric"} value={text} aria-invalid={invalid}
+        onChange={e => { setText(e.target.value); setInvalid(false); }} />
+    </label>
+    {invalid && <p role="alert" className="gb-warning">{t(percent ? "gb.percentError" : "gb.numberError")}</p>}
+    <button type="button" onClick={() => save(false)}>{t("gb.apply")}</button>
+    {entered !== undefined && <button type="button" onClick={() => save(true)}>{t("gb.clear")}</button>}
+  </details>;
+}
 
 function Effect({ effect, quantity, t }: { effect: GreatEffect; quantity: Quantity; t: T }) {
-  const { type, value, unit, amount, amount_unit, multiplier, target, category } = effect;
+  const { type, unit, amount_unit, multiplier, target, category, gap } = effect;
+  const entered = useCityStore(s => s.powerValues.get(effect));
+  const supplied = entered ?? gap?.reference ?? null;
+  const value = gap?.field === "value" ? supplied : effect.value;
+  const amount = gap?.field === "amount" ? supplied : effect.amount;
+  const conditional = isPower(effect);
+  // Counts appear in the trigger text. Relics and shards report their chance in amount.
+  const showAmount = conditional ? amount_unit === "percent" : amount !== null;
   const label = (key: string, raw: string) => {
     const name = t(key + raw);
     return name === key + raw ? raw : name;
@@ -28,14 +89,20 @@ function Effect({ effect, quantity, t }: { effect: GreatEffect; quantity: Quanti
         <strong>{quantity(value, unit)}</strong>
       </div>
       <div className="gb-meta">
-        {t(categoryLabel)}
-        {target && <> · {label("gb.target.", target)}</>}
-        {amount !== null && <> · {t(amount_unit === "percent" ? "gb.chance" : "gb.amount",
+        {conditional ? t(powers[type], { n: quantity(amount, amount_unit) }) : t(categoryLabel)}
+        {!conditional && target && <> · {label("gb.target.", target)}</>}
+        {showAmount && <> · {t(amount_unit === "percent" ? "gb.chance" : "gb.amount",
           { n: quantity(amount, amount_unit) })}</>}
         {!unit && <> · {t("gb.unknown")}</>}
       </div>
-      {type === "critical_hit_chance" && <p>{t("gb.critical")}</p>}
-      {type === "all_units_critical_hit_chance" && <p>{t("gb.otherCritical")}</p>}
+      {conditional && gap && <>
+        <p className="gb-origin">{t(entered !== undefined ? "gb.entered" :
+          gap.reference !== null ? "gb.reference" : "gb.unreported", {
+            field: t(gap.field === "value" ? "gb.mainValue" : amount_unit === "percent" ? "gb.probability" : "gb.count"),
+            n: quantity(supplied, gap.field === "value" ? unit : amount_unit),
+          })}</p>
+        <PowerInput key={entered ?? "empty"} effect={effect} field={gap.field} entered={entered} />
+      </>}
     </li>
   );
 }
@@ -48,9 +115,11 @@ export function GreatBuildingDialog({ name, gb, close }: {
   const quantity = useMemo<Quantity>(() => {
     const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 6 });
     const percent = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 6 });
-    return (n, unit) => unit === "percent" ? percent.format(n / 100) : number.format(n);
+    return (n, unit) => n === null ? "—" : unit === "percent" ? percent.format(n / 100) : number.format(n);
   }, [lang]);
   const ref = useModalDialog();
+  const regular = gb.effects.filter(e => !isPower(e));
+  const conditional = gb.effects.filter(isPower);
   return (
     <dialog className="gb-dialog" ref={ref} aria-label={name} onCancel={close}>
       <header>
@@ -63,7 +132,14 @@ export function GreatBuildingDialog({ name, gb, close }: {
         <button type="button" onClick={close}>{t("ea.close")}</button>
       </header>
       {gb.partial && <p className="gb-warning">{t("gb.partial")}</p>}
-      <ul>{gb.effects.map((effect, i) => <Effect key={i} effect={effect} quantity={quantity} t={t} />)}</ul>
+      {regular.length > 0 && <ul>{regular.map((effect, i) =>
+        <Effect key={i} effect={effect} quantity={quantity} t={t} />)}</ul>}
+      {conditional.length > 0 && <section className="gb-powers">
+        <h4>{t("gb.conditional")}</h4>
+        <p className="gb-meta">{t("gb.separate")}</p>
+        <ul>{conditional.map(effect =>
+          <Effect key={effect.type} effect={effect} quantity={quantity} t={t} />)}</ul>
+      </section>}
       <p className="gb-meta">{t("gb.note")}</p>
     </dialog>
   );

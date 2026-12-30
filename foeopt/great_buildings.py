@@ -42,6 +42,11 @@ _PAIRED = {
 _TARGETS = {"all", "battleground", "guild_expedition", "guild_raids"}
 
 
+_LIMITED = _PAIRED.keys() - {"money_boost", "supplies_boost"}
+_CRITICAL = {"critical_hit_chance", "all_units_critical_hit_chance"}
+_POWERS = _LIMITED | _CRITICAL | {"helping_hands", "helping_hands_boosted"}
+
+
 def _integer(value):
     return value if type(value) is int and 0 <= value <= 2**53 - 1 else None
 
@@ -50,8 +55,25 @@ def _number(value):
     return (type(value) in (int, float) and abs(value) <= 2**53 - 1 and math.isfinite(value))
 
 
+def _gap(cid, level, effect):
+    """Offer one inspection-only field. Never infer that a power is active."""
+    field = "value" if effect["value"] is None else "amount"
+    kind = effect["type"]
+    if kind in _LIMITED and level:
+        from foeopt.gb_power_levels import POWER_LEVELS
+        for end, amount, value in POWER_LEVELS.get((cid, kind), ()):
+            if level <= end:
+                if amount is not None and value is not None:
+                    if field == "amount" and value == effect["value"]:
+                        return {"field": field, "reference": amount}
+                    if field == "value" and amount == effect["amount"]:
+                        return {"field": field, "reference": value}
+                break
+    return {"field": field, "reference": None}
+
+
 def _effect(raw):
-    if not isinstance(raw, dict) or not _number(raw.get("value")):
+    if not isinstance(raw, dict):
         return None
     kind = raw.get("type")
     if not isinstance(kind, str) or not kind.strip():
@@ -61,6 +83,9 @@ def _effect(raw):
     target = raw.get("targetedFeature")
     multiplier = raw.get("isBonusMultiplier", False)
     amount = raw.get("amount")
+    value = raw.get("value")
+    if value is not None and not _number(value):
+        return None
     unit, amount_unit = _PAIRED.get(kind, (None, None))
     if kind in _NUMBERS:
         unit = "number"
@@ -75,7 +100,16 @@ def _effect(raw):
             or (kind in _COMBAT and not target)
             or (multiplier and kind not in _COMBAT)):
         unit = None  # preserve an unfamiliar scope without assigning semantics
-    return dict(type=kind, category=category, value=raw["value"], unit=unit,
+    if kind in _POWERS:
+        scope = "all" if kind in _CRITICAL else None
+        if (category != "passiveBonus" or target != scope or multiplier
+                or (value is not None and (value < 0 or (unit == "percent" and value > 100)))
+                or (amount not in (None, -1) and (not amount_unit or amount < 0
+                    or (amount_unit == "percent" and amount > 100)))):
+            unit = None
+    if value is None and (kind not in _POWERS or not unit):
+        return None
+    return dict(type=kind, category=category, value=value, unit=unit,
                 amount=None if amount == -1 else amount, amount_unit=amount_unit,
                 target=target, multiplier=multiplier)
 
@@ -96,10 +130,22 @@ def _record(entity: dict) -> dict:
                 by_key[key] = None  # a later repeat cannot resolve a conflict
             continue
         by_key[key] = effect
-        if not effect["unit"] or (effect["amount"] is None) != (effect["amount_unit"] is None):
+        if (not effect["unit"] or effect["value"] is None
+                or (effect["amount"] is None) != (effect["amount_unit"] is None)):
             partial = True
     effects = [effect for effect in by_key.values() if effect is not None]
-    return dict(level=_integer(entity.get("level")), max_level=_integer(entity.get("max_level")),
+    level = _integer(entity.get("level"))
+    # Compare duplicates before consulting the table. Preserve both raw fields
+    # and keep the import incomplete even when the missing field can be shown.
+    for effect in effects if partial else ():
+        kind = effect["type"]
+        if not effect["unit"] or kind not in _POWERS:
+            continue
+        missing_value = effect["value"] is None
+        missing_amount = kind in _LIMITED and effect["amount"] is None
+        if missing_value != missing_amount:
+            effect["gap"] = _gap(entity.get("cityentity_id"), level, effect)
+    return dict(level=level, max_level=_integer(entity.get("max_level")),
                 effects=effects, partial=partial)
 
 
