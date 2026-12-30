@@ -96,6 +96,12 @@ text, and refuses to make a release without one: add a section
   military multipliers separately and flags incomplete data. Great
   Buildings can boost other buildings’ production. Their own production
   stays unchanged and they never receive a removal score.
+- **Check conditional powers.** See which collections, battles or other
+  actions can trigger a Great Building bonus. If one value is missing,
+  the planner can suggest it from an offline level table when the other
+  value matches. You can enter a value from the game for this upload.
+  The list and map show its source. These powers stay out of city totals
+  and scores.
 - **Add up to 999 copies at once.** Type how many copies you want before you
   pick a building. In the list of changes you can then add more, take some
   off or set a new total.

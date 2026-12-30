@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type {
-  LoadResponse, BuildingSummary, Improvement, RoadView, BuildingView, Edits, EditReport, PopulationUpdate,
+  LoadResponse, BuildingSummary, Improvement, RoadView, BuildingView, Edits, EditReport, PopulationUpdate, GreatEffect,
 } from "../types";
 import { improvementToView } from "../api";
 import { normalizeEdits, withAdded } from "../edits";
@@ -28,6 +28,8 @@ type ViewMode = "current" | "optimized";
 type CityState = {
   city: LoadResponse | null;
   // Keep the upload identity stable for production, castle level and the maps.
+  // Keyed by the imported effect object, shared by list and map inspection.
+  powerValues: Map<GreatEffect, number>;
   populationUpdate: PopulationUpdate | null;
   populationPending: boolean;
   summaryById: Map<string, BuildingSummary>;
@@ -58,7 +60,7 @@ type CityState = {
 
 export const useCityStore = create<CityState>((set, get) => ({
   city: null,
-  populationUpdate: null, populationPending: false,
+  powerValues: new Map(), populationUpdate: null, populationPending: false,
   summaryById: new Map(),
   optimized: null,
   optimizedRaw: null,
@@ -82,7 +84,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   setEditReport: (report, error = "") => set({ editReport: report, editError: error }),
   setCity: (resp) =>
     set({
-      city: resp, populationUpdate: null, populationPending: false,
+      city: resp, powerValues: new Map(), populationUpdate: null, populationPending: false,
       edits: normalizeEdits(resp.edits),
       editHistory: [],
       editReport: null,
@@ -115,7 +117,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   setViewMode: (mode) => set({ viewMode: mode }),
   reset: () =>
     set({
-      city: null, populationUpdate: null, populationPending: false, summaryById: new Map(), optimized: null, optimizedRaw: null,
+      city: null, powerValues: new Map(), populationUpdate: null, populationPending: false, summaryById: new Map(), optimized: null, optimizedRaw: null,
       job: null, viewMode: "current", edits: normalizeEdits(null), editReport: null,
       editError: "", editHistory: [],
     }),

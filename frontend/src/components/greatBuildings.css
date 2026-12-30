@@ -34,3 +34,12 @@
 .gb-value strong { color: #186543; font-size: 17px; font-variant-numeric: tabular-nums; }
 .gb-meta { color: #52665f; font-size: 13px; }
 .gb-dialog > p:last-child { margin-bottom: 0; }
+.gb-powers { background: #f3f8f5; border-radius: 10px; padding: 14px; margin: 14px 0; }
+.gb-powers h4 { margin: 0; font-size: 15px; }
+.gb-powers ul, .gb-powers li:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.gb-powers .gb-origin { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.gb-entry { font-size: 13px; }
+.gb-entry summary { cursor: pointer; color: #15583f; text-decoration: underline; }
+.gb-entry label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gb-entry input[type="text"] { width: 8em; padding: 5px 8px; border: 1px solid #99b5a7; border-radius: 6px; }
+.gb-entry button { margin: 6px 6px 0 0; padding: 6px 10px; background: white; }

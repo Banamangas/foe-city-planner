@@ -215,3 +215,100 @@ def test_analysis_reuses_only_matching_upload_effects(client, monkeypatch):
             assert scores["buildings"]["10"]["stats"][4] == [metric, 100 + boost]
             daily = client.get(f"/api/cities/{cid}/production").get_json()
             assert daily["resources"][0]["total"] == 100 + boost
+
+
+def power_city(effect, level=100, cid="X_OceanicFuture_Landmark3"):
+    doc = city()
+    doc["cityData"]["a"].update(cityentity_id=cid, level=level, max_level=500, bonuses=[effect])
+    doc["helper_data"]["CityEntities"][cid] = dict(type="greatbuilding", width=2, length=2)
+    return doc
+
+
+@pytest.mark.parametrize("kind,cid,level,value,amount,field,expected", [
+    ("double_collection", "X_OceanicFuture_Landmark3", 100, 65, -1, "amount", 13),
+    ("double_collection", "X_OceanicFuture_Landmark3", 1, None, 4, "value", 23),
+    ("guild_raids_double_collection", "X_OceanicFuture_Landmark3", 101, 5, None, "amount", 2),
+    ("totem_drop", "X_AllAge_Expedition", 100, 24, None, "amount", 31),
+    ("totem_drop", "X_AllAge_Expedition", 200, None, 35, "value", 29),
+    ("aid_goods", "X_TomorrowEra_Landmark2", 1, 1, -1, "amount", 31),
+])
+def test_conditional_gap_uses_exact_level_and_preserves_upload(
+        client, kind, cid, level, value, amount, field, expected):
+    doc = power_city(bonus(kind, value, amount=amount), level, cid)
+    original = copy.deepcopy(doc)
+    response = client.post("/api/load?start_from=city", json=doc).get_json()
+    record = response["great_buildings"]["9"]
+    effect, = record["effects"]
+    assert record["partial"] and effect[field] is None
+    assert effect["gap"] == {"field": field, "reference": expected}
+    saved = client.get(f"/api/cities/{response['city_id']}").get_json()
+    assert saved["payload"]["cityData"] == original["cityData"]
+
+
+@pytest.mark.parametrize("level,value,kind", [
+    (None, 65, "double_collection"), (0, 23, "double_collection"),
+    (501, 75, "double_collection"), (100, 0, "double_collection"),
+    (100, 64, "double_collection"), (100, 5, "guild_raids_double_collection"),
+])
+def test_no_guess_for_locked_missing_out_of_range_or_mismatched_power(client, level, value, kind):
+    record = read(client, power_city(bonus(kind, value), level))["9"]
+    effect, = record["effects"]
+    assert effect["value"] == value
+    assert effect["gap"] == {"field": "amount", "reference": None}
+
+
+def test_conditional_gaps_never_replace_reported_zero_or_create_absent_powers(client):
+    doc = power_city(bonus("double_collection", 65, amount=0), level=201)
+    effect, = read(client, doc)["9"]["effects"]
+    assert effect["amount"] == 0 and "gap" not in effect
+    doc["cityData"]["a"]["bonuses"] = []
+    assert read(client, doc)["9"]["effects"] == []
+
+
+def test_conditional_conflicts_and_unfamiliar_scope_cannot_use_a_reference(client):
+    doc = power_city(bonus("double_collection", 65))
+    doc["cityData"]["a"]["bonuses"].append(bonus("double_collection", 65, amount=13))
+    assert read(client, doc)["9"]["effects"] == []
+    for extra in (dict(targetedFeature="guild_raids"), dict(isBonusMultiplier=True),
+                  dict(bonusCategory={"value": "productionBonus"})):
+        effect, = read(client, power_city(bonus("double_collection", 65, **extra)))["9"]["effects"]
+        assert "gap" not in effect
+
+
+def test_critical_hit_without_chance_allows_manual_entry_only(client):
+    doc = power_city(bonus("critical_hit_chance", None, targetedFeature="all"),
+                     cid="X_ArcticFuture_Landmark2")
+    record = read(client, doc)["9"]
+    effect, = record["effects"]
+    assert record["partial"] and effect["value"] is None
+    assert effect["gap"] == {"field": "value", "reference": None}
+
+
+def test_unusable_conditional_inputs_do_not_gain_reference_values(client):
+    for power in (bonus("double_collection", 101), bonus("double_collection", -5),
+                  bonus("double_collection", 65, amount=True), bonus("double_collection", None, amount=-1)):
+        record = read(client, power_city(power))["9"]
+        assert record["partial"] and not any("gap" in e for e in record["effects"])
+
+
+def test_power_table_boundaries_and_field_order():
+    from foeopt.gb_power_levels import POWER_LEVELS
+    from foeopt.great_buildings import _LIMITED, _record
+
+    assert {kind for _, kind in POWER_LEVELS} == _LIMITED
+    for (cid, kind), runs in POWER_LEVELS.items():
+        start = 1
+        for end, amount, value in runs:
+            assert end >= start
+            for level in {start, end}:
+                for missing in ("value", "amount"):
+                    raw = bonus(kind, value, amount=amount)
+                    expected = raw.pop(missing)
+                    if expected is None:
+                        # Even a plausible companion number cannot activate a locked row.
+                        raw["amount" if missing == "value" else "value"] = 1
+                    record = _record(dict(cityentity_id=cid, level=level, bonuses=[raw]))
+                    effect, = record["effects"]
+                    assert effect[missing] is None
+                    assert effect["gap"] == {"field": missing, "reference": expected}
+            start = end + 1

@@ -12,7 +12,7 @@ The road solver receives the same geometry as before.
 
 ## Reading an effect
 
-- Keep `category`, `type`, `target` and `multiplier` together. For example, an
+- Keep `category`, `type`, `target` and `multiplier` together. For example, a
   Guild Battlegrounds attack bonus stays separate from a global bonus or
   multiplier until the [army overview](production.md#army-bonuses) calculates totals. A reported critical hit chance is a conditional power.
 - Use `value` with `unit` and the optional `amount` with `amount_unit`.
@@ -27,6 +27,41 @@ The road solver receives the same geometry as before.
   No effective combat multiplier, population balance or boosted production is
   calculated here. No effects are inferred from a maximum level or a nearby row.
 
+## Conditional powers
+
+Open a Great Building in step 1 or select it on the step 2 map. The
+**Conditional powers** section shows when an effect can trigger and which
+collections, battles or other actions qualify. The planner keeps these
+powers separate from daily production, army totals and removal scores.
+
+For example, a level 100 Blue Galaxy can report 65% for the first 13
+eligible collections. If the file contains only that chance for the
+double collection bonus, the planner can show 13 from its offline table.
+The Quantum Incursions bonus has its own count and chance.
+
+When one field is missing, **Enter a value from the game** lets you
+supply it or replace the suggestion for this building. Enter a percentage
+between 0 and 100 or a nonnegative whole count. Zero is a valid entry.
+**Clear my entry** returns to the table value or a dash. The list and
+map share your correction until the next city load. It stays out of
+saved sessions and Forge Hammer exports.
+
+### How the planner handles missing values
+
+- The export must identify the active power. An absent bonus list,
+  a conflicting duplicate or an unsupported scope cannot activate one.
+- For a paired power, an offline suggestion requires the exact building ID,
+  effect type and current level. The other field must match the same row.
+  A locked row or missing level gives no suggestion. The reported maximum
+  never substitutes for the current level.
+- The response leaves a missing field null. An optional `gap` names the
+  missing `field` and supplies a nullable `reference`. Single chances such
+  as a critical hit have no companion field for verification, so only a
+  manual entry is available. If both fields of a pair are absent, neither
+  receives a suggestion. The original record stays marked incomplete.
+- Only the inspection dialog combines sources. Values from the table and
+  the player carry separate labels. The original upload remains unchanged.
+
 ## Reference check
 
 The [website level tables](https://github.com/Banamangas/foe-website/tree/f0d22309fabeb5367a134412e21f35c677b2a6e2/assets/great-buildings)
@@ -37,6 +72,16 @@ and match army, mode and multiplier before comparing values. Ignore empty
 locked columns. A website row alone cannot confirm which powers are active.
 
 The application makes no requests to the website or private API for these
-effects. It ships no additional level table. To check changes locally run
-`python -m pytest -q tests/test_great_buildings.py`. Use only synthetic examples
-in the repository. Keep individual player exports and comparisons private.
+effects. Its [offline reference](../foeopt/gb_power_levels.py) contains
+12 paired powers from nine buildings. Each tuple ends a run of levels with
+identical values, including locked rows. To reproduce it, check out
+`foe-website` at `f0d22309fabeb5367a134412e21f35c677b2a6e2` alongside
+the planner and run the following from the planner root.
+
+```sh
+python scripts/build_gb_powers.py ../foe-website/assets/great-buildings > foeopt/gb_power_levels.py
+python -m pytest -q tests/test_great_buildings.py
+```
+
+The generator checks both column units, level counts and value ranges.
+Keep individual player exports and comparisons private.

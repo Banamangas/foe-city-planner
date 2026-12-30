@@ -157,7 +157,8 @@ export type CityScreen = {
 
 export type GreatEffect = {
   type: string; category: "productionBonus" | "passiveBonus";
-  value: number; unit: "number" | "percent" | null;
+  value: number | null; unit: "number" | "percent" | null;
+  gap?: { field: "value" | "amount"; reference: number | null };
   amount: number | null; amount_unit: "number" | "percent" | null;
   target: string | null; multiplier: boolean;
 };
