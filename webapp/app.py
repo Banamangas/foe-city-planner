@@ -368,13 +368,14 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         effect_cache = _CityEffects(city_id, revision, bundle, effects, monuments)
         if data_dir is not None:
             cache.keep_only_city(city_id)
+        inputs = cache.get_population(city_id, revision) if any(n is None for _, n in effects) else None
         return {
             "city_id": city_id,
             "buildings": [{**row, **copies[row["entity_id"]]} for row in
                           (_buildings_summary(layout, catalog, lang) if lang else buildings)],
             "great_buildings": monuments,
             "expansions": expansions(data),
-            "population": population.balance(effects),
+            **_population_state(city_id, revision, effects, inputs),
             "max_add_count": MAX_ADD_COUNT,
             "exportable": can_export(data),
             "start_from": "plan" if is_plan(data) else "city",
@@ -460,17 +461,61 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return saved
         return None
 
+    def _population_state(city_id, revision, effects, saved):
+        rows, inputs = population.corrected(effects, saved)
+        result = {"population": population.starting_balance(rows, inputs)}
+        if any(n is None for _, n in effects):
+            result["population_inputs"] = {
+                "revision": _preview_id({"id": city_id, "upload_revision": revision}, {}, True),
+                "editable": population.editable(effects),
+                "free": inputs["free"] if inputs else None,
+                "effects": inputs["effects"] if inputs else {},
+                "confirmed_at": inputs["confirmed_at"] if inputs else None,
+            }
+        return result
+
+    def _placed_effects(city, bundle, layout=None):
+        saved = _cached_effects(city, bundle)
+        if saved:
+            return saved.effects
+        payload = city["payload"]
+        return _city_effects(payload, layout or load_layout_from_dict(payload), Catalog(bundle))[1]
+
+    @app.post("/api/cities/<city_id>/population")
+    def api_population_inputs(city_id):
+        nonlocal effect_cache
+        city = cache.get_city(city_id)
+        if city is None:
+            return jsonify(error="Unknown city"), 404
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != {"revision", "effects", "free"}:
+            return jsonify(error="Expected a revision, effects and free population"), 400
+        bundle = loader._bundled_catalog()
+        if data["revision"] != _preview_id(city, {}, True):
+            return jsonify(error="Population data changed", stale_population=True), 409
+        effects = _placed_effects(city, bundle)
+        try:
+            saved = population.confirm(effects, data["free"], data["effects"])
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        if loader._bundled_catalog() is not bundle:
+            return jsonify(error="Population data changed", stale_population=True), 409
+        revision = cache.save_population(city_id, city["upload_revision"], saved)
+        if not revision:
+            return jsonify(error="Population data changed", stale_population=True), 409
+        # The manual inputs are applied separately. The original signed
+        # effects can still serve subsequent previews without a fresh join.
+        cached = _cached_effects(city, bundle)
+        if cached:
+            effect_cache = cached._replace(revision=revision)
+        return jsonify(_population_state(city_id, revision, effects, saved))
+
     def _population(city, report, layout=None):
         # Use the original placements, never totals supplied by a client.
         bundle = loader._bundled_catalog()
-        cat = Catalog(bundle)
-        saved = _cached_effects(city, bundle)
-        if saved:
-            effects = saved.effects
-        else:
-            payload = city["payload"]
-            _, effects = _city_effects(payload, layout or load_layout_from_dict(payload), cat)
-        return population.preview(city["payload"], effects, report, cat)
+        effects = _placed_effects(city, bundle, layout)
+        return population.preview(city["payload"], effects, report, Catalog(bundle),
+                                  inputs=city.get("population_inputs"))
 
     def _population_error(plan):
         if plan["shortfall"]:
@@ -829,6 +874,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         city = cache.get_city(city_id)
         if city is None:
             return jsonify(error="not found"), 404
+        city.pop("population_inputs", None)
         # Session restore re-uploads this payload. Sorting mapData or helper
         # fields would change the existing city ID and orphan the saved edits.
         payload = app.json.dumps(city, sort_keys=False, separators=(",", ":"))

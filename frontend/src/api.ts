@@ -1,7 +1,7 @@
 import type {
   LoadResponse, CityListItem, LayoutListItem, Improvement,
   BuildingSummary, BuildingView, RoadView, Palette, OptionsResponse,
-  CatalogEntry, EditReport, Edits, ProductionOverview, StartFrom,
+  CatalogEntry, EditReport, Edits, ProductionOverview, StartFrom, PopulationUpdate,
 } from "./types";
 import type { LayoutEntry, RepackAttempt } from "./wizard/types";
 
@@ -67,6 +67,11 @@ async function jsonPost(path: string, body: unknown): Promise<any> {
   if ((r.status === 400 || data.layout_choice) && data.error) throw new RefusedError(data.error, data);
   if (!r.ok) throw new Error(data.error ?? `${path} failed (${r.status})`);
   return data;
+}
+
+export function apiConfirmPopulation(cityId: string, revision: string, free: number | null,
+                                     effects: Record<string, number>): Promise<PopulationUpdate> {
+  return jsonPost(`/api/cities/${cityId}/population`, { revision, free, effects });
 }
 
 async function jsonGet(path: string): Promise<any> {

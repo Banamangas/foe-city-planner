@@ -34,6 +34,8 @@ class CityCache:
         cols = {r[1] for r in self._conn.execute("PRAGMA table_info(cities)")}
         if "upload_revision" not in cols:
             self._conn.execute("ALTER TABLE cities ADD COLUMN upload_revision TEXT")
+        if "population_inputs" not in cols:
+            self._conn.execute("ALTER TABLE cities ADD COLUMN population_inputs TEXT")
         if "edits" not in cols:   # databases created before plan E
             self._conn.execute("ALTER TABLE cities ADD COLUMN edits TEXT")
         if "name" not in cols:    # databases created before plan X
@@ -50,6 +52,8 @@ class CityCache:
             self._conn.execute(
                 "INSERT INTO cities (id, payload, buildings, region_cells, road_estimate, name, upload_revision) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+                "population_inputs = CASE WHEN cities.payload = excluded.payload "
+                "THEN cities.population_inputs END, "
                 "upload_revision = excluded.upload_revision, "
                 "payload = excluded.payload, buildings = excluded.buildings, "
                 "region_cells = excluded.region_cells, road_estimate = excluded.road_estimate, "
@@ -75,6 +79,7 @@ class CityCache:
             "id": row["id"],
             "payload": json.loads(row["payload"]),
             "upload_revision": row["upload_revision"],
+            "population_inputs": json.loads(row["population_inputs"]) if row["population_inputs"] else None,
             "buildings": json.loads(row["buildings"]),
             "region_cells": row["region_cells"],
             "road_estimate": row["road_estimate"],
@@ -82,6 +87,24 @@ class CityCache:
             "edits": json.loads(row["edits"]) if row["edits"] else None,
             "name": row["name"],
         }
+
+    def save_population(self, city_id: str, revision: str, inputs: dict | None) -> str | None:
+        """Atomically invalidate old forms and previews, keeping the edit draft."""
+        updated = secrets.token_hex(16).upper()
+        with self._lock:
+            cursor = self._conn.execute(
+                "UPDATE cities SET population_inputs = ?, upload_revision = ? "
+                "WHERE id = ? AND upload_revision = ?",
+                (json.dumps(inputs) if inputs else None, updated, city_id, revision))
+            self._conn.commit()
+            return updated if cursor.rowcount == 1 else None
+
+    def get_population(self, city_id, revision):
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT population_inputs FROM cities WHERE id = ? AND upload_revision = ?",
+                (city_id, revision)).fetchone()
+        return json.loads(row[0]) if row and row[0] else None
 
     def get_edits(self, city_id: str) -> dict | None:
         with self._lock:
