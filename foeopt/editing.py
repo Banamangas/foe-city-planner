@@ -28,7 +28,7 @@ from collections import deque
 from dataclasses import replace
 from itertools import product
 
-from foeopt.catalog import Catalog
+from foeopt.catalog import Catalog, valid_population
 from foeopt.chains import make_composite
 from foeopt.great_buildings import is_great_building
 from foeopt.legality import chain_links, check as legality_check, two_lane_connected
@@ -284,7 +284,8 @@ class _Editor:
                     vy += l + 2 * total + 6
                     self.work[b.entity_id] = b
                 self.order.append(b.entity_id)
-                added.append({"entity_id": b.entity_id, "link_to": link_to})
+                added.append({"entity_id": b.entity_id, "link_to": link_to,
+                              "custom_population": spec.get("custom_population")})
         return added
 
     def relink_loose(self) -> list[int]:
@@ -459,6 +460,11 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
         raise EditError(f"count must be 1..{MAX_ADD_COUNT}, got {count}",
                         max_count=MAX_ADD_COUNT)
     cid = spec.get("cityentity_id")
+    if "custom_population" in spec:
+        if cid:
+            raise EditError("Custom population is available only for buildings added by size")
+        if not valid_population(spec["custom_population"]):
+            raise EditError("Custom population must be a signed whole number from -2147483647 to 2147483647")
     if cid:
         if not isinstance(cid, str) or catalog is None or cid not in catalog.ids():
             raise EditError(f"unknown building type {cid!r}", unknown_entity=cid)
@@ -503,7 +509,8 @@ def _parse_add(spec, catalog: Catalog | None) -> dict:
     proto = Building(entity_id=0, cityentity_id="custom", type="custom",
                      footprint=Footprint(0, 0, w, l), needs_road=needs, road_level=level,
                      is_townhall=False, set_id=None, chain_id=None, name=str(name)[:80])
-    return {"count": count, "_proto": proto, "link_to": None, "_patch": False}
+    return {"count": count, "_proto": proto, "link_to": None, "_patch": False,
+            "custom_population": spec.get("custom_population")}
 
 
 def _check_batch(specs: list[dict], editor: _Editor) -> None:
@@ -615,6 +622,8 @@ def apply_edits(layout: Layout, remove_ids, add: list | None = None,
                                 chain_id=b.chain_id, link_to=a["link_to"],
                                 placed=a["entity_id"] not in unplaced,
                                 x=b.footprint.x, y=b.footprint.y))
+        if a["custom_population"] is not None:
+            added_info[-1]["custom_population"] = a["custom_population"]
 
     relinked = [{**r, "placed": r["entity_id"] not in unplaced}
                 for r in ed.loose_relinked]

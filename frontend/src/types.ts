@@ -38,6 +38,8 @@ export type BuildingSummary = {
 export type AddSpec = {
   cityentity_id?: string; count: number; link_to?: number;
   width?: number; length?: number; needs_road?: boolean; road_level?: number; name?: string;
+  /** Signed population per size-only copy. Omit for an unknown effect. */
+  custom_population?: number;
   /** UI-only labels, ignored by the server. */
   label?: string; size?: string;
 };
@@ -58,6 +60,7 @@ export type StoredBuilding = {
 export type AddedBuilding = {
   entity_id: number; cityentity_id: string; name: string; width: number; length: number;
   needs_road: boolean; road_level: number; chain_id: string | null; link_to: number | null;
+  custom_population?: number;
   placed: boolean; x: number; y: number;
 };
 
