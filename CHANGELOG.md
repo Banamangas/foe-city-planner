@@ -7,6 +7,11 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Check Ally rooms.** Step 1 lists host buildings, room types and rarity
+  restrictions. Mark a room empty or occupied there or in the step 2 map
+  details. Notes last until you reload. Ally bonuses stay out of totals
+  and scores.
+
 - **See goods by age.** Expand the daily production table in step 1 to
   check each age, including goods from chain pieces and Great Buildings.
 - **See daily averages for slower buildings.** A weekly reward now counts

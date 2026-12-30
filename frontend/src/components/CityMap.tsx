@@ -1,3 +1,4 @@
+import { AllyRooms } from "./AllyRooms";
 import { outlineFreeArea } from "./freeArea";
 import type { CityStats } from "../wizard/types";
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
@@ -391,7 +392,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
       {inspectedGB && <GreatBuildingDialog
         name={summaryById.get(inspection!)?.name ?? T("cat.great")} gb={inspectedGB}
         close={() => inspect(undefined)} />}
-      {inspected && !inspectedGB && <BuildingDetailsDialog data={facts} id={inspection!}
+      {inspected && !inspectedGB && <BuildingDetailsDialog data={facts} id={inspection!} building={summaryById.get(inspection!)}
         name={inspected.name} size={inspected.size} road={inspected.townhall ? L.townhall : roadNeed(inspected)}
         chain={inspectedHead ? viewById.get(inspectedHead)?.name : undefined} close={() => inspect(undefined)} />}
       <div className="citymap-toolbar">
@@ -466,6 +467,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
             {tip.b.townhall ? "" : ` · ${roadNeed(tip.b)}`}
             {tipGB && <div>{levelText(tipGB, T)}
               {clickTogglesRemoval(editable, showOpt) && !isRemoved(tip.b.id) && <> · {T("gb.inspect")}</>}</div>}
+            <AllyRooms building={summaryById.get(String(tip.b.id))} compact />
             {facts && !tipGB && tip.b.id !== undefined && <BuildingFacts data={facts} id={String(tip.b.id)} />}
             {scores && analysis && <div className="map-score">
               <span className="swatch" style={{ background: heat(tipScore?.percentile ?? null) }} />

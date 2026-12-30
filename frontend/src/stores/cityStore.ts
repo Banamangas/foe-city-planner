@@ -25,7 +25,10 @@ export type Job = {
 const MAX_UNDO = 100;
 type ViewMode = "current" | "optimized";
 
+export type RoomStatus = "unknown" | "empty" | "occupied";
+
 type CityState = {
+  roomStatus: Record<string, RoomStatus>;
   city: LoadResponse | null;
   // Keep the upload identity stable for production, castle level and the maps.
   bonusInputs?: BonusInputs;
@@ -60,7 +63,7 @@ type CityState = {
 };
 
 export const useCityStore = create<CityState>((set, get) => ({
-  city: null,
+  city: null, roomStatus: {},
   powerValues: new Map(), populationUpdate: null, populationPending: false,
   summaryById: new Map(),
   optimized: null,
@@ -86,7 +89,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   setCity: (resp) =>
     set({
       bonusInputs: resp.bonus_revision ? { revision: resp.bonus_revision, values: {} } : undefined,
-      city: resp, powerValues: new Map(), populationUpdate: null, populationPending: false,
+      city: resp, roomStatus: {}, powerValues: new Map(), populationUpdate: null, populationPending: false,
       edits: normalizeEdits(resp.edits),
       editHistory: [],
       editReport: null,
@@ -119,7 +122,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   setViewMode: (mode) => set({ viewMode: mode }),
   reset: () =>
     set({
-      city: null, bonusInputs: undefined, powerValues: new Map(), populationUpdate: null, populationPending: false,
+      city: null, roomStatus: {}, bonusInputs: undefined, powerValues: new Map(), populationUpdate: null, populationPending: false,
       summaryById: new Map(), optimized: null, optimizedRaw: null,
       job: null, viewMode: "current", edits: normalizeEdits(null), editReport: null,
       editError: "", editHistory: [],

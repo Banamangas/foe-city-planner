@@ -12,6 +12,13 @@ def valid_population(n: object) -> bool:
     return type(n) is int and abs(n) <= 2**31 - 1
 
 
+def valid_rooms(rooms) -> bool:
+    return isinstance(rooms, list) and bool(rooms) and all(
+        isinstance(room, dict) and room.keys() == {"role", "rarity"}
+        and all(v is None or (isinstance(v, str) and v.strip()) for v in room.values())
+        for room in rooms)
+
+
 AUTO_UPGRADE = 4
 
 
@@ -73,6 +80,19 @@ class Catalog:
             return None
         n = values.get(era, values.get("AllAge"))
         return n if valid_population(n) else None
+
+    def ally_rooms(self, cid: str, era: str | None) -> list[dict] | None:
+        """Known capacity only. The catalogue cannot establish occupancy."""
+        scopes = self._def(cid).get("ally_rooms_v1")
+        if not isinstance(scopes, dict):
+            return None
+        common = scopes.get("AllAge")
+        if common and len(scopes) > 1:
+            # No verified stacking rule for overlapping room definitions.
+            if not era or (era in scopes and scopes[era] != common):
+                return None
+        rooms = scopes.get(era, common)
+        return rooms if valid_rooms(rooms) else None
 
     def set_id(self, cityentity_id: str) -> str | None:
         return _ability_value(self._def(cityentity_id), "setId")

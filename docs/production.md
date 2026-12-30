@@ -112,6 +112,40 @@ production before and after boosts, and the boosts it gives. Choose
 **See details** above the map to open the full list with a click or tap
 without storing the building. With the keyboard, use the arrow keys and Enter.
 
+## Ally rooms
+
+Open **Known Ally rooms** in step 1 to see how many rooms the planner
+can identify, grouped by role and rarity. A building with two rooms
+contributes two slots. Copies of the same building have different instance
+numbers. Match the number beside the name to the one in **See details**
+on the step 2 map.
+
+Every room starts with **Occupancy unknown**. Select **Occupied** or
+**Empty** in the list or on the map to record what you see in the game.
+The two views share the same notes. Loading a city again clears them,
+even when reopening a cached city. They stay out of saved plans and
+Forge Hammer exports.
+
+The room describes who can move in. It cannot tell us which Ally is there
+or what level they have. Great Building bonuses to Ally levels cannot
+identify an occupant either. The planner excludes Ally production rewards
+and army bonuses from estimates and scores. Marking a room occupied does
+not protect a building from storage or move an Ally when you edit the layout.
+
+### Catalogue coverage
+
+The Building list job keeps the ordered rooms from each
+`components.<age>.ally.rooms` array under `ally_rooms_v1` for the
+full building ID. An omitted rarity means any rarity. An unreadable
+restriction stays unknown. The planner checks the placed instance, size
+and effective age against the offline catalogue. A conflicting age override
+and a repeated instance ID both leave capacity unverified.
+
+An older catalogue still loads. Without known rooms the section stays
+hidden. The next Building list run rebuilds a catalogue missing the room
+count, even with an unchanged source version. Packaging verifies the count
+against the catalogue before shipping offline data.
+
 ## Expansions
 
 Step 1 can also show the expansion plots of the city. FoE Helper exports list
