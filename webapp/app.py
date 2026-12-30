@@ -71,7 +71,13 @@ def _copy_identity(data, layout, sources, catalog, bundled) -> dict[int, dict]:
         source = sources.get((str(b.entity_id), b.cityentity_id, b.footprint.x, b.footprint.y))
         era = (population.effective_era(b.cityentity_id, source[1], current, bundled)
                if source and source[1] else None)
-        out[b.entity_id] = {"era": era if isinstance(era, str) else None, "chain_main": None}
+        duplicate = b.entity_id in out
+        row = {"era": era if isinstance(era, str) else None, "chain_main": None}
+        out[b.entity_id] = row
+        if source and source[1] and not duplicate:
+            rooms = bundled.ally_rooms(b.cityentity_id, row["era"])
+            if rooms and bundled.size(b.cityentity_id) == (b.footprint.width, b.footprint.length):
+                row["ally_rooms"] = rooms
     for group in linked_groups(layout):
         heads = [b.entity_id for b in group if catalog.is_chain_head(b.cityentity_id)]
         if len(heads) == 1:

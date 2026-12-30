@@ -11,7 +11,7 @@ import hashlib
 import json
 import logging
 
-from foeopt.catalog import AUTO_UPGRADE, Catalog, valid_population
+from foeopt.catalog import AUTO_UPGRADE, Catalog, valid_population, valid_rooms
 from foeopt.great_buildings import is_great_building
 
 log = logging.getLogger(__name__)
@@ -145,6 +145,28 @@ def _cycles(components):
     return cycles
 
 
+def _ally_rooms(components):
+    def label(value):
+        return value.strip() if isinstance(value, str) and value.strip() else None
+
+    result = {}
+    for era, comp in components.items():
+        ally = comp.get("ally") if isinstance(comp, dict) else None
+        slots = ally.get("rooms") if isinstance(ally, dict) else None
+        if not isinstance(slots, list) or not slots or not all(isinstance(r, dict) for r in slots):
+            continue
+        rooms = []
+        for slot in slots:
+            # The game omits rarity for an unrestricted room. An unreadable
+            # restriction cannot be treated as permission to use any rarity.
+            restriction = slot.get("rarity")
+            rarity = label(restriction.get("value")) if isinstance(restriction, dict) else None
+            rooms.append({"role": label(slot.get("allyType")),
+                          "rarity": rarity if "rarity" in slot else "any"})
+        result[era] = rooms
+    return result
+
+
 def trim(defn: dict) -> dict:
     out = {k: defn[k] for k in ("id", "name", "type", "width", "length") if k in defn}
     lvl = (defn.get("requirements") or {}).get("street_connection_level")
@@ -152,6 +174,8 @@ def trim(defn: dict) -> dict:
         out["requirements"] = {"street_connection_level": lvl}
     comps = {}
     components = defn.get("components") or {}
+    if rooms := _ally_rooms(components):
+        out["ally_rooms_v1"] = rooms
     if cycles := _cycles(components):
         out["cycles_v1"] = cycles
     all_age = _auto_upgrade(components.get("AllAge"))
@@ -228,9 +252,10 @@ def build(lookup: list[dict], previous: dict, names: dict | None = None,
     # Keep retired geometry for opening old cities. Do not certify an effect
     # that the current lookup no longer reports.
     catalog = dict(previous)
+    derived = {"population_v1", "cycles_v1", "ally_rooms_v1"}
     for cid, entry in previous.items():
-        if "population_v1" in entry or "cycles_v1" in entry:
-            catalog[cid] = {k: v for k, v in entry.items() if k not in ("population_v1", "cycles_v1")}
+        if not derived.isdisjoint(entry):
+            catalog[cid] = {k: v for k, v in entry.items() if k not in derived}
     # The two original 1×1 Sentinel Outpost levels now exist only as asset
     # IDs in the lookup. Both were confirmed neutral in game. Never infer
     # other effects from shared artwork. Fresh records below take priority.
@@ -275,6 +300,11 @@ def cycle_count(catalog: dict) -> int:
                if isinstance(d.get("cycles_v1"), dict))
 
 
+def room_count(catalog: dict) -> int:
+    return sum(len(rooms) for d in catalog.values() if isinstance(d.get("ally_rooms_v1"), dict)
+               for rooms in d["ally_rooms_v1"].values() if valid_rooms(rooms))
+
+
 def population_count(catalog: dict) -> int:
     return sum(len(d["population_v1"]) for d in catalog.values()
                if isinstance(d.get("population_v1"), dict))
@@ -311,8 +341,15 @@ def sanity(new: dict, previous: dict) -> list[str]:
         problems.append("unexpected loss of population data")
     if cycle_count(new) < cycle_count(previous) * .9:
         problems.append("unexpected loss of production cycles")
+    if room_count(new) < room_count(previous) * .9:
+        problems.append("unexpected loss of Ally rooms")
     cat = Catalog(new)
     for cid in sorted(new):
+        scopes = new[cid].get("ally_rooms_v1", {})
+        if not isinstance(scopes, dict) or any(
+                not isinstance(era, str) or not era or not valid_rooms(rooms)
+                for era, rooms in scopes.items()):
+            problems.append(f"invalid Ally rooms: {cid}")
         cycles = new[cid].get("cycles_v1", {})
         if not isinstance(cycles, dict) or any(
                 n is not None and (type(n) is not int or not 0 < n <= 2**31 - 1)
@@ -343,6 +380,7 @@ def manifest(catalog: dict, source_version: str | None) -> dict:
         # The daily job rebuilds a published list that lacks this field.
         "auto_upgrade": auto_upgrade_count(catalog),
         "cycles_v1": cycle_count(catalog),
+        "ally_rooms_v1": room_count(catalog),
         "population_version": POPULATION_VERSION,
         "population_entries": population_count(catalog),
         "sha256": hashlib.sha256(canonical_bytes(catalog)).hexdigest(),

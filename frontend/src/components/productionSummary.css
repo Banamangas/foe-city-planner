@@ -34,3 +34,9 @@
 .army-castle select { width: auto; padding: 4px 8px; border: 1px solid #b5cfc4; border-radius: 6px; background: white; color: inherit; }
 .army-castle span { font-weight: 600; }
 .production-summary th small { display: block; color: #456157; font-weight: 400; }
+.ally-totals { display: flex; flex-wrap: wrap; gap: 5px 16px; margin: 10px 0; color: #195e45; font-weight: 600; }
+.ally-hosts { max-height: 22rem; overflow: auto; padding-right: 4px; }
+.ally-hosts > div { padding: 9px 0; border-top: 1px solid #dbe7df; }
+.ally-hosts small { color: #456157; }
+.ally-rooms label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: 6px 0; font-size: .9em; }
+.ally-rooms select { max-width: 100%; width: auto; padding: 7px; color: #173c32; background: white; border: 1px solid #99b5a7; border-radius: 6px; font: inherit; }

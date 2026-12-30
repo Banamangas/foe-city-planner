@@ -26,7 +26,10 @@ export type MapView = {
   palette: Palette;
 };
 
+export type AllyRoom = { role: string | null; rarity: string | null };
+
 export type BuildingSummary = {
+  ally_rooms?: AllyRoom[];
   entity_id: string | number; name: string;
   width: number; length: number; needs_road: boolean; is_townhall: boolean;
   cityentity_id?: string; type?: string; chain_id?: string | null; is_chain_head?: boolean;

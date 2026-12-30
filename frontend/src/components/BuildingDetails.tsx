@@ -1,5 +1,6 @@
+import { AllyRooms } from "./AllyRooms";
 import { useMemo } from "react";
-import type { ProductionOverview } from "../types";
+import type { BuildingSummary, ProductionOverview } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
 import { StatLabel } from "./StatIcon";
 import { useModalDialog } from "./useModalDialog";
@@ -44,9 +45,9 @@ export function BuildingFacts({ data, id }: { data: ProductionOverview; id: stri
   </div>;
 }
 
-export function BuildingDetailsDialog({ data, id, name, size, road, chain, close }: {
+export function BuildingDetailsDialog({ data, building, id, name, size, road, chain, close }: {
   data: ProductionOverview | null | undefined; id: string; name: string; size: string; road: string;
-  chain?: string; close: () => void;
+  building?: BuildingSummary; chain?: string; close: () => void;
 }) {
   const t = useT(), fmt = useNumber(), ref = useModalDialog();
   const { era, production, gives, stats } = data ? read(data, id) : { era: undefined, production: [], gives: [], stats: [] };
@@ -55,11 +56,15 @@ export function BuildingDetailsDialog({ data, id, name, size, road, chain, close
     <dialog className="gb-dialog" ref={ref} aria-label={name} onCancel={close}>
       <header>
         <div>
-          <h3>{name}</h3>
+          <h3>{name}{!!building?.ally_rooms?.length && <small className="gb-meta"> #{building.entity_id}</small>}</h3>
           <span className="gb-meta">{era ? t("ea.era." + era) : t("ea.missingEra")} · {size} · {road}</span>
         </div>
         <button type="button" onClick={close}>{t("ea.close")}</button>
       </header>
+      {!!building?.ally_rooms?.length && <>
+        <AllyRooms building={building} />
+        <p className="gb-meta">{t("ally.note")}</p>
+      </>}
       {chain && <p>{t("ea.chainHead", { name: chain })}</p>}
       {data === undefined && <p>{t("ea.loading")}</p>}
       {(data === null || (data && !era)) && <p className="gb-warning">{t(data ? "ea.missingStats" : "prod.unavailable")}</p>}

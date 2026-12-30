@@ -1,3 +1,4 @@
+import { AllySummary } from "../../components/AllyRooms";
 import { ArmySummary } from "../../components/ArmySummary";
 import { ExpansionMap } from "../../components/ExpansionMap";
 import { ProductionSummary } from "../../components/ProductionSummary";
@@ -253,6 +254,7 @@ export function LoadStep() {
           <ArmySummary city={city} />
           <PopulationSummary city={city} />
           <GreatBuildings city={city} />
+          <AllySummary city={city} />
           <ExpansionMap city={city} />
           {checks && (checks.unconnected.length > 0 || checks.loose_chain_pieces.length > 0) && (
             <ChecksPanel

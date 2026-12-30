@@ -378,3 +378,20 @@ it("refreshes the score snapshot with current bonus entries and keeps local choi
   expect((screen.getByLabelText("Rank by") as HTMLSelectElement).value).toBe("total");
   expect((screen.getByLabelText("Compare with") as HTMLSelectElement).value).toBe("city");
 });
+
+it("shows Ally rooms without statistics and records occupancy without editing the city", async () => {
+  const input = { ...city, buildings: city.buildings.map(b => b.entity_id === 0 ?
+    { ...b, name: "Farm", ally_rooms: [{ role: "military", rarity: "rare" }] } : b) };
+  const { canvas } = editor(input);
+  const draft = useCityStore.getState().edits;
+  await act(async () => {});
+  fireEvent.keyDown(canvas, { key: "ArrowRight" });
+  screen.getByText(/Ally room 1 · Military · Rare · Occupancy unknown/);
+  fireEvent.keyDown(canvas, { key: "Enter" });
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByRole("combobox", { name: /Farm #0 · Ally room 1/ }), { target: { value: "occupied" } });
+  fireEvent.click(dialog.getByText("Close"));
+  expect(useCityStore.getState().edits).toBe(draft);
+  expect(useCityStore.getState().roomStatus).toEqual({ "0:0": "occupied" });
+  expect(api.apiProduction).toHaveBeenCalledTimes(1);
+});
