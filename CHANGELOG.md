@@ -41,6 +41,10 @@ text, and refuses to make a release without one: add a section
   people you would be short. If a value is missing, you can see which
   buildings still need checking. This is an estimate. Check your available
   population in the game before storing buildings.
+- **Fill in missing population values.** If the planner lacks data for
+  your city, enter the available population shown in the game before
+  edits, or fill in what individual buildings provide or need. You can
+  clear your values without losing your edits.
 - **Avoid running short of people.** You can save and undo changes even
   when you need more people. The planner stops optimization and export
   if it finds a shortage. Exactly zero is fine. For independent changes,

@@ -6,16 +6,16 @@ import { useT } from "../wizard/wizardStore";
 
 type CityState = ReturnType<typeof useCityStore.getState>;
 
-export function populationBlocked({ city, edits, editReport }: CityState) {
+export function populationBlocked({ city, edits, editReport, populationUpdate }: CityState) {
   if (isEmptyEdits(edits)) {
-    const free = city?.population?.free;
+    const free = (populationUpdate ?? city)?.population?.free;
     return free != null && free < 0;
   }
   return !!(editReport?.population?.shortfall || editReport?.population?.needs_proof);
 }
 
 export function canSubmitEdits(state: CityState) {
-  if (populationBlocked(state)) return false;
+  if (state.populationPending || populationBlocked(state)) return false;
   const { edits, editReport, editError } = state;
   if (isEmptyEdits(edits)) return true;
   return !!(editReport?.preview_id && !editError

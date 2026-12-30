@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import type { EditReport, LoadResponse } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
+import { useCityStore } from "../stores/cityStore";
+import { PopulationEditor } from "./PopulationEditor";
 import "./populationSummary.css";
 
 type Props = { city: LoadResponse; hasEdits?: boolean; report?: EditReport | null };
@@ -13,7 +15,9 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
   const format = (n: number | null, signed = false) =>
     n === null ? "—" : (signed ? changes : numbers).format(n).replace("-", "−");
   const plan = hasEdits ? report?.population : undefined;
-  const before = plan?.before ?? city.population;
+  const update = useCityStore(s => s.city === city ? s.populationUpdate : null);
+  const inputs = (update ?? city).population_inputs;
+  const before = plan?.before ?? (update ?? city).population;
   if (!before) return null;
 
   const missing = new Set([...before.unknown, ...(plan?.after.unknown ?? [])]);
@@ -38,7 +42,7 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
   const shortfall = hasEdits ? plan?.shortfall : Math.max(0, -(before.free ?? 0));
   const warning = !!shortfall || !!plan?.needs_proof;
   let result = "";
-  if (plan?.needs_proof) result = t("population.proof");
+  if (plan?.needs_proof) result = t(inputs?.free != null ? "population.missingChange" : "population.proof");
   else if (shortfall) result = t("population.short", { n: format(shortfall) });
   else if (plan?.after.free === null) result = t("population.unverified");
   else if (plan) result = t("population.after") + " " + format(plan.after.free);
@@ -47,7 +51,7 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
     <section className="population-summary" aria-label={t("population.title")}>
       <header>
         <strong>{t("population.title")}</strong>
-        <span>{t("population.estimate")}</span>
+        <span>{t(inputs?.confirmed_at ? "population.manual" : "population.estimate")}</span>
       </header>
       <dl>
         {rows.map(({ label, value, signed }) => (
@@ -62,7 +66,7 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
       </p>
       {warning && hasEdits && <p>{t("population.correct")}</p>}
       {plan?.order && plan.order.length > 1 && <PopulationOrder city={city} report={report!} />}
-      {plan?.order === null && !warning && !missing.size && <p>{t("population.noOrder")}</p>}
+      {plan?.order === null && !warning && plan.after.free !== null && <p>{t("population.noOrder")}</p>}
       {missing.size > 0 && (
         <details>
           <summary>{t("population.unknown", { n: format(missing.size) })}</summary>
@@ -72,6 +76,10 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
           ))}</ul>
         </details>
       )}
+      {inputs?.confirmed_at && <p>{t(inputs.free === null ? "population.amended" : "population.anchored", {
+        time: new Date(inputs.confirmed_at).toLocaleString(lang),
+      })}</p>}
+      {inputs && <PopulationEditor city={city} inputs={inputs} key={inputs.revision} />}
       <p>{t("population.source")}</p>
     </section>
   );

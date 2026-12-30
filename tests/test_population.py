@@ -366,3 +366,161 @@ def test_repack_recounts_population_before_starting(client, city, monkeypatch):
     response = client.post("/api/repack", json=body)
     assert response.status_code == 400
     assert response.get_json()["population_shortfall"] == 10
+
+
+def incomplete(client, city):
+    city["cityData"]["producer"]["era"] = "FutureEra"
+    return load(client, city)
+
+
+def confirm(client, loaded, free=None, effects=None, **extra):
+    return client.post("/api/cities/" + loaded["city_id"] + "/population", json={
+        "revision": loaded["population_inputs"]["revision"], "free": free, "effects": effects or {}, **extra})
+
+
+def test_confirmed_balance_replaces_partial_total_and_allows_exact_zero(client, city, submitted):
+    loaded = incomplete(client, city)
+    update = confirm(client, loaded, 20).get_json()
+    assert update["population"]["free"] == 20
+    assert update["population"]["unknown"] == ["2"]
+    assert update["population_inputs"]["confirmed_at"].endswith("Z")
+    loaded.update(update)
+    add = [{"cityentity_id": "P_Test", "count": 2}]
+    plan = preview(client, loaded, add=add)
+    assert (plan["delta"], plan["after"]["free"], plan["shortfall"]) == (-20, 0, 0)
+    body = {"city_id": loaded["city_id"], "edits": {"add": add}}
+    assert client.post("/api/optimize", json=body).status_code == 200
+    add[0]["count"] = 3
+    assert client.post("/api/optimize", json=body).get_json()["population_shortfall"] == 10
+    assert len(submitted) == 1
+
+
+def test_anchor_does_not_invent_effects_on_unknown_changes(client, city, submitted):
+    loaded = incomplete(client, city)
+    loaded.update(confirm(client, loaded, 0).get_json())
+    for edits in ({"remove": [2]}, {"add": [{"width": 1, "length": 1}]}):
+        plan = preview(client, loaded, **edits)
+        assert plan["delta"] is None and plan["needs_proof"] and plan["order"] is None
+        r = client.post("/api/optimize", json={"city_id": loaded["city_id"], "edits": edits})
+        assert r.status_code == 400
+    assert not submitted
+
+
+def test_signed_missing_effects_recompute_the_original_and_removals(client, city):
+    loaded = incomplete(client, city)
+    assert confirm(client, loaded, 20, {"2": 40}).status_code == 400
+    loaded.update(confirm(client, loaded, effects={"2": 40}).get_json())
+    assert loaded["population"]["free"] == 30
+    p = preview(client, loaded, remove=[2, 3])
+    assert p["delta"] == -30 and p["after"]["free"] == 0
+    assert [m["id"] for m in p["order"]] == ["3", "2"]
+    loaded.update(confirm(client, loaded, effects={"2": -3}).get_json())
+    assert loaded["population"]["free"] == -13
+    loaded.update(confirm(client, loaded, effects={"2": 0}).get_json())
+    assert loaded["population"]["free"] == -10
+    loaded.update(confirm(client, loaded).get_json())
+    assert loaded["population"]["free"] is None and not loaded["population_inputs"]["confirmed_at"]
+
+
+@pytest.mark.parametrize("bad", [True, 1.5, "12", 2**31, -(2**31), [], {}])
+def test_bad_manual_values_are_refused(client, city, bad):
+    loaded = incomplete(client, city)
+    assert confirm(client, loaded, bad).status_code == 400
+    assert confirm(client, loaded, effects={"2": bad}).status_code == 400
+
+
+def test_only_unambiguous_missing_placed_effects_can_be_filled(client, city):
+    loaded = incomplete(client, city)
+    for key in ("1", "3", "4", "999"):
+        assert confirm(client, loaded, effects={key: 30}).status_code == 400
+    assert confirm(client, loaded, 30, source="trusted").status_code == 400
+    city["cityData"]["duplicate"] = dict(city["cityData"]["producer"], x=10)
+    loaded = load(client, city)
+    assert confirm(client, loaded, effects={"2": 40}).status_code == 400
+
+
+def test_population_change_invalidates_preview_and_older_forms(client, city, submitted):
+    loaded = incomplete(client, city)
+    body = dict(city_id=loaded["city_id"], edits={"remove": [3]})
+    token = client.post("/api/edits/preview", json=body).get_json()["report"]["preview_id"]
+    assert confirm(client, loaded, 0).status_code == 200
+    assert confirm(client, loaded, 123).status_code == 409
+    assert client.post("/api/optimize", json={**body, "preview_id": token}).status_code == 409
+    assert client.put(f"/api/cities/{loaded['city_id']}/edits", json=body["edits"],
+                      headers={"X-Preview-Id": token}).status_code == 409
+    assert not submitted
+
+
+def test_exact_restore_and_changed_upload_or_catalog(client, city, definitions, monkeypatch):
+    loaded = incomplete(client, city)
+    assert confirm(client, loaded, 3).status_code == 200
+    restored = load(client, city)
+    assert restored["population"]["free"] == 3
+    assert confirm(client, loaded, 10).status_code == 409
+    city["cityData"]["producer"]["era"] = "VirtualFuture"
+    fresh = load(client, city)
+    assert fresh["city_id"] == loaded["city_id"] and fresh["population"]["free"] is None
+    assert confirm(client, restored, 1).status_code == 409
+    assert confirm(client, fresh, 20).status_code == 200
+    changed = {**definitions, "P_Test": dict(definitions["P_Test"], population_v1={"AllAge": -11})}
+    monkeypatch.setattr(loader, "_bundled_catalog", lambda: changed)
+    assert load(client, city)["population"]["free"] is None
+
+
+def test_missing_great_building_correction_never_allows_storage(client, city):
+    city["cityData"]["producer"].update(cityentity_id="X_Test", type="greatbuilding", level=12, bonuses=[])
+    loaded = load(client, city)
+    loaded.update(confirm(client, loaded, effects={"2": 40}).get_json())
+    assert preview(client, loaded, remove=[3])["after"]["free"] == 40
+    refused = client.post("/api/edits/preview", json=dict(city_id=loaded["city_id"], edits={"remove": [2]}))
+    assert refused.status_code == 400
+    city["cityData"]["producer"]["level"] = 13
+    assert load(client, city)["population"]["free"] is None
+
+
+def test_export_and_repack_honor_corrected_deficit(client, city, monkeypatch):
+    city["cityData"]["producer"]["era"] = "FutureEra"
+    cid, layout = export_city(client, city)
+    loaded = load(client, city)
+    assert confirm(client, loaded, effects={"2": 9}).status_code == 200
+    lid = client.post("/api/layouts", json={"city_id": cid, "layout_json": layout}).get_json()["id"]
+    body = dict(city_id=cid, layout=layout, population={"free": 4000})
+    for resp in (client.get(f"/api/layouts/{lid}/export.v3"), client.post("/api/export/v3", json=body),
+                 client.post("/api/repack", json=body)):
+        assert resp.get_json()["population_shortfall"] == 1
+
+
+def test_mixed_inputs_charge_the_corrected_copy_only_when_stored(client, city):
+    del city["cityData"]["consumer"]["era"]
+    city["cityData"]["consumer"]["cityentity_id"] = "W_Test"
+    loaded = incomplete(client, city)
+    loaded.update(confirm(client, loaded, free=10, effects={"3": -5}).get_json())
+    assert loaded["population"]["unknown"] == ["2"]
+    assert preview(client, loaded, remove=[3])["after"]["free"] == 15
+    assert preview(client, loaded, remove=[2])["needs_proof"]
+
+
+def test_manual_inputs_survive_desktop_reopen_without_changing_export(tmp_path, city):
+    path = str(tmp_path / "saved.db")
+    first = create_app(db_path=path).test_client()
+    loaded = incomplete(first, city)
+    cid = loaded["city_id"]
+    assert confirm(first, loaded, 20).status_code == 200
+    second = create_app(db_path=path).test_client()
+    stored = second.get("/api/cities/" + cid).get_json()
+    assert "population_inputs" not in stored
+    assert stored["payload"] == city
+    restored = load(second, stored["payload"])
+    assert restored["population"]["free"] == 20
+    assert restored["population_inputs"]["confirmed_at"]
+    assert second.get("/api/cities/" + cid + "/export").get_json() == city
+
+
+def test_complete_city_and_client_supplied_values_cannot_replace_known_effects(client, city):
+    city["population_inputs"] = {"free": 999, "effects": {"3": 123}}
+    loaded = load(client, city)
+    assert "population_inputs" not in loaded and loaded["population"]["free"] == 30
+    token = client.post("/api/edits/preview", json={"city_id": loaded["city_id"]}).get_json()["report"]["preview_id"]
+    r = client.post("/api/cities/" + loaded["city_id"] + "/population",
+                    json={"revision": token, "free": 999, "effects": {}})
+    assert r.status_code == 400

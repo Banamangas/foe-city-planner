@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime, timezone
+import hashlib
+import json
 
 from foeopt.catalog import Catalog, valid_population
 from foeopt.great_buildings import is_great_building
@@ -81,11 +84,53 @@ def placed(data: dict, layout: Layout, sources: dict, monuments: dict, cat: Cata
     return [(str(b.entity_id), effect(b, str(b.entity_id))) for b in layout.buildings]
 
 
-def preview(data: dict, placed, report: dict, cat: Catalog) -> dict:
+def _signature(rows):
+    # The cache also checks the exact upload bytes. Invalidate confirmations
+    # when the catalogue changes a placed building's signed effect.
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+
+
+def editable(rows):
+    counts = Counter(key for key, _ in rows)
+    return [key for key, n in rows if n is None and counts[key] == 1]
+
+
+def confirm(rows, free, effects):
+    """Only fill missing placed values. A reported balance is never extra housing."""
+    if (free is not None and not valid_population(free)) or not isinstance(effects, dict):
+        raise ValueError("Invalid population input")
+    if not effects and free is None:
+        return None
+    if not any(n is None for _, n in rows) or effects.keys() - set(editable(rows)):
+        raise ValueError("Only missing population values can be entered")
+    if not all(valid_population(n) for n in effects.values()):
+        raise ValueError("Invalid population effect")
+    check = balance([(key, effects.get(key, n)) for key, n in rows])
+    if check["free"] is not None and free is not None and free != check["free"]:
+        raise ValueError("Available population disagrees with the completed balance")
+    return dict(free=free, effects=effects, signature=_signature(rows),
+                confirmed_at=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"))
+
+
+def corrected(rows, saved):
+    if not saved or saved["signature"] != _signature(rows):
+        return rows, None
+    return [(key, saved["effects"].get(key, n)) for key, n in rows], saved
+
+
+def starting_balance(rows, inputs):
+    result = balance(rows)
+    if inputs and inputs["free"] is not None:
+        result["free"] = inputs["free"]
+    return result
+
+
+def preview(data: dict, placed, report: dict, cat: Catalog, *, inputs=None) -> dict:
     """Count cascading storage and each planned copy, even when it needs
     the optimizer to find a spot. Relinked instances stay on the map."""
     current = _era(data)
-    before = balance(placed)
+    placed, inputs = corrected(placed, inputs)
+    before = starting_balance(placed, inputs)
     stored = {str(b["entity_id"]) for b in report["to_store"]}
     kept = [(key, n) for key, n in placed if key not in stored]
     changes = [(key, True, None if n is None else -n) for key, n in placed if key in stored]
@@ -100,12 +145,20 @@ def preview(data: dict, placed, report: dict, cat: Catalog) -> dict:
         changes.append((str(b["entity_id"]), False, n))
 
     after = balance(kept)
-    complete = before["free"] is not None and after["free"] is not None
     deltas = [n for _, _, n in changes]
+    delta = None if None in deltas else sum(deltas)
+    anchored = inputs is not None and inputs["free"] is not None
+    if anchored:
+        # Retained unknowns cancel out. A change to an unknown cannot be
+        # priced from the starting balance, even if it removes the last gap.
+        after["free"] = None if delta is None else before["free"] + delta
+    complete = before["free"] is not None and after["free"] is not None
     # Even an unknown addition must not paper over a deficit in an otherwise
     # fully covered city. An incomplete starting city has no such baseline.
     needs_proof = (before["free"] is not None and after["free"] is None
                    and after["provided"] < after["required"])
+    if anchored and delta is None:
+        needs_proof = True
     order = None
     if complete and before["free"] >= 0 and after["free"] >= 0:
         # A cascade or relink can make individual moves inseparable. Do not
@@ -117,6 +170,6 @@ def preview(data: dict, placed, report: dict, cat: Catalog) -> dict:
             # that population. This is a population order, not a space check.
             order = [dict(store=store, id=key, delta=n)
                      for key, store, n in sorted(changes, key=lambda x: (x[2] < 0, not x[1])) if n]
-    return dict(before=before, after=after, delta=None if None in deltas else sum(deltas),
+    return dict(before=before, after=after, delta=delta,
                 shortfall=None if after["free"] is None else max(0, -after["free"]),
                 needs_proof=needs_proof, order=order)

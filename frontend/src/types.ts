@@ -61,6 +61,19 @@ export type AddedBuilding = {
   placed: boolean; x: number; y: number;
 };
 
+export type PopulationInputs = {
+  revision: string;
+  editable: string[];
+  free: number | null;
+  effects: Record<string, number>;
+  confirmed_at: string | null;
+};
+
+export type PopulationUpdate = {
+  population: PopulationBalance;
+  population_inputs: PopulationInputs;
+};
+
 export type PopulationBalance = {
   provided: number; required: number; free: number | null;
   total: number; unknown: string[];
@@ -159,6 +172,7 @@ export type LayoutChoice = Record<StartFrom, LayoutSummary>;
 
 export type LoadResponse = {
   population?: PopulationBalance;
+  population_inputs?: PopulationInputs;
   /** Most copies of one building the server accepts. */
   max_add_count?: number;
   start_from?: StartFrom;
