@@ -23,7 +23,7 @@ it("shows base, boost, Great Buildings and total, with the sources and what is m
   const ui = render(<ProductionSummary city={city()} />);
   await screen.findByRole("table");
   expect([...ui.container.querySelectorAll("tbody td")].map((e) => e.textContent)).toEqual(["100", "12%", "30", "142"]);
-  expect(ui.container.textContent).toContain("Spire × 2: 12%");
+  expect(ui.container.textContent).toContain("2x Spire: 12%");
   screen.getByText("Not fully counted (1)");
 });
 
@@ -82,7 +82,7 @@ it("shows exact reward ages, fractional averages and missing collection times on
   expect([...table.querySelectorAll(".prod-total")].map(e => e.textContent)).toEqual(["10.75", "?"]);
   screen.getByText("Unverified collection times (1)");
   screen.getByText("One collection every 7 days");
-  expect(screen.getAllByText(/Spire × 2/)).toHaveLength(2);
+  expect(screen.getAllByText(/2x Spire/)).toHaveLength(2);
 });
 
 it("uses the French era and decimal separator", async () => {

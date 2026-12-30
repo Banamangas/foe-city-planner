@@ -1,7 +1,8 @@
-"""What a run has tried, for the player: phases, best roads over time, and the
-road counts the walk tested. Fed by the search callbacks (webapp.runner) and
-sent with every heartbeat, so it stays small: one entry per phase, per
-improvement and per road count."""
+"""Player-facing phases, best roads over time and distinct layout totals.
+
+Heartbeats carry the counts and per-level diagnostics. Candidate geometry
+stays local to the search.
+"""
 from __future__ import annotations
 
 import threading
@@ -19,6 +20,16 @@ class RunTrace:
         self._history: list[list] = []       # [t, roads, phase]
         self._levels: dict[int, str] = {}    # road count -> outcome
         self._last_k: int | None = None
+        self._roads = 0
+        self._packings: int | None = None
+
+    def roads(self, count: int) -> None:
+        with self._lock:
+            self._roads = count
+
+    def packings(self, count: int) -> None:
+        with self._lock:
+            self._packings = count
 
     def _t(self, now: float | None) -> float:
         return round((time.monotonic() if now is None else now) - self.start, 1)
@@ -46,4 +57,6 @@ class RunTrace:
                     "history": [list(h) for h in self._history],
                     # JSON keys are strings; keep them sorted for stable output.
                     "levels": {str(k): v for k, v in sorted(self._levels.items())},
+                    "road_layouts": self._roads,
+                    "packing_layouts": self._packings,
                     "last_level": self._last_k}

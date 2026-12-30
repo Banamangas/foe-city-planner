@@ -1,7 +1,7 @@
 # Daily production
 
-After you load a city, step 1 shows what it produces in a day, before and
-after your production boosts. The card describes the loaded city. It does
+After loading a city, open **Daily production** in step 1 to see what it
+produces before and after boosts. The card describes the loaded city. It does
 not follow the edits you make in step 2 and never changes the layout search.
 The [playstyle scores](efficiency.md#production-in-a-score) in step 2 use the
 same collections to estimate the output at stake for each building.
@@ -51,7 +51,7 @@ goods of an earlier age. In the newest age of the game, "next age" rewards
 are goods of that same age. Goods whose age cannot be established stay on
 a separate line.
 
-Open **Goods by age** in step 1 for the exact reward ages behind the
+Open **Goods by age** under **Daily production** for the exact reward ages behind the
 three groups. Each line shows the ordinary base, Great Building contribution
 and daily total including boosts. Great Buildings that explicitly produce
 previous-age goods contribute to the preceding age. An unavailable age stays

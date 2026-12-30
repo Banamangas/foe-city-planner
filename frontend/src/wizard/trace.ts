@@ -66,6 +66,8 @@ export function summaryLines(r: RunReport): SummaryLine[] {
     return best;
   };
   const lines: SummaryLine[] = [];
+  if (trace.road_layouts != null) lines.push({ key: "trace.roads", vars: { n: trace.road_layouts } });
+  if (trace.packing_layouts != null) lines.push({ key: "trace.packings", vars: { n: trace.packing_layouts } });
   spans.forEach((s, i) => {
     const end = i + 1 < spans.length ? spans[i + 1].start : r.elapsed;
     const before = i === 0 ? r.startRoads : bestAt(s.start);
@@ -79,15 +81,6 @@ export function summaryLines(r: RunReport): SummaryLine[] {
         ? { key: "trace.packed", vars: { phase: label, time, from: size(p.before), to: size(p.after) } }
         : { key: "trace.notPacked", vars: { phase: label, time } });
       return;
-    }
-    if (PHASE_STEPS[s.step].key === "phase.sketching") {
-      const c = levelCounts(trace);
-      if (c.tried) {
-        lines.push({ key: "trace.walk", vars: {
-          phase: label, time, tried: c.tried, fit: c.fit, refused: c.refused, undecided: c.undecided,
-          probed: r.probed ?? "–",
-        } });
-      }
     }
     if (after !== null && before !== null && after < before) {
       lines.push({ key: "trace.gain", vars: { phase: label, time, from: before, to: after } });

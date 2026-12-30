@@ -42,8 +42,8 @@ export function BuildingsStep() {
     <section className="step-body">
       <h2>{t("step.buildings")}</h2>
       <p>{t("buildings.intro")}</p>
-      <div className="buildings-layout">
-        <div className="map-box"><CityMap analysis={analysis} labels={labels} editable tr={t} /></div>
+      <div className="buildings-layout edit-layout">
+        <div className="map-box"><CityMap defaultColor="hammer" analysis={analysis} labels={labels} editable tr={t} /></div>
         <aside className="changes-panel">
           <h3>{t("buildings.changes")}</h3>
           <AnalysisButton analysis={analysis} />

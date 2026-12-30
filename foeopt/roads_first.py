@@ -2196,6 +2196,16 @@ def _callback_errors(errors: dict) -> dict:
     return {"count": errors["count"], "first": errors["first"]}
 
 
+def report_pattern(owner, pat: Pattern) -> None:
+    """Count a completed probe in the parent, including unsuccessful fits."""
+    cb = getattr(owner, "_on_pattern", None)
+    if cb is not None:
+        try:
+            cb(pat)
+        except Exception:
+            note_callback_error(getattr(owner, "_cb_errors", None), "on_pattern")
+
+
 def report_layout(owner, layout: Layout, k, achieved: int) -> None:
     """Offer one validated layout to the run's `on_layout` (read off `owner`:
     the search, or the walk's params), before any strict-improvement test.
@@ -2221,6 +2231,8 @@ def _result_handler(state, params, log, *, on_improvement=None, corpus=None,
     def handle_result(k, result, pat):
         st = state[k]
         st["order"] += 1
+        if result["status"] != "CANCELLED":
+            report_pattern(params, pat)
         if profile is not None:
             profile.merge(result.get("phases"))
             if result.get("objective_cmp"):
@@ -2665,6 +2677,7 @@ class RoadsFirstSearch:
                                fillers=model_fillers(self.layout, self.fillers_in_model,
                                                      self.probe_model),
                                closure=self.closure)
+        report_pattern(self, pat)
         solve_s = time.monotonic() - t_solve
         got = vlay = None
         if opos is not None:
@@ -2798,7 +2811,7 @@ class RoadsFirstSearch:
                 "stopped_early": res.n_tried < self.seed_polish}
 
     def run(self, on_improvement=None, on_status=None, should_stop=None,
-            on_phase=None, on_layout=None) -> dict:
+            on_phase=None, on_layout=None, on_pattern=None) -> dict:
         # ONE incumbent for every phase (walk, objective polish, seed polish,
         # exact finish): a layout reaches the caller only if it strictly beats
         # everything published before, so emitted counts never go up and the
@@ -2808,6 +2821,7 @@ class RoadsFirstSearch:
         user_cb = on_improvement
         profile = Profile()
         self.profile = profile
+        self._on_pattern = on_pattern
         self._on_layout = on_layout          # every validated layout (report_layout)
         last_phase: list[str | None] = [None]
         cb_errors = {"count": 0, "first": None, "printed": set()}
@@ -2956,6 +2970,7 @@ class RoadsFirstSearch:
         )
         params.profile = profile
         params.should_stop = should_stop
+        params._on_pattern = on_pattern
         params._on_layout = self._on_layout
         params._cb_errors = cb_errors
 

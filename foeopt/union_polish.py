@@ -35,7 +35,7 @@ from foeopt.incumbent_polish import incumbent_positions
 from foeopt.legality import check as legality_check
 from foeopt.model import Layout
 from foeopt.roads_first import (OBJECTIVE_MARGIN_S, OBJECTIVE_MIN_S, Pattern,
-                                minimize_needed, model_fillers, report_layout, validate)
+                                minimize_needed, model_fillers, report_layout, report_pattern, validate)
 
 MAX_ANCHORS = 150_000   # anchor literals; a bigger union is skipped and logged
 MAX_UNIONS = 6          # attempts per run
@@ -140,6 +140,7 @@ def solve_union(search, plan: dict, *, limit: float, threads: int,
                            soft=True if soft == "all" else frozenset(pat.roads) - set(best.roads),
                            hint_roads=set(best.roads),
                            max_anchors=max_anchors)
+    report_pattern(search, pat)
     row.update(solve_s=round(time.monotonic() - t0, 1),
                status=diag.get("objective_status"), objective=diag.get("objective"),
                bound=diag.get("objective_bound"), model_size=diag.get("model_size"))

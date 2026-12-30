@@ -24,6 +24,7 @@ type RepackState = {
   source: LayoutEntry | null;
   seconds: number;
   elapsed: number;
+  tried: number | null;
   attempts: RepackAttempt[];
   watch: Watch;
   outcome: RepackOutcome | null;
@@ -34,7 +35,7 @@ type RepackState = {
 
 const IDLE = {
   jobId: null, starting: false, stopping: false, source: null, elapsed: 0,
-  attempts: [] as RepackAttempt[], watch: "best" as Watch,
+  tried: null, attempts: [] as RepackAttempt[], watch: "best" as Watch,
 };
 /** Another seed each time, so repacking again tries something else. */
 let seed = 0;
@@ -58,11 +59,12 @@ export const useRepackStore = create<RepackState>((set, get) => {
     stream?.close?.();
     stream = undefined;
     setRunningFlag(false, "", "", "", "", "repack");
-    set({ ...IDLE, outcome });
+    set({ ...IDLE, outcome, tried: outcome ? get().tried : null });
   };
 
   const finish = (source: LayoutEntry, data: any) => {
     const w = useWizardStore.getState();
+    if (data.trace?.packing_layouts != null) set({ tried: data.trace.packing_layouts });
     if (data.state !== "done") return end({ kind: "failed" });
     // Every job numbers its layouts from 0.
     const next = Math.max(...w.layouts.map((l) => l.id)) + 1;
@@ -151,7 +153,7 @@ export const useRepackStore = create<RepackState>((set, get) => {
           attempts: [...s.attempts.filter((o) => o.attempt !== a.attempt), a]
             .sort((x, y) => x.attempt - y.attempt),
         })),
-        onHeartbeat: (d) => received() && set({ elapsed: d.elapsed ?? 0 }),
+        onHeartbeat: (d) => received() && set({ elapsed: d.elapsed ?? 0, tried: d.trace?.packing_layouts ?? get().tried }),
         onError: (es) => { if (active() && es.readyState === 2) end({ kind: "failed" }); },
         onDone: (d) => { if (received()) finish(source, d); },
       });

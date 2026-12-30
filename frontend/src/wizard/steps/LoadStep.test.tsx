@@ -132,7 +132,13 @@ describe("LoadStep orchestration", () => {
     });
     render(<LoadStep />);
     pick("a.city");
-    await screen.findByText("No, connect them (recommended)");
+    const action = await screen.findByText("No, connect them (recommended)");
+    const sections = document.querySelectorAll(".load-sections > details");
+    expect(sections.length).toBeGreaterThan(1);
+    expect([...sections].every(d => !d.hasAttribute("open"))).toBe(true);
+    fireEvent.click(screen.getByText("2 columns"));
+    expect(document.querySelector(".load-sections.two-columns")).toBeTruthy();
+    fireEvent.click(action.closest("details")!.querySelector("summary")!);
     expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByText("Yes, leave them off the road"));
     expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(false);

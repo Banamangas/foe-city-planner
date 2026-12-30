@@ -56,3 +56,26 @@ def test_job_status_carries_the_trace(monkeypatch):
             break
         time.sleep(0.02)
     assert jobs.snapshot(jid)["trace"]["last_level"] == 42
+
+
+def test_distinct_road_layouts_ignore_retries_but_not_equal_length_routes(monkeypatch):
+    from foeopt.model import Footprint
+    from foeopt.roads_first import Pattern
+
+    class Search:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run(self, on_pattern, **kwargs):
+            for x, y, seed in [(0, 1, 1), (0, 1, 2), (0, 2, 1), (1, 2, 1)]:
+                on_pattern(Pattern(Footprint(x, 0, 1, 1), frozenset({(1, y)}), {"seed": seed}))
+            return {"verdict": "DONE", "results": {}}
+
+    monkeypatch.setattr("webapp.runner.RoadsFirstSearch", Search)
+    jobs = JobManager()
+    jid = jobs.submit(_tiny_layout(), time_box=1.0, patterns=5, probe_limit=1.0, workers=1)
+    for _ in range(200):
+        if jobs.is_done(jid):
+            break
+        time.sleep(0.01)
+    assert jobs.snapshot(jid)["trace"]["road_layouts"] == 3

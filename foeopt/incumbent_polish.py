@@ -21,7 +21,7 @@ from foeopt.model import Footprint, Layout, contact_cells
 from foeopt.legality import two_lane_tiles
 from foeopt.roads_first import (LANE_PREFIX, OBJECTIVE_MARGIN_S, OBJECTIVE_MIN_S,
                                 Pattern, minimize_needed, model_fillers,
-                                report_layout, skeleton_parents, validate)
+                                report_layout, report_pattern, skeleton_parents, validate)
 
 MAX_SOLVES = 2  # rebase again only after an accepted improvement
 # Q4 (`iterate`): each consumer-only solve gets at most ITER_SLICE_S. FR24
@@ -92,6 +92,7 @@ def _solve(search, pat, region, consumers, pos, fillers, limit, threads, tele=No
     opos = minimize_needed(pat, region, consumers, pos, limit=limit,
                            workers=threads, model="position", diag=odiag,
                            fillers=fillers, closure=getattr(search, "closure", "bfs"))
+    report_pattern(search, pat)
     if tele is not None:
         tele.append({"fillers": bool(fillers), "limit_s": round(limit, 1),
                      "objective_status": odiag.get("objective_status"),

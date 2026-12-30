@@ -1,3 +1,5 @@
+import { useProduction } from "../../useProduction";
+import { useSavedFlag } from "../useSavedFlag";
 import { AllySummary } from "../../components/AllyRooms";
 import { ArmySummary } from "../../components/ArmySummary";
 import { ExpansionMap } from "../../components/ExpansionMap";
@@ -86,6 +88,8 @@ export function LoadStep() {
 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<LoadProblem | null>(null);
+  const [twoColumns, setTwoColumns] = useSavedFlag("foeopt.load.columns", false);
+  const production = useProduction(city);
   const [guide, setGuide] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -249,20 +253,42 @@ export function LoadStep() {
       )}
       {city && !problem && !busy && (
         <>
-          <p className="loaded">{t("load.loaded", { n: city.buildings.length })}</p>
-          <ProductionSummary city={city} />
-          <ArmySummary city={city} />
-          <PopulationSummary city={city} />
-          <GreatBuildings city={city} />
-          <AllySummary city={city} />
-          <ExpansionMap city={city} />
-          {checks && (checks.unconnected.length > 0 || checks.loose_chain_pieces.length > 0) && (
-            <ChecksPanel
-              checks={checks}
-              chosen={chosen}
-              onKeep={(keep) => setKeepUnconnected(keep ? checks.unconnected : [])}
-            />
-          )}
+          <div className="load-heading">
+            <p className="loaded">{t("load.loaded", { n: city.buildings.length })}</p>
+            <div className="column-choice" role="group" aria-label={t("load.columns")}>
+              {[false, true].map((two) => (
+                <button key={String(two)} type="button" aria-pressed={twoColumns === two}
+                  onClick={() => setTwoColumns(two)}>{t(two ? "load.two" : "load.one")}</button>
+              ))}
+            </div>
+          </div>
+          <div className={`load-sections${twoColumns ? " two-columns" : ""}`}>
+            <details>
+              <summary>{t("prod.title")}</summary>
+              <ProductionSummary city={city} />
+            </details>
+            {production?.army && <details>
+              <summary>{t("army.title")}</summary>
+              <ArmySummary city={city} />
+            </details>}
+            {city.population && <details>
+              <summary>{t("population.title")}</summary>
+              <PopulationSummary city={city} />
+            </details>}
+            <GreatBuildings city={city} />
+            <AllySummary city={city} />
+            <ExpansionMap city={city} />
+            {checks && (hasUnconnected || checks.loose_chain_pieces.length > 0) && (
+              <details className="load-checks">
+                <summary>{t(hasUnconnected && chosen === null ? "checks.required" : "checks.title")}</summary>
+                <ChecksPanel
+                  checks={checks}
+                  chosen={chosen}
+                  onKeep={(keep) => setKeepUnconnected(keep ? checks.unconnected : [])}
+                />
+              </details>
+            )}
+          </div>
         </>
       )}
       {guide && <Guide kind="export" onClose={() => setGuide(false)} />}

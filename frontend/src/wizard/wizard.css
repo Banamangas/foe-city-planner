@@ -162,3 +162,36 @@
   .wizard .step-nav { gap: 8px; flex-wrap: wrap; }
   .wizard .guide-modal { max-width: 100%; }
 }
+
+.wizard .load-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wizard .column-choice { display: flex; }
+.wizard .column-choice button { background: white; color: #195e45; border: 1px solid #b6ccbf; padding: 6px 12px; cursor: pointer; }
+.wizard .column-choice button:first-child { border-radius: 6px 0 0 6px; }
+.wizard .column-choice button:last-child { border-radius: 0 6px 6px 0; }
+.wizard .column-choice button[aria-pressed=true] { background: #2f7d4f; color: white; border-color: #2f7d4f; }
+.wizard .load-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 12px; }
+.wizard .load-sections.two-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wizard .load-sections > details {
+  margin: 0; padding: 0 14px; border: 1px solid #c5dbd0; border-radius: 9px;
+  background: white; color: #183e31; min-width: 0; overflow-wrap: anywhere;
+}
+.wizard .load-sections > details > summary {
+  cursor: pointer; font-weight: 650; color: #195e45; margin: 0 -14px; padding: 13px 14px;
+}
+.wizard .load-sections > details > summary:hover { background: #f2f8f4; border-radius: 9px; }
+.wizard .load-sections > .load-checks > summary { color: #913700; }
+.wizard .load-sections > details[open], .wizard .load-checks { grid-column: 1 / -1; }
+.wizard .load-sections > details[open] { padding-bottom: 14px; }
+.wizard .load-sections > details > section, .wizard .load-sections .checks-panel {
+  background: transparent; padding: 0; margin: 0; border: 0;
+}
+.wizard .load-sections > details > section > header > strong { display: none; }
+@media (max-width: 640px) {
+  .wizard .column-choice { display: none; }
+  .wizard .load-sections.two-columns { grid-template-columns: minmax(0, 1fr); }
+}
+.wizard .edit-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+.wizard .edit-layout .citymap-canvas-wrap { height: clamp(360px, min(80vh, 85vw), 850px); }
+.wizard .edit-layout .changes-panel { min-width: 0; }
+.wizard .repack-panel summary { cursor: pointer; color: #195e45; font-weight: 650; padding: 8px 0; }
+.wizard .layout-count { color: #195e45; font-weight: 650; font-variant-numeric: tabular-nums; }

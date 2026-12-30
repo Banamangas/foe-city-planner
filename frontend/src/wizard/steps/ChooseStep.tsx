@@ -149,7 +149,7 @@ export function ChooseStep() {
       <RepackPanel view={view} />
       <div className="buildings-layout choose-layout"
         style={view?.width && view.height ? { "--city-shape": view.width / view.height } as CSSProperties : undefined}>
-        <div className="map-box"><CityMap labels={labels} editable={false} tr={t} freeArea={showFacts || live ? after : undefined} /></div>
+        <div className="map-box"><CityMap defaultColor="hammer" labels={labels} editable={false} tr={t} freeArea={showFacts || live ? after : undefined} /></div>
         <aside className={`changes-panel${showCompare ? "" : " folded"}`}>
           <button type="button" className="compare-toggle" aria-expanded={showCompare}
             onClick={() => setShowCompare(!showCompare)}>

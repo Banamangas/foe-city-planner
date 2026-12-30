@@ -147,18 +147,17 @@ describe("OptimizeStep", () => {
     fireEvent.click(screen.getByText("Start"));
     await screen.findByRole("progressbar");
     const trace = {
-      phases: [[0, "walk"]], history: [], levels: { "110": "INFEASIBLE", "115": "UNDERSAMPLED" }, last_level: 115,
+      phases: [[0, "walk"]], history: [], levels: { "110": "INFEASIBLE", "115": "UNDERSAMPLED" }, last_level: 115, road_layouts: 6,
     };
     act(() => handlers.onHeartbeat!({ state: "running", elapsed: 40, phase: "walk", layouts_found: 0, trace }));
-    expect(screen.getByTestId("trace-levels").textContent).toBe(
-      "Road counts tried: 2 (0 fit, 1 too few roads, 1 undecided)");
-    expect(screen.getByText("Now testing: 115 roads")).toBeTruthy();
+    expect(screen.getByTestId("trace-roads").textContent).toBe("Distinct road layouts tried · 6");
+    expect(screen.queryByText(/Now testing|Road counts tried/)).toBeNull();
     act(() => handlers.onDone!({
       state: "done", result: { layouts: [], level_coverage: { "110": { probed: 7 } } },
       error: null, elapsed: 60, stopped: false, trace,
     }));
     const summary = await screen.findByTestId("trace-summary");
-    expect(summary.textContent).toContain("tried 2 road counts, 7 road networks");
+    expect(summary.textContent).toContain("Distinct road layouts tried · 6");
     expect(summary.textContent).toContain("No layout was found.");
     expect(useWizardStore.getState().report?.probed).toBe(7);
   });

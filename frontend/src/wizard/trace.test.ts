@@ -6,7 +6,7 @@ const trace: RunTrace = {
   phases: [[0, "seed"], [2, "walk"], [80, "objective_polish"], [150, "mutation_polish"], [280, "exact"]],
   history: [[1, 100, "seed"], [30, 92, "walk"], [70, 90, "walk"], [120, 88, "objective_polish"]],
   levels: { "95": "FEASIBLE", "90": "FEASIBLE", "85": "INFEASIBLE", "87": "UNDERSAMPLED" },
-  last_level: 87,
+  last_level: 87, road_layouts: 621,
 };
 const report = (over: Partial<RunReport> = {}): RunReport =>
   ({ trace, elapsed: 300, stopped: false, probed: 640, startRoads: 100, ...over });
@@ -32,8 +32,8 @@ describe("summaryLines", () => {
   it("one line per step, the walk's counts, then how it ended", () => {
     const keys = summaryLines(report()).map((l) => l.key);
     expect(keys).toEqual([
-      "trace.noGain",           // reading: the seed is the player's city (100 = start)
-      "trace.walk", "trace.gain", // sketching: 100 -> 90
+      "trace.roads", "trace.noGain", // reading: the seed is the player's city (100 = start)
+      "trace.gain", // sketching: 100 -> 90
       "trace.gain",             // fitting: 90 -> 88
       "trace.noGain",           // trying
       "trace.noGain",           // finishing
@@ -41,7 +41,7 @@ describe("summaryLines", () => {
     ]);
     const gain = summaryLines(report())[2];
     expect(gain.vars).toMatchObject({ phase: "phase.sketching", from: 100, to: 90, time: "1:18" });
-    expect(summaryLines(report())[1].vars).toMatchObject({ tried: 4, probed: 640 });
+    expect(summaryLines(report())[0].vars).toEqual({ n: 621 });
   });
   it("says when nothing beat the city, and when the player stopped", () => {
     const flat: RunTrace = { ...trace, history: [[1, 100, "seed"]] };

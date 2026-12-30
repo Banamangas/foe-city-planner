@@ -40,7 +40,7 @@ from foeopt.legality import check as legality_check
 from foeopt.model import Layout
 from foeopt.roads_first import (OBJECTIVE_MARGIN_S, OBJECTIVE_MIN_S, Pattern, _check_pattern,
                                 _run_probe, _worker_init, minimize_needed, model_fillers,
-                                report_layout, validate)
+                                report_layout, report_pattern, validate)
 
 WARM_LIMIT_S = 10.0      # N5's per-mutant warm solve
 TWO_MOVES_P = 0.3        # N5: 1 move 70%, 2 moves 30%
@@ -130,6 +130,8 @@ class _Climb:
             res = self.pool.map(_run_probe, [(r["pattern"], r["k"], i, dl)
                                              for i, r in enumerate(out)])
             for r, c in zip(out, res):
+                if c["status"] != "CANCELLED":
+                    report_pattern(self.s, r["pattern"])
                 if c["status"] == "SAT":
                     r.update(status="SAT", achieved=c["achieved"], layout=c["layout"],
                              pos=c["pos"])
@@ -146,6 +148,7 @@ class _Climb:
                                            fillers=self.fillers,
                                            closure=getattr(self.s, "closure", "bfs"),
                                            witness=getattr(self.s, "road_witness", False))
+            report_pattern(self.s, r["pattern"])
             if st == "SAT" and (r["status"] != "SAT" or ach < r["achieved"]):
                 r.update(status="SAT", achieved=ach, layout=lay, pos=pos)
         return out

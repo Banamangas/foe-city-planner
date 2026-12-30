@@ -7,6 +7,16 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Compare city summaries.** Step 1 starts with every section closed.
+  Choose one or two columns on larger screens. Repeated buildings show
+  the quantity first, as in **3x Eco Utopia**.
+- **See more of your map.** Step 2 puts Changes below the map. The maps
+  in steps 2 and 4 start with the Forge Hammer colours. The previous
+  colour modes and road changes remain available.
+- **Follow the search.** Step 3 counts distinct road layouts tested and
+  keeps the best road count separate. Step 4 counts distinct arrangements
+  tried during repacking. Expand the attempts to follow individual previews.
+
 - **Check Ally rooms.** Step 1 lists host buildings, room types and rarity
   restrictions. Mark a room empty or occupied there or in the step 2 map
   details. Notes last until you reload. Ally bonuses stay out of totals

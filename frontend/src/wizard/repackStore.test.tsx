@@ -54,11 +54,22 @@ describe("repacking a layout", () => {
     expect(useWizardStore.getState().selectedId).toBe(1);
     act(() => { handlers.onAttempt?.(attempt(0, [3, 3], 0)); handlers.onAttempt?.(attempt(1, [5, 5], 2)); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([[1, 0, 1]]);
+    act(() => handlers.onHeartbeat?.({ elapsed: 3, trace: { packing_layouts: 31 } }));
+    const heading = screen.getByText("Attempts in progress");
+    expect(heading.parentElement?.hasAttribute("open")).toBe(false);
+    expect(screen.getByText("Distinct packing layouts tried · 31").closest("details")).toBeNull();
+    fireEvent.click(heading);
     expect(screen.getByText("Best: 5 × 5 · 2 in thin gaps")).toBeTruthy();
     act(() => { fireEvent.click(screen.getByText("Attempt 1")); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([[0, 0, 1]]);
     act(() => { fireEvent.click(screen.getByText("66 roads (best)")); });
     expect(useCityStore.getState().optimizedRaw?.roads).toEqual([]);
+  });
+
+  it("keeps the terminal total even without a better layout", async () => {
+    await start();
+    act(() => handlers.onDone?.({ state: "done", trace: { packing_layouts: 77 }, result: { layouts: [] } }));
+    expect(screen.getByText("Distinct packing layouts tried · 77")).toBeTruthy();
   });
 
   it("adds the results under new ids and selects the best", async () => {

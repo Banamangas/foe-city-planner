@@ -378,7 +378,9 @@ class LevelQueue:
         if kind == "error":
             raise RuntimeError(f"work-queue worker failed:\n{data}")
         if kind == "early":
-            self._on_early(self.tasks[tid][0], data)
+            run, pat, _ = self.tasks[tid]
+            rf.report_pattern(self.params, pat)
+            self._on_early(run, data)
             return
         run, pat, _ = self.tasks.pop(tid)
         self.outstanding -= 1

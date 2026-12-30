@@ -377,6 +377,8 @@ def run_phase(search, end_monotonic: float, on_improvement, should_stop=None,
     through on_improvement (which keeps only strict improvements). Gives up early
     when the first NO_FIT_GIVE_UP networks hold no fit (small or irregular
     cities, where the walk's own networks suit better)."""
+    from foeopt.roads_first import report_pattern
+
     t0 = time.monotonic()
     layout = search.layout
     info = {"networks": 0, "fits": 0, "layouts": 0, "best": None, "first_s": None,
@@ -399,6 +401,8 @@ def run_phase(search, end_monotonic: float, on_improvement, should_stop=None,
         for row in results:
             if row.get("status") == "TIME":
                 break
+            pat = pats[row["idx"]]
+            report_pattern(search, pat)
             info["networks"] += 1
             if row.get("status") in ("OK", "DECOR_FAIL") or row.get("validate"):
                 info["fits"] += 1
@@ -411,7 +415,6 @@ def run_phase(search, end_monotonic: float, on_improvement, should_stop=None,
                     info["best"] = ach
                     if info["first_s"] is None:
                         info["first_s"] = round(time.monotonic() - t0, 1)
-                pat = pats[row["idx"]]
                 if record_sat is not None:
                     record_sat(len(pat.roads), ach, pat, row["pos"])
                 search.solved_networks.append((ach, row["layout"], pat))
