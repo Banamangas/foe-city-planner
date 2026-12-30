@@ -43,7 +43,7 @@ def army(buildings: list[dict], projection: dict, monuments: dict, *, castle_lev
         if is_great_building(b["cityentity_id"], b.get("type", "")):
             for e in monuments.get(entity, {}).get("effects", ()):
                 # An unfamiliar scope has no unit: great_buildings marks it partial.
-                if e["type"] not in EFFECTS or e["unit"] != "percent":
+                if e["value"] is None or e["type"] not in EFFECTS or e["unit"] != "percent":
                     continue
                 if e["multiplier"]:
                     for channel in EFFECTS[e["type"]]:

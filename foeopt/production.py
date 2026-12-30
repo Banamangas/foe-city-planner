@@ -13,7 +13,7 @@ import math
 from dataclasses import dataclass
 
 from foeopt.efficiency import BOOSTS, ERAS, ORDER
-from foeopt.great_buildings import is_great_building
+from foeopt.great_buildings import GREAT_BOOSTS, GREAT_OUTPUT, is_great_building
 from foeopt.playstyles import METRICS
 
 # Resource -> the boost that applies to it.
@@ -27,11 +27,6 @@ SNAPSHOT_KINDS = ("fp", "goods", "guild_goods", "special_goods")
 _ZERO_RATES = (0,) * len(BOOSTS)
 _METRIC_BOOSTS = {"Coin %": "coins", "Supplies %": "supplies", "Medal Boost": "medals"}
 _GOODS = {"goods": 0, "next_age_goods": 1, "prev_age_goods": -1}
-_GREAT_BOOSTS = {"money_boost": "coins", "supplies_boost": "supplies",
-                 "goods_production_boost": "goods", "special_goods_production_boost": "special_goods"}
-_GREAT_OUTPUT = {"strategy_points": "forge_points", "money": "coins", "supplies": "supplies",
-                 "medals": "medals", "clan_goods": "guild_goods", "special_goods": "special_goods",
-                 "random_goods": "goods_current", "previous_era_goods": "goods_lower"}
 # "Guild goods across three ages": the export does not say whether the value is a total.
 _UNVERIFIED_OUTPUT = {"clan_goods_extended"}
 # Wishing wells and the Castle System.
@@ -158,15 +153,19 @@ def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict
             continue
         if is_great_building(cid, b.get("type", "")):
             record = monuments.get(entity)
-            if not record or record["partial"]:
+            if not record or record.get("other_partial", record["partial"]):
                 unknown.append(entity)
             for e in record["effects"] if record else ():
+                if e["value"] is None:
+                    if e.get("gap", {}).get("direct") == "production" and entity not in unknown:
+                        unknown.append(entity)
+                    continue
                 if e["multiplier"]:
                     continue
-                if e["type"] in _GREAT_BOOSTS:
-                    give(_GREAT_BOOSTS[e["type"]], entity, e["value"])
-                elif e["category"] == "productionBonus" and e["type"] in _GREAT_OUTPUT:
-                    great[_GREAT_OUTPUT[e["type"]]] += e["value"]
+                if e["type"] in GREAT_BOOSTS:
+                    give(GREAT_BOOSTS[e["type"]], entity, e["value"])
+                elif e["category"] == "productionBonus" and e["type"] in GREAT_OUTPUT:
+                    great[GREAT_OUTPUT[e["type"]]] += e["value"]
                 elif e["type"] in _UNVERIFIED_OUTPUT and entity not in unknown:
                     unknown.append(entity)
             continue

@@ -39,6 +39,11 @@ _PAIRED = {
     "totem_drop": ("number", "percent"),
     "mysterious_shards": ("number", "percent"),
 }
+GREAT_BOOSTS = {"money_boost": "coins", "supplies_boost": "supplies",
+                "goods_production_boost": "goods", "special_goods_production_boost": "special_goods"}
+GREAT_OUTPUT = {"strategy_points": "forge_points", "money": "coins", "supplies": "supplies",
+                "medals": "medals", "clan_goods": "guild_goods", "special_goods": "special_goods",
+                "random_goods": "goods_current", "previous_era_goods": "goods_lower"}
 _TARGETS = {"all", "battleground", "guild_expedition", "guild_raids"}
 
 
@@ -70,6 +75,22 @@ def _gap(cid, level, effect):
                         return {"field": field, "reference": value}
                 break
     return {"field": field, "reference": None}
+
+
+def _direct_scope(kind, category, target, amount):
+    """Only scopes consumed by the production and army projections."""
+    if kind in _COMBAT:
+        return "combat" if category == "passiveBonus" and amount is None else None
+    if target is not None:
+        return None
+    if kind in GREAT_OUTPUT and category == "productionBonus" and amount is None:
+        return "production"
+    if kind in GREAT_BOOSTS and category == "passiveBonus":
+        if kind in _PAIRED:
+            return "production" if _integer(amount) is not None else None
+        if amount is None:
+            return "production"
+    return None
 
 
 def _effect(raw):
@@ -107,11 +128,18 @@ def _effect(raw):
                 or (amount not in (None, -1) and (not amount_unit or amount < 0
                     or (amount_unit == "percent" and amount > 100)))):
             unit = None
-    if value is None and (kind not in _POWERS or not unit):
-        return None
-    return dict(type=kind, category=category, value=value, unit=unit,
-                amount=None if amount == -1 else amount, amount_unit=amount_unit,
-                target=target, multiplier=multiplier)
+    effect = dict(type=kind, category=category, value=value, unit=unit,
+                  amount=None if amount == -1 else amount, amount_unit=amount_unit,
+                  target=target, multiplier=multiplier)
+    if value is None:
+        if not unit:
+            return None
+        if kind not in _POWERS:
+            scope = _direct_scope(kind, category, target, effect["amount"])
+            if not scope:
+                return None
+            effect["gap"] = dict(field="value", reference=None, direct=scope)
+    return effect
 
 
 def _record(entity: dict) -> dict:
@@ -130,23 +158,54 @@ def _record(entity: dict) -> dict:
                 by_key[key] = None  # a later repeat cannot resolve a conflict
             continue
         by_key[key] = effect
-        if (not effect["unit"] or effect["value"] is None
+        if (not effect["unit"] or (effect["value"] is None and "gap" not in effect)
                 or (effect["amount"] is None) != (effect["amount_unit"] is None)):
             partial = True
     effects = [effect for effect in by_key.values() if effect is not None]
     level = _integer(entity.get("level"))
     # Compare duplicates before consulting the table. Preserve both raw fields
     # and keep the import incomplete even when the missing field can be shown.
-    for effect in effects if partial else ():
+    direct = False
+    for i, effect in enumerate(effects):
+        if "gap" in effect:
+            direct = True
+            effect["gap"]["key"] = f"{entity.get('id')}:{i}"
+            continue
         kind = effect["type"]
-        if not effect["unit"] or kind not in _POWERS:
+        if not partial or not effect["unit"] or kind not in _POWERS:
             continue
         missing_value = effect["value"] is None
         missing_amount = kind in _LIMITED and effect["amount"] is None
         if missing_value != missing_amount:
             effect["gap"] = _gap(entity.get("cityentity_id"), level, effect)
+    # Keep unrelated coverage warnings when a preview fills all direct values.
     return dict(level=level, max_level=_integer(entity.get("max_level")),
-                effects=effects, partial=partial)
+                effects=effects, partial=partial or direct,
+                **({"other_partial": partial} if direct else {}))
+
+
+def corrected(records: dict, values: dict) -> dict:
+    """Apply a request to copies only. Never edit the cached upload or a reported value."""
+    if not isinstance(values, dict):
+        raise ValueError("Invalid bonus values")
+    remaining = values.copy()
+    result = records.copy()
+    for entity, record in records.items():
+        if "other_partial" not in record:
+            continue
+        effects = record["effects"].copy()
+        for i, effect in enumerate(effects):
+            key = effect.get("gap", {}).get("key")
+            if key not in remaining:
+                continue
+            n = remaining.pop(key)
+            if not _number(n) or n < 0 or (effect["unit"] == "number" and _integer(n) is None):
+                raise ValueError("Invalid bonus value")
+            effects[i] = {**effect, "value": n}
+        result[entity] = {**record, "effects": effects}
+    if remaining:
+        raise ValueError("Unknown bonus field")
+    return result
 
 
 def placed(index: dict, layout: Layout) -> dict:

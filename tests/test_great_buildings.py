@@ -312,3 +312,71 @@ def test_power_table_boundaries_and_field_order():
                     assert effect[missing] is None
                     assert effect["gap"] == {"field": missing, "reference": expected}
             start = end + 1
+
+
+def test_direct_bonus_preview_is_scoped_reversible_and_shared_by_scores(client, monkeypatch):
+    from foeopt import efficiency
+
+    doc = city()
+    doc["cityData"]["other"]["era"] = doc["currentEra"]
+    metric = efficiency.METRICS.index("goods")
+    row = ["W_TestA10", doc["currentEra"], 2, 2, False, False, [metric, 100]]
+    monkeypatch.setattr(efficiency, "active", lambda: {"rows": [row], "version": "v", "boosts": {}})
+    doc["cityData"]["a"]["bonuses"] = [
+        bonus("goods_production_boost", None),
+        bonus("random_goods", None, bonusCategory={"value": "productionBonus"}),
+        bonus("attack_boost", None, targetedFeature="all"),
+        bonus("attack_boost", None, targetedFeature="battleground", isBonusMultiplier=True),
+        bonus("attack_boost", 0, targetedFeature="guild_expedition"),
+    ]
+    del doc["cityData"]["a"]["bonuses"][1]["value"]
+    upload = client.post("/api/load?start_from=city", json=doc).get_json()
+    record = upload["great_buildings"]["9"]
+    assert record["partial"] and len(record["effects"]) == 5
+    assert "gap" not in record["effects"][-1]
+    boost, output, attack, multi = [e["gap"]["key"] for e in record["effects"][:-1]]
+    root = f"/api/cities/{upload['city_id']}"
+    url = root + "/production"
+    original = client.get(url).get_json()
+    assert original["resources"][0]["total"] == 100 and "9" in original["unknown"]
+    values = {boost: 150, output: 7}
+    body = dict(revision=upload["bonus_revision"], values=values)
+    preview = client.post(url, json=body).get_json()
+    assert preview["resources"][0]["total"] == 257 and "9" not in preview["unknown"]
+    assert preview["army"]["multipliers"] == []
+    scores = client.post(root + "/efficiency", json=body).get_json()
+    assert scores["buildings"]["10"]["stats"][4] == [metric, 250]
+    values.update({attack: 170, multi: 10})
+    totals = client.post(url + "?castle_level=11", json=body).get_json()["army"]["totals"]
+    assert {k: v["Red Attack"] for k, v in totals.items()} == {
+        "all": 200, "battleground": 220, "guild_expedition": 200, "guild_raids": 0}
+    assert client.get(url).get_json() == original
+    assert client.get(root).get_json()["payload"]["cityData"] == doc["cityData"]
+    assert client.post(url, json={**body, "values": {boost: 0, output: 0}}).get_json()["unknown"] == preview["unknown"]
+    for invalid in [[], None, {"9:4": 42}, {boost: True}, {boost: -1}, {output: 1.5},
+                    {multi: "10"}, {attack: 2**53}, {boost: 1, "other": 1}]:
+        assert client.post(url, json={**body, "values": invalid}).status_code == 400
+    doc["cityData"]["a"]["level"] += 1
+    assert client.post("/api/load?start_from=city", json=doc).get_json()["city_id"] == upload["city_id"]
+    for path in (url, root + "/efficiency"):
+        assert client.post(path, json=body).status_code == 409
+
+
+def test_direct_gaps_require_unambiguous_scopes_and_keep_other_warnings(client):
+    from foeopt import great_buildings
+
+    doc = city()
+    doc["cityData"]["a"]["bonuses"] = [
+        bonus("attack_boost", None), bonus("military_boost", None, targetedFeature="future"),
+        bonus("strategy_points", None), bonus("supplies_boost", None, amount=-1),
+        bonus("goods_production_boost", None, targetedFeature="all"),
+        bonus("random_goods", None, bonusCategory={"value": "productionBonus"}),
+        bonus("random_goods", 90, bonusCategory={"value": "productionBonus"}),
+        bonus("money_boost", None, amount=5), bonus("money", "5"),
+    ]
+    records = read(client, doc)
+    effect, = records["9"]["effects"]
+    assert effect["type"] == "money_boost"
+    preview = great_buildings.corrected(records, {effect["gap"]["key"]: 145.5})
+    assert preview["9"]["other_partial"] and preview["9"]["effects"][0]["value"] == 145.5
+    assert effect["value"] is None

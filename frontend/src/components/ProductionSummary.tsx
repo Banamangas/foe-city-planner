@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { LoadResponse } from "../types";
+import { BonusCoverage } from "./BonusCoverage";
 import { useProduction } from "../useProduction";
 import { StatLabel, StatNamesToggle } from "./StatIcon";
 import { useT, useWizardStore } from "../wizard/wizardStore";
@@ -40,6 +41,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
       {data === undefined && <p>{t("prod.loading")}</p>}
       {data === null && <p>{t("prod.unavailable")}</p>}
       {data && <>
+        <BonusCoverage city={city} scope="production" />
         {data.resources.length > 0 && <table>
           <thead><tr>
             <th scope="col">{t("prod.resource")}</th>

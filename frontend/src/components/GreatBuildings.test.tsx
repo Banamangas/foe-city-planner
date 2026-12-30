@@ -149,3 +149,31 @@ it("supports a missing relic chance with French decimals without changing the am
   expect(screen.queryByText(/Votre saisie/)).toBeNull();
   screen.getByText(/Donnée absente/);
 });
+
+it("accepts direct boosts above 100%, keeps zero and clears them on a new upload", () => {
+  const effect: GreatEffect = { ...crit, type: "military_boost", value: null,
+    gap: { field: "value", reference: null, key: "7:0", direct: "combat" } };
+  const upload = { ...city, bonus_revision: "file", great_buildings: {
+    "7": { ...city.great_buildings!["7"], partial: true, effects: [effect] },
+  } };
+  useCityStore.getState().setCity(upload);
+  render(<GreatBuildings city={upload} />);
+  fireEvent.click(screen.getByText("Arctic Orangery"));
+  function enter(value: string) {
+    fireEvent.click(screen.getByText("Enter a value from the game"));
+    fireEvent.change(screen.getByLabelText("Percentage (%)"), { target: { value } });
+    fireEvent.click(screen.getByText("Apply value"));
+  }
+  enter("175.5");
+  screen.getByText("Value · 175.5% · Your entry");
+  expect(useCityStore.getState().bonusInputs).toEqual({ revision: "file", values: { "7:0": 175.5 } });
+  enter("0");
+  screen.getByText("Value · 0% · Your entry");
+  fireEvent.click(screen.getByText("Enter a value from the game"));
+  fireEvent.click(screen.getByText("Clear my entry"));
+  expect(useCityStore.getState().bonusInputs?.values).toEqual({});
+  enter("200");
+  act(() => useCityStore.getState().setCity({ ...upload }));
+  screen.getByText("Value missing from the export");
+  expect(effect.value).toBeNull();
+});

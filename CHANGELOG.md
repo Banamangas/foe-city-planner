@@ -96,6 +96,11 @@ text, and refuses to make a release without one: add a section
   military multipliers separately and flags incomplete data. Great
   Buildings can boost other buildings’ production. Their own production
   stays unchanged and they never receive a removal score.
+- **Fill missing Great Building bonuses.** When the file identifies a
+  bonus but leaves its value blank, enter it in the list or on the map.
+  Production and army estimates update, along with scores affected by
+  production boosts. Clear an entry or reload to undo it. Your export
+  keeps its original values.
 - **Check conditional powers.** See which collections, battles or other
   actions can trigger a Great Building bonus. If one value is missing,
   the planner can suggest it from an offline level table when the other

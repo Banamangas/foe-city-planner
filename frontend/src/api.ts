@@ -1,7 +1,7 @@
 import type {
   LoadResponse, CityListItem, LayoutListItem, Improvement,
   BuildingSummary, BuildingView, RoadView, Palette, OptionsResponse,
-  CatalogEntry, EditReport, Edits, ProductionOverview, StartFrom, PopulationUpdate,
+  CatalogEntry, EditReport, Edits, ProductionOverview, StartFrom, PopulationUpdate, BonusInputs,
 } from "./types";
 import type { LayoutEntry, RepackAttempt } from "./wizard/types";
 
@@ -150,8 +150,10 @@ export async function apiSaveEdits(cityId: string, edits: Edits, preview?: strin
   });
   if (!r.ok) throw new Error("Cannot save edits");
 }
-export const apiProduction = (cityId: string, castleLevel?: number): Promise<ProductionOverview> =>
-  jsonGet(`/api/cities/${encodeURIComponent(cityId)}/production${castleLevel === undefined ? "" : "?castle_level=" + castleLevel}`);
+export function apiProduction(cityId: string, castleLevel?: number, inputs?: BonusInputs): Promise<ProductionOverview> {
+  const url = `/api/cities/${encodeURIComponent(cityId)}/production${castleLevel === undefined ? "" : "?castle_level=" + castleLevel}`;
+  return inputs ? jsonPost(url, inputs) : jsonGet(url);
+}
 export const apiStop = (jobId: string): Promise<any> => jsonPost(`/api/stop/${jobId}`, {});
 export const apiCities = (): Promise<CityListItem[]> => jsonGet("/api/cities");
 /** Desktop mode is told apart from the developer setup (where these routes are plain 404 pages)
