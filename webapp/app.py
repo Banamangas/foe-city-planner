@@ -852,7 +852,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         payload = city["payload"]
         bundle = loader._bundled_catalog()
         projection = efficiency.project(city, data, city_catalog_defs(payload), bundle, reference_ids=True)
-        return jsonify(score_production(city["buildings"], projection, data, city_monuments(city, bundle)))
+        return jsonify(score_production(city["buildings"], projection, data, city_monuments(city, bundle),
+                                        catalog=bundle))
 
     @app.get("/api/cities/<city_id>/production")
     def api_production(city_id):
@@ -873,7 +874,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         combat = army(city["buildings"], projection, monuments,
                       castle_level=int(level) if level is not None else None)
         return jsonify(metrics=projection["metrics"], army=combat,
-                       **production.overview(city["buildings"], projection, data, monuments))
+                       **production.overview(city["buildings"], projection, data, monuments, catalog=bundle))
 
     @app.get("/api/cities/<city_id>/export")
     def api_cities_export(city_id):

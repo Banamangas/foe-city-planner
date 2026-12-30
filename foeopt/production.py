@@ -1,6 +1,6 @@
 """What a city produces in a day, before and after its production boosts.
 
-Every ordinary building collects once per 24 hours, with the values of the
+Each ordinary building collects at most once per 24 hours, with the values of the
 offline statistics (random rewards count at their average). Boosts of the same
 resource add up, whoever gives them, and apply once to the base value. Great
 Buildings give boosts but never receive one, nor do the few buildings the game
@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from foeopt.efficiency import BOOSTS, ORDER
+from foeopt.efficiency import BOOSTS, ERAS, ORDER
 from foeopt.great_buildings import is_great_building
 from foeopt.playstyles import METRICS
 
@@ -49,6 +49,10 @@ def goods_bucket(era: str | None, offset: int, player: str | None) -> str:
     """The era a reward really has, seen from the player's. In the newest era of
     the game, "next era" rewards are goods of that same era."""
     age = _goods_age(era, offset)
+    return _bucket(age, player)
+
+
+def _bucket(age, player):
     if age is None or player not in ORDER:
         return "goods_unverified"
     gap = age - ORDER[player]
@@ -63,6 +67,23 @@ def boosted(base: float, percent: float) -> float:
     return math.floor(n + .5) if float(base).is_integer() else n
 
 
+DAY = 86400
+
+
+def cycle_seconds(catalog, cid, era):
+    cycles = catalog.get(cid, {}).get("cycles_v1")
+    if isinstance(cycles, dict):
+        seconds = cycles.get(era, cycles.get("AllAge"))
+        if type(seconds) is int and 0 < seconds <= 2**31 - 1:
+            return seconds
+    return None
+
+
+def cycle_days(seconds):
+    # One visit a day. Longer cycles are averaged after rounding the collection.
+    return seconds / DAY if seconds and seconds > DAY else 1
+
+
 @dataclass
 class Collections:
     percent: dict
@@ -74,6 +95,8 @@ class Collections:
     details: dict
     members: dict
     shares: dict
+    periods: dict
+    cycles_unknown: list
 
 
 def outputs(values, era, player):
@@ -81,8 +104,8 @@ def outputs(values, era, player):
     for i, n in zip(values[::2], values[1::2]):
         key = METRICS[i]
         if key in _GOODS:
-            offset = _GOODS[key]
-            yield goods_bucket(era, offset, player), _goods_age(era, offset), n
+            age = _goods_age(era, _GOODS[key])
+            yield _bucket(age, player), age, n
         elif key in RESOURCES:
             yield key, None, n
 
@@ -106,9 +129,12 @@ def exempt_from_boosts(cid):
     return any(s in cid for s in _NEVER_BOOSTED)
 
 
-def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> Collections:
+def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict, *, catalog=None) -> Collections:
     """Group ordinary rewards once by collection and reward age for both views."""
     player = projection["era"]
+    catalog = catalog or {}
+    periods, cycles_unknown = {}, []
+    producers = set()
     percent = {k: 0 for k in RESOURCES.values() if k}
     sources = {k: [] for k in percent}
     unknown, great = [], {k: 0 for k in RESOURCES}
@@ -151,48 +177,94 @@ def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict
         era, values = row["era"], row["stats"][-1]
         details[entity] = {"era": era, "stats": values}
         main = row.get("group", entity)
+        if entity == main:
+            seconds = cycle_seconds(catalog, cid, era)
+            if seconds is None:
+                cycles_unknown.append(main)
+            elif seconds != DAY:
+                details[main]["cycle_seconds"] = seconds
+                periods[main] = cycle_days(seconds)
         if exempt_from_boosts(cid):
             exempt.add(entity)
         members[main] = members.get(main, 0) + 1
         for kind, n in rates(values, data, cid, era, main != entity):
             give(kind, entity, n)
         for key, age, n in outputs(values, era, player):
+            producers.add(main)
             amounts = collections[key]
             amounts[main, age] = amounts.get((main, age), 0) + n
             # At the last age, current and next rewards share an age.
             parts = shares[key].setdefault((entity, main), {})
             parts[age] = parts.get(age, 0) + n
 
-    return Collections(percent, sources, unknown, great, collections, exempt, details, members, shares)
+    # A linked piece is collected on its head's schedule, even if it appeared first.
+    cycles_unknown = [entity for entity in cycles_unknown if entity in producers]
+    return Collections(percent, sources, unknown, great, collections, exempt, details, members, shares,
+                       periods, cycles_unknown)
 
 
-def overview(buildings: list[dict], projection: dict, data: dict, monuments: dict) -> dict:
+def _goods_detail(key, by_age, player, great, rate):
+    if great:
+        age = _goods_age(player, -1 if key == "goods_lower" else 0)
+        by_age.setdefault(age, [0, 0, 0])[2] = great
+    for age, (base, after, gb) in by_age.items():
+        era = ERAS[age] if age is not None and 0 <= age < len(ERAS) else None
+        yield dict(key=key, era=era, base=base, great=gb, total=None if rate is None else after + gb)
+
+
+def overview(buildings: list[dict], projection: dict, data: dict, monuments: dict, *, catalog=None) -> dict:
     """`projection` is foeopt.efficiency.project for the same buildings, so the
     era, the exact variant and the chain bonuses match the playstyle scores.
     `buildings` holds the same numbers per building: raw statistics (pairs of
     metric index and value), [resource, base, boosted] and the boosts it gives.
     A chain is rounded as one collection, so its members' shares are not."""
-    city = collect(buildings, projection, data, monuments)
+    city = collect(buildings, projection, data, monuments, catalog=catalog)
+    goods = []
     resources = []
     for key, kind in RESOURCES.items():
         amounts = city.amounts[key]
-        base = sum(amounts.values())
-        if not base and not city.great[key]:
+        if not amounts and not city.great[key]:
             continue
         rate = 0 if kind is None else city.percent[kind]
         if "boosts" not in data and kind in SNAPSHOT_KINDS:
             rate = None   # statistics older than boost support
-        after = None if rate is None else sum(
-            boosted(value, 0 if main in city.exempt else rate)
-            for (main, _), value in amounts.items())
+        base = after = 0
+        by_age = {}
+        # Reuse each rounded collection for the totals and the building detail.
+        # Only chains need to split a collection between several contributors.
+        rounded = {}
+        for (main, age), n in amounts.items():
+            days = city.periods.get(main, 1)
+            daily = n / days
+            value = 0 if rate is None else boosted(n, 0 if main in city.exempt else rate) / days
+            base += daily
+            after += value
+            if kind == "goods":
+                row = by_age.setdefault(age, [0, 0, 0])
+                row[0] += daily
+                row[1] += value
+            if city.members[main] == 1:
+                if main in rounded:
+                    rounded[main][1] += daily
+                    rounded[main][2] += value
+                else:
+                    rounded[main] = [key, daily, value]
+        if kind == "goods":
+            goods.extend(_goods_detail(key, by_age, projection["era"], city.great[key], rate))
         for (entity, main), parts in city.shares[key].items():
-            # A piece of a chain has no collection of its own: its share is exact.
-            own = None if rate is None else sum(
-                n * (100 + (0 if main in city.exempt else rate)) / 100 if city.members[main] > 1
-                else boosted(n, 0 if main in city.exempt else rate) for n in parts.values())
-            city.details[entity].setdefault("production", []).append([key, sum(parts.values()), own])
+            if main in rounded:
+                entry = rounded[main]
+            else:
+                # Chain members show their unrounded share of the collection.
+                daily = sum(parts.values()) / city.periods.get(main, 1)
+                entry = [key, daily, daily * (100 + (0 if main in city.exempt else rate or 0)) / 100]
+            if rate is None:
+                entry[2] = None
+            city.details[entity].setdefault("production", []).append(entry)
         resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=city.great[key],
-                              bonus=None if after is None else after - base,
-                              total=None if after is None else after + city.great[key]))
+                              bonus=None if rate is None else after - base,
+                              total=None if rate is None else after + city.great[key]))
+    goods.sort(key=lambda r: ORDER.get(r["era"], -1), reverse=True)
     return dict(era=projection["era"], resources=resources, unknown=city.unknown, buildings=city.details,
+                goods_by_era=goods, cycles_unknown=city.cycles_unknown,
                 sources={k: v for k, v in city.sources.items() if v})

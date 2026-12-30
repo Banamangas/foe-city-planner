@@ -7,6 +7,12 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **See goods by age.** Expand the daily production table in step 1 to
+  check each age, including goods from chain pieces and Great Buildings.
+- **See daily averages for slower buildings.** A weekly reward now counts
+  for one seventh of its value per day in production and playstyle scores.
+  Check the list of different or unknown collection times in step 1.
+
 - **Check road access.** In step 4, open **Show details** to see the
   largest free rectangle outlined in turquoise. Each card tells you if a
   road already reaches it, how many ordinary road squares you would need
@@ -45,7 +51,7 @@ text, and refuses to make a release without one: add a section
   production boosts and Great Buildings added in. Goods are split into your
   age, the next age and earlier ages. Linked pieces add to their main
   building and keep their own age for goods. Open the list to see which buildings
-  give you each boost. This is an estimate for one collection a day. It
+  give you each boost. This is an estimate for one visit a day. It
   leaves out happiness, allies and Blue Galaxy, and tells you which buildings
   it could not fully count.
 - **See your army bonuses.** Step 1 adds up attack and defense for your

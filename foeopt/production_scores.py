@@ -3,7 +3,8 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 
 from foeopt.playstyles import METRICS
-from foeopt.production import RESOURCES, SNAPSHOT_KINDS, boosted, collect, exempt_from_boosts, outputs, rates
+from foeopt.production import (RESOURCES, SNAPSHOT_KINDS, boosted, collect, cycle_days,
+                               cycle_seconds, exempt_from_boosts, outputs, rates)
 
 _GOODS = {"goods_current": "goods", "goods_next": "next_age_goods", "goods_lower": "prev_age_goods"}
 _INDEX = {key: METRICS.index(_GOODS.get(key, key)) for key in RESOURCES
@@ -15,29 +16,38 @@ def _pairs(values):
     return [x for i, n in sorted(values.items()) if n for x in (i, n)]
 
 
-def _credit(stats, own, indirect, preserve_goods=False):
+_PER_COLLECTION = {i for i, key in enumerate(METRICS)
+                   if key.endswith("_units") or key in ("rogues", "finish_special_production",
+                                                       "forgepoint_package", *_GOODS.values())}
+
+
+def _credit(stats, own, indirect, days, preserve_goods=False):
     # Keep the downloaded rows immutable. Only the analysis response changes.
     values = stats[4]
     result = {i: n for i, n in zip(values[::2], values[1::2]) if i not in _REPLACED
               or (preserve_goods and METRICS[i] in _GOODS.values())}
+    if days > 1:
+        for i in result.keys() & _PER_COLLECTION:
+            result[i] /= days
     result.update(own)
     for i, n in indirect.items():
         result[i] = result.get(i, 0) + n
     return [*stats[:4], _pairs(result)]
 
 
-def score_production(buildings, projection, data, monuments):
+def score_production(buildings, projection, data, monuments, *, catalog=None):
     """Replace base rewards in a fresh analysis projection with effective credits.
 
     One catalogue vote models adding one standalone copy. A placed building
     models removing it. Neither scenario changes the loaded city or its scale.
     """
-    city = collect(buildings, projection, data, monuments)
+    catalog = catalog or {}
+    city = collect(buildings, projection, data, monuments, catalog=catalog)
     rows, player = projection["buildings"], projection["era"]
     # A missing boost column cannot be interpreted as a known zero.
     missing = "boosts" not in data
     unverified = {entity for entity, _ in city.shares["goods_unverified"]}
-    partial = bool(city.unknown or unverified)
+    partial = bool(city.unknown or unverified or city.cycles_unknown)
     percent = city.percent.copy()
     if missing:
         for kind in SNAPSHOT_KINDS:
@@ -51,14 +61,14 @@ def score_production(buildings, projection, data, monuments):
         eligible[key] = Counter()
         for (main, age), base in city.amounts[key].items():
             if main not in city.exempt:
-                eligible[key][base] += 1
+                eligible[key][base] += 1 / city.periods.get(main, 1)
                 by_main[main, key].append(base)
         for (entity, main), parts in city.shares[key].items():
             for age, n in parts.items():
                 base = city.amounts[key][main, age]
                 if base:
                     # Split a rounded chain collection in proportion to each piece.
-                    total = boosted(base, 0 if main in city.exempt else rate)
+                    total = boosted(base, 0 if main in city.exempt else rate) / city.periods.get(main, 1)
                     own[entity][index] += total if n == base else total * n / base
 
     @lru_cache(maxsize=None)
@@ -85,8 +95,9 @@ def score_production(buildings, projection, data, monuments):
             if RESOURCES[key] != kind:
                 continue
             # The entire group's boosted collection is already in its own credit.
-            extra = -change(key, -removed) - sum(
-                boosted(n, rate) - boosted(n, rate - removed) for n in by_main.get((main, key), ()))
+            own_change = sum(boosted(n, rate) - boosted(n, rate - removed)
+                             for n in by_main.get((main, key), ()))
+            extra = -change(key, -removed) - own_change / city.periods.get(main, 1)
             if extra:
                 peaks[index] = max(peaks[index], abs(extra))
                 for entity, n in sources:
@@ -95,16 +106,18 @@ def score_production(buildings, projection, data, monuments):
     for entity, row in rows.items():
         if "stats" not in row:
             continue
-        row["stats"] = _credit(row["stats"], own[entity], indirect[entity], entity in unverified)
+        days = city.periods.get(row.get("group", entity), 1)
+        row["stats"] = _credit(row["stats"], own[entity], indirect[entity], days, entity in unverified)
         if indirect[entity]:
             row["indirect"] = _pairs(indirect[entity])
 
-    reference = [_catalog_credit(row, player, data, percent, change, peaks) for row in projection["reference"]]
+    reference = [_catalog_credit(row, player, data, percent, change, peaks, catalog)
+                 for row in projection["reference"]]
     return {**projection, "reference": reference, "partialProduction": partial,
             "missingBoosts": missing, "boostPeaks": {METRICS[i]: n for i, n in peaks.items() if n}}
 
 
-def _catalog_credit(row, player, data, percent, change, peaks):
+def _catalog_credit(row, player, data, percent, change, peaks, catalog):
     """What one more copy would produce and add to existing collections."""
     cid, era, *stats = row
     added = dict(rates(stats[4], data, cid, era))
@@ -112,7 +125,8 @@ def _catalog_credit(row, player, data, percent, change, peaks):
     for key, age, n in outputs(stats[4], era, player):
         if key in _INDEX:
             amounts[key, age] = amounts.get((key, age), 0) + n
-    if not amounts and not added:
+    days = cycle_days(cycle_seconds(catalog, cid, era))
+    if not amounts and not added and days == 1:
         return stats
     direct, extra = {}, {}
     exempt = exempt_from_boosts(cid)
@@ -120,11 +134,11 @@ def _catalog_credit(row, player, data, percent, change, peaks):
         kind = RESOURCES[key]
         rate = percent[kind] + added.get(kind, 0)
         index = _INDEX[key]
-        direct[index] = direct.get(index, 0) + boosted(n, 0 if exempt else rate)
+        direct[index] = direct.get(index, 0) + boosted(n, 0 if exempt else rate) / days
     if added:
         for key, index in _INDEX.items():
             delta = added.get(RESOURCES[key])
             if delta:
                 extra[index] = change(key, delta)
                 peaks[index] = max(peaks[index], abs(extra[index]))
-    return _credit(stats, direct, extra)
+    return _credit(stats, direct, extra, days)

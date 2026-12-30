@@ -72,13 +72,15 @@ export type ProductionOverview = {
   /** `percent`, `bonus` and `total` are null when the statistics do not cover the boost. */
   resources: { key: string; base: number; boost: string | null; percent: number | null;
                great: number; bonus: number | null; total: number | null }[];
+  goods_by_era?: { key: string; era: string | null; base: number; great: number; total: number | null }[];
+  cycles_unknown?: string[];
   /** Boost -> [instance id, percent] of every building that gives it. */
   sources: Record<string, [string, number][]>;
   /** Buildings whose output is missing or not verified. */
   unknown: string[];
   metrics: string[];
   /** The same numbers per building: [metric index, value, ...], [resource, base, boosted], [boost, percent]. */
-  buildings: Record<string, { era?: string; stats?: number[]; production?: [string, number, number | null][];
+  buildings: Record<string, { era?: string; cycle_seconds?: number; stats?: number[]; production?: [string, number, number | null][];
                               gives?: [string, number][] }>;
   army: {
     /** [ordinary buildings, Great Buildings], additive percentages only. */

@@ -1,6 +1,6 @@
 # FoE City Planner implementation plan through v2.0
 
-Updated 2026-12-28 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
+Updated 2026-12-30 · [Latest release](https://github.com/Banamangas/foe-city-planner/releases/latest) · [Checks](https://github.com/Banamangas/foe-city-planner/actions/workflows/checks.yml)
 
 **Goal for v2.0** — A player can import a city, describe what they own, choose a playstyle, compare feasible changes, and export a layout they can actually build. Every recommendation must account for space, roads, population, ownership and competing kit uses. Show production, boosts and population from the first step. The current road optimizer stays usable without an inventory. See [where each player request lands](#where-each-player-request-lands).
 
@@ -13,7 +13,7 @@ This file tracks product delivery. Keep optimizer experiments and prior decision
 | [v1.1.1](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.1) | Playstyle analysis and offline safeguards | Published | [#51](https://github.com/Banamangas/foe-city-planner/pull/51) |
 | [v1.1.2](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.2) | Chains, offline upgrade and one-piece comparison | Published | [#52](https://github.com/Banamangas/foe-city-planner/pull/52) |
 | v1.1.3 | Regression checks, square counts and the 24h production fix | [Tagged](https://github.com/Banamangas/foe-city-planner/releases/tag/v1.1.3) at b35ecb0 | Verify published downloads |
-| v1.2.0 | Great Buildings, population, bulk edits, boosted totals, step 1–2 views and grouped free space | Great Building inspection, population estimates, bulk additions and storage and free-space grouping merged, step 1–2 views merged, production scoring in review | v1.1.3 and game evidence |
+| v1.2.0 | Great Buildings, population, bulk edits, boosted totals, step 1–2 views and grouped free space | Great Building inspection, population checks, bulk edits, step 1–2 views, production scoring and PACK-01–08 merged. Exact goods ages and fixed cycles in review | v1.1.3 and game evidence |
 | v1.3.0 | Compare the whole edited city, groups, Allies and booster losses | Planned | City totals and validated edit preview |
 | v1.4.0 | Local inventory import, Ally roster and owned comparison | Needs sample exports | Import format and identity matching |
 | v1.5.0 | Joint allocation of buildings, upgrades and selection kits | Planned | Inventory and verified kit rules |
@@ -360,3 +360,5 @@ Baseline method — Python 3.12, Linux AMD EPYC 9V74, serialized `apply_edits` o
 | 2026-12-29 | PACK-08 | 12 attempts on 3 cities, 25 s each: repeated layouts fell from 385 of 1,185 changes to 104 of 1,739, different ones rose from 800 to 1,635. Final code, 7 paired 15 s runs: 890 to 986 (biggest area minus unusable squares), better in all 7. | Test on Windows. |
 | 2026-12-29 | PACK-05–08 review | Fixed thin-row cleanup, population checks, rankings, result retention and live snapshots. On a 421-building export with four workers and 15 s, elapsed time fell from 20.90 to 15.22 s and peak PSS from 1,857 to 634 MiB. Early stop took 0.12 s instead of 17.67 s. On a second city, all 36 sampled previews matched and three plans reopened with unchanged roads and free cells. | PACK-04 and packaged Windows smoke test. |
 | 2026-12-29 | PACK-04 | Checked the chosen rectangle against an independent shortest-path calculation on 32 exports and 1,000 generated maps. Five exports had direct access, four needed an extension and 23 had no clear route. Median city statistics took 1.22 ms versus 1.13 ms before. All previous statistics matched. | Check the packaged desktop app. Two-lane suitability remains separate. |
+| 2026-12-30 | GOODS-01, BOOST-03 | Started `codex/v1.2.0-goods-by-era` on `565d97e` after #77. Found 92 non-daily building and era rows across four IDs in the lookup. | Reconcile exact ages with the summary and compare production and scoring with native cycles. In-game collection rounding remains unconfirmed. |
+| 2026-12-30 | GOODS-01, BOOST-03, VIEW-01 | Added [goods by age and collection times](../docs/production.md) on `codex/v1.2.0-goods-by-era`. Across 33 exports, 231 age rows reconciled in 237 summary checks. Step 2 uses the same daily averages. | Refresh Building list after merge. Keep BOOST-03 open for distinguishing random and conditional rewards. Check collection rounding in game. |
