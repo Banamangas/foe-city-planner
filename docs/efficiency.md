@@ -41,6 +41,9 @@ weights. Focusing an icon with the keyboard also shows the weights.
 ## Production in a score
 
 The planner uses the [daily production rules](production.md) for both maps.
+For longer cycles it averages each rounded collection over its duration,
+including when calculating a booster's contribution to other buildings.
+Population and passive bonuses retain their full value.
 A building gets credit for its own boosted collection and the extra daily
 output it gives other buildings. The breakdown separates those amounts.
 Each extra unit earns the same points as a unit produced directly. Goods

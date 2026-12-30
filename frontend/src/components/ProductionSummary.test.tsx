@@ -61,3 +61,37 @@ it("uses local icons by default, keeps an accessible label and restores the name
   expect(label.textContent?.trim()).toBe("Forge Points");
   expect(ui.container.querySelector("th svg")).toBeTruthy();
 });
+
+it("shows exact reward ages, fractional averages and missing collection times on demand", async () => {
+  vi.spyOn(api, "apiProduction").mockResolvedValue(overview({
+    goods_by_era: [
+      { key: "goods_current", era: "ModernEra", base: 2.5, great: 7, total: 10.75 },
+      { key: "goods_lower", era: null, base: 1, great: 0, total: null },
+    ],
+    buildings: { "1": { cycle_seconds: 604800 }, "2": { cycle_seconds: 604800 } },
+    cycles_unknown: ["3"],
+  }));
+  render(<ProductionSummary city={city()} />);
+  const button = await screen.findByText("Goods by age");
+  expect(button.closest("details")!.open).toBe(false);
+  fireEvent.click(button);
+  const table = screen.getByRole("table", { name: "Goods by age" });
+  expect(table.textContent).toContain("Modern Era");
+  expect(table.textContent).toContain("Unknown era");
+  expect([...table.querySelectorAll(".prod-total")].map(e => e.textContent)).toEqual(["10.75", "?"]);
+  screen.getByText("Unverified collection times (1)");
+  screen.getByText("One collection every 7 days");
+  expect(screen.getAllByText(/Spire × 2/)).toHaveLength(2);
+});
+
+it("uses the French era and decimal separator", async () => {
+  useWizardStore.getState().setLang("fr");
+  vi.spyOn(api, "apiProduction").mockResolvedValue(overview({
+    goods_by_era: [{ key: "goods_current", era: "ModernEra", base: 1.5, great: 0, total: 1.5 }],
+  }));
+  render(<ProductionSummary city={city()} />);
+  fireEvent.click(await screen.findByText("Ressources par ère"));
+  const table = screen.getByRole("table", { name: "Ressources par ère" });
+  expect(table.textContent).toContain("Ère Moderne");
+  expect(table.textContent).toContain("1,5");
+});

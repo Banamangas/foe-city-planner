@@ -91,7 +91,8 @@ def test_bundle_offline_stages_both_or_neither(tmp_path, monkeypatch):
     src, dest = tmp_path / "source", tmp_path / "output"
     dest.mkdir()
     src.mkdir()
-    cat = {cid: {"width": 1, "length": 1, "population_v1": {"IronAge": 0}, "components": {"AllAge": {
+    cat = {cid: {"width": 1, "length": 1, "cycles_v1": {"AllAge": 86400},
+                 "population_v1": {"IronAge": 0}, "components": {"AllAge": {
         "flags": {"flags": 4}, "chain": {"chainId": "test"}}}} for cid in ("W_Main", "W_Patch")}
     (src / "catalog.json.gz").write_bytes(gzip.compress(catalog_build.canonical_bytes(cat)))
     (src / "catalog-manifest.json").write_text(json.dumps(catalog_build.manifest(cat, "v2")))
@@ -320,3 +321,18 @@ def test_first_publication_requires_boosts_and_preserves_existing_files(tmp_path
     with pytest.raises(ValueError, match="boosts"):
         build(tmp_path, fetch=without_boosts, catalog=cat)
     assert [path.read_bytes() for path in paths] == original
+
+
+@pytest.mark.parametrize("count", [None, True, 0, 2])
+def test_packaging_refuses_stale_or_incorrect_cycle_count(tmp_path, monkeypatch, count):
+    cat = {"W_Test": {"components": {"AllAge": {"flags": {"flags": 4}}},
+                      "population_v1": {"IronAge": 0}, "cycles_v1": {"IronAge": 86400}}}
+    meta = catalog_build.manifest(cat, "v")
+    meta["cycles_v1"] = count
+    path = tmp_path / "catalog.json"
+    path.write_bytes(catalog_build.canonical_bytes(cat))
+    (tmp_path / "catalog-manifest.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(catalog_store, "check_for_update", lambda: "current")
+    monkeypatch.setattr(catalog_store, "active_catalog_path", lambda: path)
+    with pytest.raises(ValueError, match="before packaging production cycles"):
+        bundle(tmp_path / "output")

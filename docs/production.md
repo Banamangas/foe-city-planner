@@ -8,9 +8,15 @@ same collections to estimate the output at stake for each building.
 
 ## How it is calculated
 
-- Every ordinary building is collected once per 24 hours. Buildings with a
-  choice of durations use their 24-hour production. Random rewards count at
-  their average.
+- Assume one visit per day. Use the 24-hour option when there is a choice.
+  A 12-hour Hedge Maze counts once per day. For a longer fixed cycle,
+  calculate the collection with boosts first, then divide by the cycle in
+  days. For example, 50 medals every seven days average 7.14 a day. That is
+  a long-run estimate. The player still collects all 50 together.
+- Random rewards count at their average. The estimate does not predict
+  the time until a building is ready. Expand the collection times in step 1
+  to see which buildings have a different cycle. Missing or conflicting
+  times are listed separately and assume one collection a day.
 - Boosts of the same resource add up, whether they come from ordinary
   buildings, connected chain pieces or Great Buildings. The sum applies once
   to each building's production, rounded to a whole amount per building.
@@ -44,6 +50,12 @@ example, "next age" goods from a building two ages behind you are still
 goods of an earlier age. In the newest age of the game, "next age" rewards
 are goods of that same age. Goods whose age cannot be established stay on
 a separate line.
+
+Open **Goods by age** in step 1 for the exact reward ages behind the
+three groups. Each line shows the ordinary base, Great Building contribution
+and daily total including boosts. Great Buildings that explicitly produce
+previous-age goods contribute to the preceding age. An unavailable age stays
+unknown. Guild and special goods have separate lines in the main table.
 
 The estimate rounds goods of each reward age separately within the same
 collection before adding earlier ages together. This rounding order still
@@ -130,5 +142,11 @@ An empty table on disk is treated as missing. The desktop build refuses
 statistics without boosts. With older statistics the app shows the base
 amounts and says that the boosts are missing. It never shows them as zero.
 
-`GET /api/cities/<id>/production` returns the overview for a loaded city.
+The Building list job keeps only cycle lengths in seconds in each definition's
+`cycles_v1` map. The manifest counts resolved component times. The desktop
+build checks that count. An older catalogue still loads with unverified times.
+The planner reads the local catalogue without additional API requests.
+
+`GET /api/cities/<id>/production` includes `goods_by_era`, `cycles_unknown`
+and `cycle_seconds` on buildings with a known non-daily schedule.
 The calculation is in [production.py](../foeopt/production.py).

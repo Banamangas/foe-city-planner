@@ -116,6 +116,35 @@ def _population(raw: dict) -> dict[str, int]:
         return {}
 
 
+def _duration(production):
+    if not isinstance(production, dict):
+        return None
+    options = production.get("options")
+    if not isinstance(options, list) or not options:
+        return None
+    seconds = [o.get("time") if isinstance(o, dict) else None for o in options]
+    if any(type(n) is not int or not 0 < n <= 2**31 - 1 for n in seconds):
+        return None
+    if len(set(seconds)) != len(seconds):
+        return None
+    selected = seconds[0] if len(seconds) == 1 else 86400
+    if selected in seconds and options[seconds.index(selected)].get("products"):
+        return selected
+    return None
+
+
+def _cycles(components):
+    # The bulk projection combines common and era-specific rewards. A single
+    # period is safe only when both components agree on the collection time.
+    cycles = {era: _duration(comp["production"]) for era, comp in components.items()
+              if isinstance(comp, dict) and "production" in comp}
+    if "AllAge" in cycles:
+        for era, seconds in cycles.items():
+            if seconds != cycles["AllAge"]:
+                cycles[era] = None
+    return cycles
+
+
 def trim(defn: dict) -> dict:
     out = {k: defn[k] for k in ("id", "name", "type", "width", "length") if k in defn}
     lvl = (defn.get("requirements") or {}).get("street_connection_level")
@@ -123,6 +152,8 @@ def trim(defn: dict) -> dict:
         out["requirements"] = {"street_connection_level": lvl}
     comps = {}
     components = defn.get("components") or {}
+    if cycles := _cycles(components):
+        out["cycles_v1"] = cycles
     all_age = _auto_upgrade(components.get("AllAge"))
     for key, comp in components.items():
         if not isinstance(comp, dict):
@@ -198,8 +229,8 @@ def build(lookup: list[dict], previous: dict, names: dict | None = None,
     # that the current lookup no longer reports.
     catalog = dict(previous)
     for cid, entry in previous.items():
-        if "population_v1" in entry:
-            catalog[cid] = {k: v for k, v in entry.items() if k != "population_v1"}
+        if "population_v1" in entry or "cycles_v1" in entry:
+            catalog[cid] = {k: v for k, v in entry.items() if k not in ("population_v1", "cycles_v1")}
     # The two original 1×1 Sentinel Outpost levels now exist only as asset
     # IDs in the lookup. Both were confirmed neutral in game. Never infer
     # other effects from shared artwork. Fresh records below take priority.
@@ -239,6 +270,11 @@ def auto_upgrade_count(catalog: dict) -> int:
                for d in catalog.values())
 
 
+def cycle_count(catalog: dict) -> int:
+    return sum(sum(n is not None for n in d["cycles_v1"].values()) for d in catalog.values()
+               if isinstance(d.get("cycles_v1"), dict))
+
+
 def population_count(catalog: dict) -> int:
     return sum(len(d["population_v1"]) for d in catalog.values()
                if isinstance(d.get("population_v1"), dict))
@@ -273,8 +309,15 @@ def sanity(new: dict, previous: dict) -> list[str]:
     if (population_count(new) < population_count(previous) * .9
             or nonzero(new) < nonzero(previous) * .9):
         problems.append("unexpected loss of population data")
+    if cycle_count(new) < cycle_count(previous) * .9:
+        problems.append("unexpected loss of production cycles")
     cat = Catalog(new)
     for cid in sorted(new):
+        cycles = new[cid].get("cycles_v1", {})
+        if not isinstance(cycles, dict) or any(
+                n is not None and (type(n) is not int or not 0 < n <= 2**31 - 1)
+                for n in cycles.values()):
+            problems.append(f"invalid production cycles: {cid}")
         values = new[cid].get("population_v1", {})
         if not isinstance(values, dict) or any(
                 not isinstance(era, str) or not era or not valid_population(n)
@@ -299,6 +342,7 @@ def manifest(catalog: dict, source_version: str | None) -> dict:
         "count": len(catalog),
         # The daily job rebuilds a published list that lacks this field.
         "auto_upgrade": auto_upgrade_count(catalog),
+        "cycles_v1": cycle_count(catalog),
         "population_version": POPULATION_VERSION,
         "population_entries": population_count(catalog),
         "sha256": hashlib.sha256(canonical_bytes(catalog)).hexdigest(),

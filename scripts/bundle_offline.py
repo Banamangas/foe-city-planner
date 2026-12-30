@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 
 from foeopt import catalog_store, efficiency
-from foeopt.catalog_build import auto_upgrade_count, population_matches
+from foeopt.catalog_build import auto_upgrade_count, cycle_count, population_matches
 from scripts.statistics_quality import verify_chains
 
 
@@ -25,6 +25,9 @@ def bundle(destination):
                 raise ValueError("Incomplete building catalog or missing automatic upgrades")
             if not population_matches(catalog, meta, for_release=True):
                 raise ValueError("Run Building list on main before packaging population data")
+            count = meta.get("cycles_v1")
+            if type(count) is not int or not count or count != cycle_count(catalog):
+                raise ValueError("Run Building list on main before packaging production cycles")
             stats_meta = efficiency.fetch_manifest()
             if stats_meta.get("chain_version") != 1:
                 raise ValueError("Run Building list on main before packaging chain statistics")

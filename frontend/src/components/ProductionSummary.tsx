@@ -10,13 +10,23 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
   const t = useT();
   const lang = useWizardStore((s) => s.lang);
   const format = useMemo(() => {
-    const whole = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 });
+    const regular = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
     const short = new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 });
-    return (n: number) => (Math.abs(n) >= 1e6 ? short : whole).format(n);
+    return (n: number) => (Math.abs(n) >= 1e6 ? short : regular).format(n);
   }, [lang]);
   const percent = useMemo(() => new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 2 }), [lang]);
   const data = useProduction(city);
   const byId = useMemo(() => new Map(city.buildings.map((b) => [String(b.entity_id), b.name])), [city]);
+  const periods = useMemo(() => {
+    const groups = new Map<number, string[]>();
+    for (const [id, item] of Object.entries(data?.buildings ?? {})) {
+      const seconds = item.cycle_seconds;
+      if (!seconds) continue;
+      if (!groups.has(seconds)) groups.set(seconds, []);
+      groups.get(seconds)!.push(id);
+    }
+    return [...groups].sort(([a], [b]) => a - b);
+  }, [data]);
   /** Names with their number of copies, the most frequent first. */
   const count = (ids: string[]) => {
     const n = new Map<string, number>();
@@ -52,6 +62,41 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
             ))}
           </tbody>
         </table>}
+        {!!data.goods_by_era?.length && <details>
+          <summary>{t("prod.byEra")}</summary>
+          <table aria-label={t("prod.byEra")}>
+            <thead><tr>
+              <th scope="col">{t("prod.rewardEra")}</th>
+              <th scope="col">{t("prod.base")}</th>
+              <th scope="col">{t("prod.great")}</th>
+              <th scope="col">{t("prod.total")}</th>
+            </tr></thead>
+            <tbody>{data.goods_by_era.map((r) => (
+              <tr key={r.key + r.era}>
+                <th scope="row">{r.era ? t("ea.era." + r.era) : t("ea.missingEra")}
+                  <small>{t("prod." + r.key)}</small>
+                </th>
+                <td data-label={t("prod.base")}>{format(r.base)}</td>
+                <td data-label={t("prod.great")}>{r.great ? format(r.great) : "—"}</td>
+                <td data-label={t("prod.total")} className="prod-total">{r.total === null ? "?" : format(r.total)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </details>}
+        {periods.length > 0 && <details>
+          <summary>{t("prod.cycles")}</summary>
+          <ul>{periods.map(([seconds, ids]) => <li key={seconds}>
+            <strong>{seconds % 86400 === 0
+              ? t("prod.days", { days: seconds / 86400 })
+              : t(seconds > 86400 ? "prod.long" : "prod.short", { hours: format(seconds / 3600) })}</strong>
+            {" · "}{count(ids).map(([name, n]) => n > 1 ? name + " × " + n : name).join(", ")}
+          </li>)}</ul>
+        </details>}
+        {!!data.cycles_unknown?.length && <details>
+          <summary className="prod-warning">{t("prod.cycleUnknown", { n: data.cycles_unknown.length })}</summary>
+          <p>{t("prod.cycleFallback")}</p>
+          <ul>{count(data.cycles_unknown).map(([name, n]) => <li key={name}>{name}{n > 1 && ` × ${n}`}</li>)}</ul>
+        </details>}
         {data.resources.some((r) => r.percent === null) && <p className="prod-warning">{t("prod.noBoosts")}</p>}
         {Object.keys(data.sources).length > 0 && (
           <details>
