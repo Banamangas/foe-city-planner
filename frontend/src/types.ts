@@ -155,10 +155,13 @@ export type CityScreen = {
   building_area: number;
 };
 
+export type BonusInputs = { revision: string; values: Record<string, number> };
+
 export type GreatEffect = {
   type: string; category: "productionBonus" | "passiveBonus";
   value: number | null; unit: "number" | "percent" | null;
-  gap?: { field: "value" | "amount"; reference: number | null };
+  gap?: { field: "value" | "amount"; reference: number | null;
+    direct?: "production" | "combat"; key?: string };
   amount: number | null; amount_unit: "number" | "percent" | null;
   target: string | null; multiplier: boolean;
 };
@@ -180,6 +183,7 @@ export type LoadResponse = {
   /** Most copies of one building the server accepts. */
   max_add_count?: number;
   start_from?: StartFrom;
+  bonus_revision?: string;
   great_buildings?: Record<string, GreatBuilding>;
   expansions?: Expansions | null;
   city_id: string;

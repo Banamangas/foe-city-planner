@@ -362,3 +362,19 @@ it("shows indirect impact and exact resource weights on focus and after edits", 
   fireEvent.change(screen.getByRole("spinbutton", { name: "FPs" }), { target: { value: "0" } });
   within(region.getByText("Ignored").parentElement!).getByRole("button", { name: /Boost given.*Forge Points/i });
 });
+
+it("refreshes the score snapshot with current bonus entries and keeps local choices", async () => {
+  useCityStore.getState().setCity(city);
+  render(<OpenAnalysis />);
+  await screen.findByText("2 of 3 buildings scored");
+  fireEvent.change(screen.getByLabelText("Compare with"), { target: { value: "city" } });
+  fireEvent.change(screen.getByLabelText("Rank by"), { target: { value: "total" } });
+  const bonusInputs = { revision: "rev", values: { "7:0": 123 } };
+  act(() => useCityStore.setState({ bonusInputs }));
+  expect(screen.queryByText("2 of 3 buildings scored")).toBeNull();
+  await screen.findByText("2 of 3 buildings scored");
+  expect(request).toHaveBeenLastCalledWith("/api/cities/example/efficiency",
+    expect.objectContaining({ method: "POST", body: JSON.stringify(bonusInputs) }));
+  expect((screen.getByLabelText("Rank by") as HTMLSelectElement).value).toBe("total");
+  expect((screen.getByLabelText("Compare with") as HTMLSelectElement).value).toBe("city");
+});

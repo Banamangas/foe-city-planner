@@ -374,6 +374,8 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             "buildings": [{**row, **copies[row["entity_id"]]} for row in
                           (_buildings_summary(layout, catalog, lang) if lang else buildings)],
             "great_buildings": monuments,
+            **({"bonus_revision": _city_hash(payload)}
+               if any("other_partial" in m for m in monuments.values()) else {}),
             "expansions": expansions(data),
             **_population_state(city_id, revision, effects, inputs),
             "max_add_count": MAX_ADD_COUNT,
@@ -882,12 +884,25 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
 
     def city_monuments(city, bundle):
         saved = _cached_effects(city, bundle)
-        if saved:
-            return saved.monuments
         payload = city["payload"]
-        return great_buildings.placed(loader.index_sources(payload), load_layout_from_dict(payload))
+        records = saved.monuments if saved else great_buildings.placed(
+            loader.index_sources(payload), load_layout_from_dict(payload))
+        if request.method != "POST":
+            return records, None
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) != {"revision", "values"}:
+            return None, (jsonify(error="Invalid bonus preview"), 400)
+        # City IDs omit bonus changes. Population confirmations can change the
+        # cache revision without changing this upload, so check the payload.
+        if body["revision"] != _city_hash(json.dumps(payload).encode()):
+            return None, (jsonify(error="stale_upload"), 409)
+        try:
+            return great_buildings.corrected(records, body["values"]), None
+        except ValueError as exc:
+            return None, (jsonify(error=str(exc)), 400)
 
     @app.get("/api/cities/<city_id>/efficiency")
+    @app.post("/api/cities/<city_id>/efficiency")
     def api_efficiency(city_id):
         city = cache.get_city(city_id)
         if city is None:
@@ -897,11 +912,14 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return jsonify(error="no_statistics"), 503
         payload = city["payload"]
         bundle = loader._bundled_catalog()
+        monuments, error = city_monuments(city, bundle)
+        if error:
+            return error
         projection = efficiency.project(city, data, city_catalog_defs(payload), bundle, reference_ids=True)
-        return jsonify(score_production(city["buildings"], projection, data, city_monuments(city, bundle),
-                                        catalog=bundle))
+        return jsonify(score_production(city["buildings"], projection, data, monuments, catalog=bundle))
 
     @app.get("/api/cities/<city_id>/production")
+    @app.post("/api/cities/<city_id>/production")
     def api_production(city_id):
         # The selection belongs to this view only, never the cached upload.
         level = request.args.get("castle_level")
@@ -915,7 +933,9 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             return jsonify(error="no_statistics"), 503
         payload = city["payload"]
         bundle = loader._bundled_catalog()
-        monuments = city_monuments(city, bundle)
+        monuments, error = city_monuments(city, bundle)
+        if error:
+            return error
         projection = efficiency.project(city, data, city_catalog_defs(payload), bundle)
         combat = army(city["buildings"], projection, monuments,
                       castle_level=int(level) if level is not None else None)

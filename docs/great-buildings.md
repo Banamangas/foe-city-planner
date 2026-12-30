@@ -27,6 +27,37 @@ The road solver receives the same geometry as before.
   No effective combat multiplier, population balance or boosted production is
   calculated here. No effects are inferred from a maximum level or a nearby row.
 
+## Missing production and army bonuses
+
+Open a Great Building in the step 1 list or on the step 2 map. If the file
+identifies an active bonus but omits its value, choose **Enter a value from
+the game**. Use whole numbers for production and percentages for boosts.
+A boost can exceed 100%. A reported zero already counts as a value.
+
+**Your entry** applies only to that instance. Production boosts update
+eligible buildings and their playstyle scores. A Great Building’s own
+production stays unboosted. Army bonuses and multipliers affect the
+estimated totals for their modes. They do not change removal scores.
+Each overview counts entered and omitted values separately. The import
+warning still describes the original file. **Clear my entry** or loading
+a city again removes the correction. Saving and exporting keep the original
+bonus data.
+
+The planner offers this field only for supported resources, boosts and
+army channels. It needs an explicit target for army bonuses and a known
+collection count for paired coin and supply boosts. Conflicting duplicates,
+unrecognized targets and ambiguous multi-age guild goods stay unresolved.
+
+### Preview requests
+
+For eligible gaps, the load response supplies a `bonus_revision` for the
+upload and a `gap.key` for each editable value. Send the revision as
+`revision` and the complete map of entries as `values` in a JSON POST to
+`/api/cities/<city_id>/production` or `/api/cities/<city_id>/efficiency`.
+Use the returned keys as opaque identifiers. The server rejects stale
+uploads (409) and invalid values or unknown keys (400). Both endpoints
+still accept GET for the original city. No correction is stored on the server.
+
 ## Conditional powers
 
 Open a Great Building in step 1 or select it on the step 2 map. The

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ArmyMode, LoadResponse } from "../types";
+import { BonusCoverage } from "./BonusCoverage";
 import { useProduction } from "../useProduction";
 import { useT, useWizardStore } from "../wizard/wizardStore";
 import { StatLabel, effectIcon } from "./StatIcon";
@@ -49,6 +50,7 @@ export function ArmySummary({ city }: { city: LoadResponse }) {
         })}</span>
       </label>
       {!army ? <p role="status">{t(data === null ? "prod.unavailable" : "prod.loading")}</p> : <>
+      <BonusCoverage city={city} scope="combat" />
       <table>
         <thead><tr>
           <th scope="col">{t("army.bonus")}</th>

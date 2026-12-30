@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { LoadResponse } from "../types";
+import { useBonusInputs } from "../stores/cityStore";
+import type { BonusInputs, LoadResponse } from "../types";
 import { useWizardStore } from "../wizard/wizardStore";
 import { rank, type Metric, type Scope, type Snapshot, type Weights } from "./score";
 
@@ -26,12 +27,13 @@ type Selection = {
   metric: Metric;
 };
 
-type Session = Selection & { city: LoadResponse; data: Snapshot };
+type Session = Selection & { city: LoadResponse; inputs?: BonusInputs; data: Snapshot };
 
 /** One on-demand local snapshot for the editable map and its analysis dialog.
  * Use upload identity as well as city_id. Re-imports can have different eras
  * even if all the building positions (and hence the city_id) stay the same. */
 export function useAnalysis(city: LoadResponse | null) {
+  const inputs = useBonusInputs(city);
   const [attempt, setAttempt] = useState(0);
   const [session, setSession] = useState<Session>();
   const [failure, setFailure] = useState<{ city: LoadResponse; key: string }>();
@@ -39,25 +41,28 @@ export function useAnalysis(city: LoadResponse | null) {
   const fmt = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }).format, [lang]);
 
   useEffect(() => {
-    setSession(undefined);
+    setSession(prev => prev?.city === city ? prev : undefined);
     setFailure(undefined);
     if (!city || !attempt) return;
     const controller = new AbortController();
-    fetch("/api/cities/" + encodeURIComponent(city.city_id) + "/efficiency", { signal: controller.signal })
+    fetch("/api/cities/" + encodeURIComponent(city.city_id) + "/efficiency", {
+      signal: controller.signal,
+      ...(inputs && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(inputs) }),
+    })
       .then(async response => {
         if (!response.ok) throw new Error(response.status === 503 ? "ea.unavailable" : "ea.failed");
         const data: Snapshot = await response.json();
-        if (!controller.signal.aborted) setSession({
-          city, data, ...preferences(data), scope: data.reference.length ? "catalog" : "city", metric: "efficiency",
-        });
+        if (!controller.signal.aborted) setSession(prev => prev?.city === city
+          ? { ...prev, inputs, data }
+          : { city, inputs, data, ...preferences(data), scope: data.reference.length ? "catalog" : "city", metric: "efficiency" });
       }).catch(e => {
         if (!controller.signal.aborted) setFailure({ city, key: e.message === "ea.unavailable" ? e.message : "ea.failed" });
       });
     return () => controller.abort();
-  }, [city, attempt]);
+  }, [city, inputs, attempt]);
 
   const result = useMemo(() => {
-    if (!session || session.city !== city) return;
+    if (!session || session.city !== city || session.inputs !== inputs) return;
     const { data, preset, custom, scope, metric } = session;
     const weights = custom[preset] ?? data.presets[preset].weights;
     // Keep percentiles stable while selecting removals. Only the original
@@ -67,7 +72,7 @@ export function useAnalysis(city: LoadResponse | null) {
       setSession(prev => prev && { ...prev, ...next });
     }
     return { ...session, weights, ...ranked, change };
-  }, [city, session]);
+  }, [city, inputs, session]);
 
   const preset = result?.preset, custom = result?.custom;
   useEffect(() => {

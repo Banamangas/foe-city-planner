@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type {
-  LoadResponse, BuildingSummary, Improvement, RoadView, BuildingView, Edits, EditReport, PopulationUpdate, GreatEffect,
+  LoadResponse, BuildingSummary, Improvement, RoadView, BuildingView, Edits, EditReport, PopulationUpdate, GreatEffect, BonusInputs,
 } from "../types";
 import { improvementToView } from "../api";
 import { normalizeEdits, withAdded } from "../edits";
@@ -28,7 +28,8 @@ type ViewMode = "current" | "optimized";
 type CityState = {
   city: LoadResponse | null;
   // Keep the upload identity stable for production, castle level and the maps.
-  // Keyed by the imported effect object, shared by list and map inspection.
+  bonusInputs?: BonusInputs;
+  // Conditional powers only, shared by list and map inspection.
   powerValues: Map<GreatEffect, number>;
   populationUpdate: PopulationUpdate | null;
   populationPending: boolean;
@@ -84,6 +85,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   setEditReport: (report, error = "") => set({ editReport: report, editError: error }),
   setCity: (resp) =>
     set({
+      bonusInputs: resp.bonus_revision ? { revision: resp.bonus_revision, values: {} } : undefined,
       city: resp, powerValues: new Map(), populationUpdate: null, populationPending: false,
       edits: normalizeEdits(resp.edits),
       editHistory: [],
@@ -117,8 +119,13 @@ export const useCityStore = create<CityState>((set, get) => ({
   setViewMode: (mode) => set({ viewMode: mode }),
   reset: () =>
     set({
-      city: null, powerValues: new Map(), populationUpdate: null, populationPending: false, summaryById: new Map(), optimized: null, optimizedRaw: null,
+      city: null, bonusInputs: undefined, powerValues: new Map(), populationUpdate: null, populationPending: false,
+      summaryById: new Map(), optimized: null, optimizedRaw: null,
       job: null, viewMode: "current", edits: normalizeEdits(null), editReport: null,
       editError: "", editHistory: [],
     }),
 }));
+
+export function useBonusInputs(city: LoadResponse | null) {
+  return useCityStore(s => s.city === city ? s.bonusInputs : undefined);
+}

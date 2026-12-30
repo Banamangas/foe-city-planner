@@ -30,24 +30,32 @@ function isPower(e: GreatEffect) {
   return e.unit && !e.multiplier && e.category === "passiveBonus" && Object.hasOwn(powers, e.type);
 }
 
-function PowerInput({ effect, field, entered }: {
+function BonusInput({ effect, field, entered }: {
   effect: GreatEffect; field: "amount" | "value"; entered?: number;
 }) {
   const t = useT();
   const [text, setText] = useState(String(entered ?? ""));
   const [invalid, setInvalid] = useState(false);
   const percent = (field === "amount" ? effect.amount_unit : effect.unit) === "percent";
+  const key = effect.gap?.key;
   const label = t(percent ? "gb.percentField" : "gb.numberField");
   const save = (reset: boolean) => {
     const raw = text.trim().replace(",", ".");
     const n = Number(raw);
-    const valid = percent ? /^\d+(?:\.\d+)?$/.test(raw) && n <= 100
+    const valid = percent ? /^\d+(?:\.\d+)?$/.test(raw) && n <= (key ? Number.MAX_SAFE_INTEGER : 100)
       : /^\d+$/.test(raw) && Number.isSafeInteger(n);
     if (!reset && !valid) {
       setInvalid(true);
       return;
     }
     useCityStore.setState(s => {
+      if (key) {
+        if (!s.bonusInputs) return s;
+        const values = { ...s.bonusInputs.values };
+        if (reset) delete values[key];
+        else values[key] = n;
+        return { bonusInputs: { ...s.bonusInputs, values } };
+      }
       const powerValues = new Map(s.powerValues);
       if (reset) powerValues.delete(effect);
       else powerValues.set(effect, n);
@@ -56,12 +64,12 @@ function PowerInput({ effect, field, entered }: {
   };
   return <details className="gb-entry">
     <summary>{t("gb.correct")}</summary>
-    <p>{t("gb.local")}</p>
+    <p>{key && t("gb.recalculate") + " "}{t("gb.local")}</p>
     <label>{label}
       <input type="text" inputMode={percent ? "decimal" : "numeric"} value={text} aria-invalid={invalid}
         onChange={e => { setText(e.target.value); setInvalid(false); }} />
     </label>
-    {invalid && <p role="alert" className="gb-warning">{t(percent ? "gb.percentError" : "gb.numberError")}</p>}
+    {invalid && <p role="alert" className="gb-warning">{t(!percent ? "gb.numberError" : key ? "gb.boostError" : "gb.percentError")}</p>}
     <button type="button" onClick={() => save(false)}>{t("gb.apply")}</button>
     {entered !== undefined && <button type="button" onClick={() => save(true)}>{t("gb.clear")}</button>}
   </details>;
@@ -69,7 +77,7 @@ function PowerInput({ effect, field, entered }: {
 
 function Effect({ effect, quantity, t }: { effect: GreatEffect; quantity: Quantity; t: T }) {
   const { type, unit, amount_unit, multiplier, target, category, gap } = effect;
-  const entered = useCityStore(s => s.powerValues.get(effect));
+  const entered = useCityStore(s => gap?.key ? s.bonusInputs?.values[gap.key] : s.powerValues.get(effect));
   const supplied = entered ?? gap?.reference ?? null;
   const value = gap?.field === "value" ? supplied : effect.value;
   const amount = gap?.field === "amount" ? supplied : effect.amount;
@@ -95,13 +103,13 @@ function Effect({ effect, quantity, t }: { effect: GreatEffect; quantity: Quanti
           { n: quantity(amount, amount_unit) })}</>}
         {!unit && <> · {t("gb.unknown")}</>}
       </div>
-      {conditional && gap && <>
+      {gap && (conditional || gap.direct) && <>
         <p className="gb-origin">{t(entered !== undefined ? "gb.entered" :
           gap.reference !== null ? "gb.reference" : "gb.unreported", {
             field: t(gap.field === "value" ? "gb.mainValue" : amount_unit === "percent" ? "gb.probability" : "gb.count"),
             n: quantity(supplied, gap.field === "value" ? unit : amount_unit),
           })}</p>
-        <PowerInput key={entered ?? "empty"} effect={effect} field={gap.field} entered={entered} />
+        <BonusInput key={entered ?? "empty"} effect={effect} field={gap.field} entered={entered} />
       </>}
     </li>
   );
