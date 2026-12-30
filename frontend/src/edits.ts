@@ -31,6 +31,14 @@ export function parseCount(text: string, max: number): number | null {
   return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : null;
 }
 
+/** A blank field leaves the effect unknown. An invalid entry must be corrected. */
+export function parsePopulation(value: string) {
+  const text = value.trim().replace(/^−/, "-");
+  if (!text) return null;
+  if (!/^[+-]?[0-9]+$/.test(text) || Math.abs(Number(text)) > 2147483647) return NaN;
+  return Number(text);
+}
+
 export const isEmptyEdits = (e: Edits): boolean => e.remove.length === 0 && e.add.length === 0 && !Object.keys(e.relink ?? {}).length;
 
 export const isGreatBuilding = (b: Pick<BuildingSummary, "type" | "cityentity_id">) =>
@@ -116,10 +124,11 @@ export function catalogAdd(entry: CatalogEntry, count: number, linkTo?: number):
 }
 
 export function customAdd(
-  width: number, length: number, needsRoad: boolean, name: string, count: number,
+  width: number, length: number, needsRoad: boolean, name: string, count: number, population: number | null = null,
 ): AddSpec {
   return {
     width, length, needs_road: needsRoad, name: name.trim() || undefined, count,
+    ...(population === null ? {} : { custom_population: population }),
     label: name.trim() || `Custom ${width}x${length}`, size: `${width}x${length}`,
   };
 }
@@ -143,7 +152,9 @@ export function copiesLeft(edits: Edits, spec: AddSpec, max: number): number {
 
 /** Adds `spec.count` copies, to the row already planned for the same building when there is one. */
 export function addCopies(edits: Edits, spec: AddSpec): Edits {
-  const i = edits.add.findIndex((a) => limitKey(a) === limitKey(spec) && a.name === spec.name);
+  // Different effects need separate rows but still share the same quantity limit.
+  const i = edits.add.findIndex((a) => limitKey(a) === limitKey(spec) && a.name === spec.name
+    && a.custom_population === spec.custom_population);
   return i < 0 ? { ...edits, add: [...edits.add, spec] } : setCopies(edits, i, edits.add[i].count + spec.count);
 }
 

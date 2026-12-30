@@ -20,6 +20,8 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
   const before = plan?.before ?? (update ?? city).population;
   if (!before) return null;
 
+  const custom = report?.added?.filter(b => b.cityentity_id === "custom");
+  const manual = inputs?.confirmed_at || custom?.some(b => b.custom_population != null);
   const missing = new Set([...before.unknown, ...(plan?.after.unknown ?? [])]);
   const names = new Map<string, number>();
   if (missing.size) {
@@ -51,7 +53,7 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
     <section className="population-summary" aria-label={t("population.title")}>
       <header>
         <strong>{t("population.title")}</strong>
-        <span>{t(inputs?.confirmed_at ? "population.manual" : "population.estimate")}</span>
+        <span>{t(manual ? "population.manual" : "population.estimate")}</span>
       </header>
       <dl>
         {rows.map(({ label, value, signed }) => (
@@ -76,6 +78,7 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
           ))}</ul>
         </details>
       )}
+      {!!custom?.length && <p>{t("population.customExport")}</p>}
       {inputs?.confirmed_at && <p>{t(inputs.free === null ? "population.amended" : "population.anchored", {
         time: new Date(inputs.confirmed_at).toLocaleString(lang),
       })}</p>}

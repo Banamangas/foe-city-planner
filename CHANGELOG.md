@@ -45,6 +45,10 @@ text, and refuses to make a release without one: add a section
   your city, enter the available population shown in the game before
   edits, or fill in what individual buildings provide or need. You can
   clear your values without losing your edits.
+- **Set population for custom buildings.** In advanced mode, enter how
+  many people each copy provides or needs when adding a building by size.
+  You can change that value in the planned list. Forge Hammer leaves out
+  these placeholders, so the planner checks the exported balance separately.
 - **Avoid running short of people.** You can save and undo changes even
   when you need more people. The planner stops optimization and export
   if it finds a shortage. Exactly zero is fine. For independent changes,

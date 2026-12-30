@@ -99,3 +99,11 @@ it("shows which building to store first when the final balance is zero", () => {
     "Store Workshop (+10)", "Store House (−40)",
   ]);
 });
+
+it("identifies manual zero and explains that size-only additions are left out of export", () => {
+  const report = preview({ ...start, total: 4 }, 0, 0);
+  report.added = [{ cityentity_id: "custom", custom_population: 0 }] as EditReport["added"];
+  render(<PopulationSummary city={city} hasEdits report={report} />);
+  screen.getByText("Includes your values");
+  screen.getByText(/Forge Hammer leaves out custom sizes/);
+});

@@ -1,15 +1,9 @@
+import { parsePopulation } from "../edits";
 import { useState } from "react";
 import { apiConfirmPopulation, RefusedError } from "../api";
 import { useCityStore } from "../stores/cityStore";
 import type { LoadResponse, PopulationInputs } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
-
-function integer(value: string) {
-  const text = value.trim().replace(/^−/, "-");
-  if (!text) return null;
-  if (!/^[+-]?[0-9]+$/.test(text) || Math.abs(Number(text)) > 2147483647) return NaN;
-  return Number(text);
-}
 
 export function PopulationEditor({ city, inputs }: { city: LoadResponse; inputs: PopulationInputs }) {
   const t = useT();
@@ -25,10 +19,10 @@ export function PopulationEditor({ city, inputs }: { city: LoadResponse; inputs:
   async function save(clear: boolean) {
     const current = useCityStore.getState();
     if (current.city !== city || current.populationPending) return;
-    const start = clear ? null : integer(free);
+    const start = clear ? null : parsePopulation(free);
     const effects: Record<string, number> = {};
     if (!clear) for (const [id, text] of Object.entries(values)) {
-      const n = integer(text);
+      const n = parsePopulation(text);
       if (n !== null) effects[id] = n;
     }
     if (Number.isNaN(start) || Object.values(effects).some(Number.isNaN)) {

@@ -138,8 +138,11 @@ def preview(data: dict, placed, report: dict, cat: Catalog, *, inputs=None) -> d
         cid = b["cityentity_id"]
         # Forge Hammer exports additions at the player's era.
         n = None
-        if (not is_great_building(cid, cat.entity_type(cid))
-                and cat.size(cid) == (b["width"], b["length"])):
+        if cid == "custom":
+            # Size-only placeholders never inherit effects from the catalogue.
+            n = b.get("custom_population")
+        elif (not is_great_building(cid, cat.entity_type(cid))
+              and cat.size(cid) == (b["width"], b["length"])):
             n = cat.population(cid, current)
         kept.append((str(b["entity_id"]), n))
         changes.append((str(b["entity_id"]), False, n))

@@ -2,14 +2,14 @@ import { PopulationSummary } from "./PopulationSummary";
 import { PreviewStatus, useEditPreview } from "./EditPreview";
 import { SpaceSummary } from "./SpaceSummary";
 import { BuildingPicture } from "./BuildingPicture";
-import { PlannedCopies, useMaxCopies } from "./PlannedCopies";
+import { CustomPopulationField, PlannedCopies, useMaxCopies } from "./PlannedCopies";
 import { StoreCopiesButton } from "./StoreCopiesDialog";
 import { useEffect, useMemo, useState } from "react";
 import { useCityStore } from "../stores/cityStore";
 import { apiCatalog } from "../api";
 import {
   addCopies, catalogAdd, chainMains, chainNotices, copiesLeft, customAdd, isEmptyEdits,
-  isPatch, parseCount, setRelink, setRemoved,
+  isPatch, parseCount, parsePopulation, setRelink, setRemoved,
 } from "../edits";
 import { useT } from "../wizard/wizardStore";
 import type { AddSpec, CatalogEntry } from "../types";
@@ -121,7 +121,7 @@ function AddBuildings() {
   const [picked, setPicked] = useState<CatalogEntry | null>(null);
   const [count, setCount] = useState("1");
   const [linkTo, setLinkTo] = useState("");
-  const [custom, setCustom] = useState({ w: "2", l: "2", road: false, name: "" });
+  const [custom, setCustom] = useState({ w: "2", l: "2", road: false, name: "", population: "" });
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -170,7 +170,11 @@ function AddBuildings() {
   const addCustom = () => {
     const w = parseCount(custom.w, 20), l = parseCount(custom.l, 20);
     if (w === null || l === null) { setErr("Size must be whole numbers, 1..20 x 1..20"); return; }
-    add((n) => customAdd(w, l, custom.road, custom.name, n));
+    const population = parsePopulation(custom.population);
+    if (Number.isNaN(population)) { setErr(t("population.invalid")); return; }
+    if (add((n) => customAdd(w, l, custom.road, custom.name, n, population))) {
+      setCustom({ ...custom, population: "" });
+    }
   };
 
   return (
@@ -235,6 +239,8 @@ function AddBuildings() {
         <label className="row"><input type="checkbox" checked={custom.road}
           onChange={(e) => setCustom({ ...custom, road: e.target.checked })} />road</label>
       </div>
+      <CustomPopulationField value={custom.population}
+        onChange={population => setCustom({ ...custom, population })} />
       <div className="row">
         <input placeholder="name (optional)" value={custom.name}
           onChange={(e) => setCustom({ ...custom, name: e.target.value })} />

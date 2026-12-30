@@ -157,3 +157,42 @@ it("limits the advanced shortcut to the shown era and keeps other selections", (
   fireEvent.click(screen.getAllByTitle("keep all 3 of this type · IronAge")[1]);
   expect(store().edits.remove).toEqual([4]);
 });
+
+it("adds signed population per custom copy and refuses invalid numbers before preview", () => {
+  store().setCity(city({ edits: null }));
+  render(<EditsPanel />);
+  fireEvent.click(screen.getByText("Add buildings"));
+  type("Copies to add", "3");
+  type("Population per copy", "2.5");
+  fireEvent.click(screen.getByText("Add"));
+  expect(store().edits.add).toHaveLength(0);
+  screen.getByText(/Use whole numbers/);
+  type("Population per copy", "−10");
+  fireEvent.click(screen.getByText("Add"));
+  expect(store().edits.add[0]).toMatchObject({ count: 3, custom_population: -10 });
+  expect(screen.getByText(/Population per copy · -10/)).toBeTruthy();
+});
+
+for (const Editor of [BuildingsStep, EditsPanel]) {
+  it(Editor.name + ": sets, clears and undoes the population of a restored size-only row", () => {
+    store().setCity(city({ edits: { remove: [], add: [{ width: 1, length: 1, count: 3 }] } }));
+    render(<Editor />);
+    const apply = (value: string) => {
+      const row = within(screen.getByText(/Population per copy ·/).parentElement!);
+      fireEvent.click(row.getByText(/Population per copy ·/));
+      fireEvent.change(row.getByLabelText("Population per copy"), { target: { value } });
+      fireEvent.click(row.getByText("Apply to all copies"));
+    };
+    apply("+18");
+    expect(store().edits.add[0]).toMatchObject({ count: 3, custom_population: 18 });
+    apply("0");
+    expect(store().edits.add[0].custom_population).toBe(0);
+    apply("");
+    expect(store().edits.add[0]).not.toHaveProperty("custom_population");
+    fireEvent.click(screen.getByText("Undo last change"));
+    expect(store().edits.add[0].custom_population).toBe(0);
+    apply("1e4");
+    expect(store().edits.add[0].custom_population).toBe(0);
+    expect(screen.getByRole("alert").textContent).toContain("whole numbers");
+  });
+}

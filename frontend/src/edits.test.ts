@@ -217,3 +217,16 @@ it("defaults missing legacy counts to one just like the server", () => {
   const draft = normalizeEdits({ remove: [], add: [{ cityentity_id: "FIELD" }] } as unknown as Edits);
   expect(draft.add[0].count).toBe(1);
 });
+
+it("keeps different custom effects separate under one shared shape limit", () => {
+  let edits = emptyEdits();
+  for (const n of [null, 0, 15, -20, 15]) {
+    edits = addCopies(edits, customAdd(1, 1, false, "Hut", 100, n));
+  }
+  expect(edits.add.map(a => [a.count, a.custom_population])).toEqual([
+    [100, undefined], [100, 0], [200, 15], [100, -20],
+  ]);
+  expect(copiesLeft(edits, customAdd(1, 1, false, "Other", 1, -3), 999)).toBe(499);
+  expect(forServer(setCopies(edits, 1, 7)).add[1]).toMatchObject({ count: 7, custom_population: 0 });
+  expect(forServer(edits).add[0]).not.toHaveProperty("custom_population");
+});

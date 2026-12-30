@@ -524,3 +524,85 @@ def test_complete_city_and_client_supplied_values_cannot_replace_known_effects(c
     r = client.post("/api/cities/" + loaded["city_id"] + "/population",
                     json={"revision": token, "free": 999, "effects": {}})
     assert r.status_code == 400
+
+
+def test_custom_population_per_copy_and_unknown_are_distinct(client, city, submitted):
+    loaded = load(client, city)
+    blank = dict(width=1, length=1)
+    assert preview(client, loaded, add=[blank])["delta"] is None
+    assert preview(client, loaded, add=[dict(blank, custom_population=0)])["delta"] == 0
+    additions = [dict(blank, count=2, custom_population=-20), dict(blank, custom_population=10)]
+    p = preview(client, loaded, add=additions)
+    assert p["delta"] == -30 and p["after"]["free"] == 0
+    assert [step["delta"] for step in p["order"]] == [10, -20, -20]
+    body = dict(city_id=loaded["city_id"], edits={"add": additions})
+    response = client.post("/api/optimize", json=body)
+    assert response.status_code == 200
+    assert [a["custom_population"] for a in response.get_json()["report"]["added"]] == [-20, -20, 10]
+    additions[1]["custom_population"] = 9
+    for route in ("optimize", "repack"):
+        r = client.post("/api/" + route, json=body)
+        assert r.status_code == 400 and r.get_json()["population_shortfall"] == 1
+    assert len(submitted) == 1
+
+
+@pytest.mark.parametrize("bad", [True, 1.5, "12", None, 2**31, -(2**31), [], {}])
+def test_custom_population_is_strict(client, city, bad):
+    body = dict(city_id=load(client, city)["city_id"],
+                edits={"add": [dict(width=1, length=1, custom_population=bad)]})
+    response = client.post("/api/edits/preview", json=body)
+    assert response.status_code == 400 and "population" in response.get_json()["error"]
+
+
+def test_custom_population_cannot_override_catalog_or_evade_limit(client, city, submitted):
+    cid = load(client, city)["city_id"]
+    for rows in ([dict(cityentity_id="P_Test", count=4, custom_population=100)],
+                 [dict(width=1, length=1, count=500, custom_population=n) for n in (1, -1)]):
+        r = client.post("/api/optimize", json=dict(city_id=cid, edits={"add": rows}))
+        assert r.status_code == 400
+        assert "population" in r.get_json()["error"] or r.get_json()["max_count"] == 999
+    assert not submitted
+
+
+def test_custom_population_with_confirmed_balance_and_restored_draft(client, city):
+    loaded = incomplete(client, city)
+    loaded.update(confirm(client, loaded, 20).get_json())
+    edits = {"add": [dict(width=2, length=1, count=2, custom_population=-10)]}
+    body = dict(city_id=loaded["city_id"], edits=edits)
+    report = client.post("/api/edits/preview", json=body).get_json()["report"]
+    assert report["population"]["after"]["free"] == 0
+    url = f"/api/cities/{loaded['city_id']}/edits"
+    headers = {"X-Preview-Id": report["preview_id"]}
+    assert client.put(url, json=edits, headers=headers).status_code == 200
+    edits["add"][0]["custom_population"] = -11
+    r = client.post("/api/optimize", json=dict(body, preview_id=report["preview_id"]))
+    assert r.status_code == 409
+    edits["add"][0]["custom_population"] = -10
+    restored = load(client, city)
+    assert restored["edits"] == edits
+    assert preview(client, restored, **restored["edits"])["delta"] == -20
+
+
+def test_export_omits_custom_housing_and_rechecks_shortage(client, city):
+    cid, layout = export_city(client, city)
+    del layout["buildings"]["2"]
+    layout["buildings"]["4"] = [12, 0, 1, 1]
+    layout.update(to_store=[{"entity_id": 2}], added=[
+        dict(entity_id=4, cityentity_id="custom", width=1, length=1, custom_population=40)])
+    lid = client.post("/api/layouts", json={"city_id": cid, "k": 1, "achieved": 0,
+                      "layout_json": layout, "roads_count": 0}).get_json()["id"]
+    for response in (client.post("/api/export/v3", json=dict(city_id=cid, layout=layout)),
+                     client.get(f"/api/layouts/{lid}/export.v3")):
+        assert response.status_code == 400 and response.get_json()["population_shortfall"] == 10
+    layout["added"][0]["cityentity_id"] = "P_Test"
+    assert client.post("/api/export/v3", json=dict(city_id=cid, layout=layout)).get_json()["population_shortfall"] == 20
+
+
+def test_custom_population_all_999_copies_are_counted(client, city, definitions):
+    city["mapData"] = [dict(width=40, length=40)]
+    definitions["R_Test1"]["population_v1"]["IronAge"] = 1009
+    plan = preview(client, load(client, city), add=[
+        dict(width=1, length=1, count=500, custom_population=-1),
+        dict(width=1, length=1, count=499, custom_population=-1)])
+    assert plan["delta"] == -999 and plan["after"]["free"] == 0
+    assert len({move["id"] for move in plan["order"]}) == 999
