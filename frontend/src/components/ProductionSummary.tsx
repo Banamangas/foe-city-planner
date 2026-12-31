@@ -1,7 +1,7 @@
 import { BoostSources } from "./BoostSources";
 import { buildingCount } from "./buildingCount";
 import { useMemo } from "react";
-import type { LoadResponse } from "../types";
+import type { LoadResponse, ProductionOverview } from "../types";
 import { BonusCoverage } from "./BonusCoverage";
 import { useProduction } from "../useProduction";
 import { StatLabel, StatNamesToggle } from "./StatIcon";
@@ -66,6 +66,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
             ))}
           </tbody>
         </table>}
+        <BaseBreakdown data={data} format={format} />
         {!!data.goods_by_era?.length && <details>
           <summary>{t("prod.byEra")}</summary>
           <table aria-label={t("prod.byEra")}>
@@ -124,4 +125,52 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
       </>}
     </section>
   );
+}
+
+function BaseBreakdown({ data, format }: { data: ProductionOverview; format: (n: number) => string }) {
+  const t = useT();
+  const split = data.base_breakdown;
+  if (!split) return null;
+  const rows = data.resources.filter(r => split[r.key]);
+  if (!rows.length) return null;
+  const known = rows.filter(r => Object.keys(split[r.key]).some(k => k !== "unknown"));
+  const unknown = rows.filter(r => split[r.key].unknown != null);
+  const linked = known.some(r => split[r.key].linked != null);
+  const amount = (n?: number) => n == null ? <span className="no-reward">—</span> : format(n);
+  return <details className="base-breakdown">
+    <summary>{t("prod.breakdown")}</summary>
+    {known.length > 0 && <>
+      <p>{t("prod.splitNote")}</p>
+      <table aria-label={t("prod.breakdown")}>
+        <thead>
+          <tr>
+            <th scope="col" rowSpan={2}>{t("prod.resource")}</th>
+            <th colSpan={2}>{t("prod.regular")}</th>
+            <th colSpan={2} className="motivated">{t("prod.motivated")}</th>
+            {linked && <th scope="col" rowSpan={2}>{t("prod.linked")}</th>}
+          </tr>
+          <tr>
+            <th scope="col">{t("prod.fixed")}</th><th scope="col">{t("prod.random")}</th>
+            <th scope="col" className="motivated">{t("prod.fixed")}</th>
+            <th scope="col" className="motivated">{t("prod.random")}</th>
+          </tr>
+        </thead>
+        <tbody>{known.map(({ key }) => {
+          const r = split[key];
+          return <tr key={key}>
+            <th scope="row"><StatLabel name={key} label={t("prod." + key)} /></th>
+            <td data-label={t("prod.regular") + " · " + t("prod.fixed")}>{amount(r.fixed)}</td>
+            <td data-label={t("prod.regular") + " · " + t("prod.random")}>{amount(r.random)}</td>
+            <td data-label={t("prod.motivated") + " · " + t("prod.fixed")} className="motivated">{amount(r.motivated)}</td>
+            <td data-label={t("prod.motivated") + " · " + t("prod.random")} className="motivated">{amount(r.motivated_random)}</td>
+            {linked && <td data-label={t("prod.linked")}>{amount(r.linked)}</td>}
+          </tr>;
+        })}</tbody>
+      </table>
+    </>}
+    {unknown.length > 0 && <>
+      <p className="prod-warning"><strong>{t("prod.unclassified")}</strong> · {t("prod.splitMissing")}</p>
+      <ul>{unknown.map(({ key }) => <li key={key}>{t("prod." + key)} · {amount(split[key].unknown)}</li>)}</ul>
+    </>}
+  </details>;
 }

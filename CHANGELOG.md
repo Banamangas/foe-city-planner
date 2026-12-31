@@ -7,6 +7,11 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **See what depends on motivation.** Open Daily base breakdown in Step 1
+  to see fixed rewards and average random rewards with and without a
+  motivation requirement. Connected chain pieces have their own column.
+  The daily estimate still assumes full motivation.
+
 - **Read combat bonuses as they appear in game.** On the Buildings map
   and in Analyze city, tooltips and See details show a combined attack
   and defense bonus once, with its army and mode. Separate bonuses keep

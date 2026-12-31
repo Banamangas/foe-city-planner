@@ -94,6 +94,7 @@ def test_bundle_offline_stages_both_or_neither(tmp_path, monkeypatch):
     cat = {cid: {"width": 1, "length": 1, "cycles_v1": {"AllAge": 86400},
                  "population_v1": {"IronAge": 0}, "components": {"AllAge": {
         "flags": {"flags": 4}, "chain": {"chainId": "test"}}}} for cid in ("W_Main", "W_Patch")}
+    cat["W_Main"]["rewards_v1"] = {"AllAge": [0, 0, 10]}
     cat["W_Main"]["combat_v1"] = {"AllAge": [["fierce_resistance", "battleground", 15]]}
     cat["W_Main"]["ally_rooms_v1"] = {"AllAge": [{"role": "science", "rarity": "any"}]}
     (src / "catalog.json.gz").write_bytes(gzip.compress(catalog_build.canonical_bytes(cat)))
@@ -103,6 +104,9 @@ def test_bundle_offline_stages_both_or_neither(tmp_path, monkeypatch):
     meta = catalog_build.manifest(cat, "v2")
     (src / "catalog-manifest.json").write_text(json.dumps({**meta, "combat_v1": 2}))
     with pytest.raises(ValueError, match="before packaging combat bonuses"):
+        bundle(dest)
+    (src / "catalog-manifest.json").write_text(json.dumps({**meta, "rewards_v1": 2}))
+    with pytest.raises(ValueError, match="before packaging production rewards"):
         bundle(dest)
     (src / "catalog-manifest.json").write_text(json.dumps(meta))
     build(src, fetch=pages(source(), []))
