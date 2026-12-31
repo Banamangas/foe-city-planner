@@ -395,7 +395,8 @@ class _Attempt:
         self.best = self.pos
         self.idle = 0                               # steps since the last progress
         self.aimed: set[Footprint] = set()          # rectangles already aimed at
-        self.seen = {self._shape(self.pos)}
+        self.initial_shape = self._shape(self.pos)
+        self.seen = {self.initial_shape}
 
     def _shape(self, pos: list[Cell]) -> int:
         """Which sizes stand where, whichever building it is."""
@@ -479,6 +480,8 @@ class _Attempt:
             free = self.city.free(new)
             cost = self._cost(free)
             shape = self._shape(new)
+            if _tell_shape and shape != self.initial_shape:
+                _tell_shape((self.source, shape))
             if cost > self.cost or (cost == self.cost and shape in self.seen):
                 continue
             self.seen.add(shape)
@@ -518,6 +521,8 @@ class _Attempt:
             free = self.city.free(new)
             now = wasted_cells(free)
             shape = self._shape(new)
+            if _tell_shape and shape != self.initial_shape:
+                _tell_shape((self.source, shape))
             if len(now) > len(wasted) or (len(now) == len(wasted) and shape in seen):
                 continue
             seen.add(shape)
@@ -540,7 +545,8 @@ class _Attempt:
 def gather_free_space(layouts: Layout | list[Layout], *, seconds: float, threads: int = 1,
                       targets: int | list[int] = 2, seed: int = 0,
                       should_stop: Callable[[], bool] | None = None,
-                      on_step: Callable[[int, _Attempt], None] | None = None) -> list[Packed]:
+                      on_step: Callable[[int, _Attempt], None] | None = None,
+                      on_count: Callable[[int], None] | None = None) -> list[Packed]:
     """Pack each layout towards up to `targets` places (one number for all, or
     one per layout), roads untouched. The results are the layouts strictly
     better than the one they came from, best first; empty when there is
@@ -550,7 +556,11 @@ def gather_free_space(layouts: Layout | list[Layout], *, seconds: float, threads
     every attempt gets an equal first share of the time, then the weaker half
     is dropped, and so on until the attempts left fit on `threads` (at least
     two stay, for a choice). `on_step(attempt number, attempt)` is called in
-    the caller's thread on the first change and each new best."""
+    the caller's thread on the first change and each new best.
+    `on_count` reports distinct changed shapes across workers per source,
+    including rejected placements and excluding the starting arrangement."""
+    if on_count:
+        on_count(0)
     if isinstance(layouts, Layout):
         layouts = [layouts]
     if isinstance(targets, int):
@@ -563,7 +573,7 @@ def gather_free_space(layouts: Layout | list[Layout], *, seconds: float, threads
     end = time.monotonic() + seconds
     gathered = end - CLEAN_SHARE * seconds
     lanes = min(packing_workers(threads), sum(n for _, _, n in jobs))
-    with _Crew(lanes, stop, on_step, end) as crew:
+    with _Crew(lanes, stop, on_step, end, on_count) as crew:
         # Leave time for actual packing even on unusually empty maps.
         until = time.monotonic() + max(0, gathered - time.monotonic()) * 0.4
         ready = crew.map(_prepare, [(*job, seed, until) for job in jobs])
@@ -618,11 +628,14 @@ def _lane(job: tuple[list[tuple[int, _Attempt]], str, float]) -> list[tuple[int,
 # Set in each worker process by _join_crew.
 _stopped: Callable[[], bool] = lambda: False
 _tell: Callable[[tuple], None] | None = None
+_tell_shape: Callable[[tuple], None] | None = None
 
 
-def _join_crew(stop, steps) -> None:
-    global _stopped, _tell
-    _stopped, _tell = stop.is_set, steps and steps.put
+def _join_crew(stop, steps, previews, counting) -> None:
+    global _stopped, _tell, _tell_shape
+    _stopped = stop.is_set
+    _tell = steps.put if previews else None
+    _tell_shape = steps.put if counting else None
 
 
 class _Crew:
@@ -630,7 +643,10 @@ class _Crew:
     as much Python as solver time, and 12 threads got less done than 4."""
 
     def __init__(self, lanes: int, should_stop: Callable[[], bool],
-                 on_step: Callable[[int, _Attempt], None] | None, end: float):
+                 on_step: Callable[[int, _Attempt], None] | None, end: float,
+                 on_count: Callable[[int], None] | None = None):
+        self.on_count = on_count
+        self.tried: set[tuple[int, int]] = set()
         self.end = end
         self.lanes, self.should_stop, self.on_step = lanes, should_stop, on_step
         self.attempts: dict[int, _Attempt] = {}
@@ -645,8 +661,9 @@ class _Crew:
             method = "spawn"
         ctx = multiprocessing.get_context(method)
         self.stop = ctx.Event()
-        self.steps = ctx.SimpleQueue() if self.on_step else None
-        self.pool = ctx.Pool(self.lanes, _join_crew, (self.stop, self.steps))
+        self.steps = ctx.SimpleQueue() if self.on_step or self.on_count else None
+        self.pool = ctx.Pool(self.lanes, _join_crew,
+                             (self.stop, self.steps, bool(self.on_step), bool(self.on_count)))
         return self
 
     def __exit__(self, *exc):
@@ -684,7 +701,15 @@ class _Crew:
 
     def _report(self) -> None:
         while self.steps and not self.steps.empty():
-            n, step, pos, best = self.steps.get()
+            event = self.steps.get()
+            # A shape is reported even for rejected proposals. Workers share
+            # one set across every restart, elimination round and cleanup.
+            if len(event) == 2:
+                if event not in self.tried:
+                    self.tried.add(event)
+                    self.on_count(len(self.tried))
+                continue
+            n, step, pos, best = event
             attempt = self.attempts[n]
             if attempt.best != best or attempt.step == 0:
                 attempt.step, attempt.pos, attempt.best = step, pos, best

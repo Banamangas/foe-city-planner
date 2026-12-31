@@ -375,6 +375,13 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
         if data_dir is not None:
             cache.keep_only_city(city_id)
         inputs = cache.get_population(city_id, revision) if any(n is None for _, n in effects) else None
+        view = layout_to_view(layout)
+        # Exports call most event buildings generic_building. Forge Hammer
+        # uses the catalogue type for colouring. Leave solver inputs intact.
+        for b in view["buildings"]:
+            if b["type"] in ("", "generic_building"):
+                cid = b["cityentity_id"]
+                b["type"] = catalog.entity_type(cid) or bundle.get(cid, {}).get("type") or b["type"]
         return {
             "city_id": city_id,
             "buildings": [{**row, **copies[row["entity_id"]]} for row in
@@ -395,7 +402,7 @@ def create_app(db_path: str | None = None, *, data_dir: str | None = None) -> Fl
             # consumed 13 core-hours across 1182 probes before this existed.
             # Advisory only -- the UI must never use it to block a run.
             "screen": screen_city(layout),
-            "map_view": layout_to_view(layout),
+            "map_view": view,
             "stats": stats,
             # Load-time problems worth flagging to the player.
             "checks": {"unconnected": stats["unconnected"],

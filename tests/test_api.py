@@ -583,3 +583,14 @@ def test_repack_refuses_bad_requests(client):
                 {**body, "layout": off_map}):
         r = client.post("/api/repack", json=bad)
         assert r.status_code == 400 and r.get_json()["error"], bad
+
+
+def test_map_recovers_catalog_type_without_changing_solver_building(client):
+    data = _combined_payload()
+    data["UnlockedAreas"][0].update(width=10, length=10)
+    data["CityMapData"]["house"] = {"id": 2, "type": "generic_building",
+                                    "cityentity_id": "W_House", "x": 8, "y": 0}
+    data["CityEntities"]["W_House"] = {"width": 1, "length": 1, "type": "residential"}
+    city = client.post("/api/load", json=data).get_json()
+    assert next(b for b in city["map_view"]["buildings"] if b["id"] == 2)["type"] == "residential"
+    assert next(b for b in city["buildings"] if b["entity_id"] == 2)["type"] == "generic_building"

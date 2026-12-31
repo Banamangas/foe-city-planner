@@ -11,7 +11,7 @@ import {
 } from "../run";
 import { PackTime, RunOption } from "../components/RunOptions";
 import { setRunningFlag } from "../desktop";
-import { StepNav } from "../StepNav";
+import { StepPage } from "../StepNav";
 import { LiveTrace, RunSummary } from "../components/RunTraceView";
 import { probedCount } from "../trace";
 import type { LayoutEntry, MachineInfo } from "../types";
@@ -269,8 +269,16 @@ export function OptimizeStep() {
     : null;
 
   return (
-    <section className="step-body">
-      <h2>{t("step.optimize")}</h2>
+    <StepPage
+      title={t("step.optimize")}
+      canBack={!running && !starting}
+      canNext={!running && !starting && current && layouts.length > 0}
+      onBack={() => go(2)}
+      onNext={() => {
+        if (useWizardStore.getState().selectedId === null) select(layouts[0].id);
+        go(4);
+      }}
+    >
       {discardedGBPlan && <p role="status">{t("gb.discardedPlan")}</p>}
       {blocked && city && <PopulationSummary city={city} hasEdits={!isEmptyEdits(edits)} report={preview} />}
       {!ready && <PreviewStatus />}
@@ -409,10 +417,6 @@ export function OptimizeStep() {
           )}
         </div>
       )}
-      <StepNav canBack={!running && !starting} canNext={!running && !starting && current && layouts.length > 0} onBack={() => go(2)} onNext={() => {
-          if (useWizardStore.getState().selectedId === null) select(layouts[0].id);
-          go(4);
-        }} />
-    </section>
+    </StepPage>
   );
 }

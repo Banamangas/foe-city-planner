@@ -8,7 +8,9 @@
 .wizard .step-item.done { background: #b9d8c4; color: #1f4f33; }
 .wizard .step-item.current { background: #2f7d4f; color: #fff; font-weight: 600; }
 .wizard .step-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); align-items: center; justify-content: center; font-size: 0.8rem; }
-.wizard .step-body h2 { margin-top: 0; }
+.wizard .step-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 34px; margin-bottom: 16px; }
+.wizard .step-heading h2 { margin: 0; }
+.wizard .step-heading .step-nav { gap: 8px; margin: 0 0 0 auto; }
 .wizard .step-nav { display: flex; justify-content: space-between; margin-top: 24px; }
 .wizard .btn { padding: 8px 18px; border-radius: 6px; border: 1px solid #b0b0a8; background: #fff; cursor: pointer; }
 .wizard .btn.primary { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
@@ -162,3 +164,44 @@
   .wizard .step-nav { gap: 8px; flex-wrap: wrap; }
   .wizard .guide-modal { max-width: 100%; }
 }
+
+.wizard .load-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wizard .column-choice { display: flex; }
+.wizard .column-choice button { background: white; color: #195e45; border: 1px solid #b6ccbf; padding: 6px 12px; cursor: pointer; }
+.wizard .column-choice button:first-child { border-radius: 6px 0 0 6px; }
+.wizard .column-choice button:last-child { border-radius: 0 6px 6px 0; }
+.wizard .column-choice button[aria-pressed=true] { background: #2f7d4f; color: white; border-color: #2f7d4f; }
+.wizard .load-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 12px; }
+/* Let each stack grow independently. In a single column, keep the three
+   primary summaries together and optional checks last. */
+.wizard .load-column { display: contents; }
+.wizard .load-column > .load-population, .wizard .load-column > .gb-list { order: 1; }
+.wizard .load-column > .ally-summary, .wizard .load-column > .expansion-map { order: 2; }
+.wizard .load-checks { order: 3; grid-column: 1 / -1; }
+.wizard :is(.load-column > details, .load-checks) {
+  margin: 0; padding: 0 14px; border: 1px solid #c5dbd0; border-radius: 9px;
+  background: white; color: #183e31; min-width: 0; overflow-wrap: anywhere;
+}
+.wizard :is(.load-column > details, .load-checks) > summary {
+  cursor: pointer; font-weight: 650; color: #195e45; margin: 0 -14px; padding: 13px 14px;
+}
+.wizard :is(.load-column > details, .load-checks) > summary:hover { background: #f2f8f4; border-radius: 9px; }
+.wizard .load-sections > .load-checks > summary { color: #913700; }
+.wizard :is(.load-column > details, .load-checks)[open] { padding-bottom: 14px; }
+.wizard :is(.load-column > details, .load-checks) > section, .wizard .load-sections .checks-panel {
+  background: transparent; padding: 0; margin: 0; border: 0;
+}
+.wizard :is(.load-column > details, .load-checks) > section > header > strong { display: none; }
+@media (min-width: 800px) {
+  .wizard:has(.load-sections.two-columns) { max-width: 1160px; }
+  .wizard .load-sections.two-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .wizard .two-columns .load-column { display: grid; gap: 12px; min-width: 0; }
+}
+@media (max-width: 799px) {
+  .wizard .column-choice { display: none; }
+}
+.wizard .edit-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+.wizard .edit-layout .citymap-canvas-wrap { height: clamp(360px, min(80vh, 85vw), 850px); }
+.wizard .edit-layout .changes-panel { min-width: 0; }
+.wizard .repack-panel summary { cursor: pointer; color: #195e45; font-weight: 650; padding: 8px 0; }
+.wizard .layout-count { color: #195e45; font-weight: 650; font-variant-numeric: tabular-nums; }

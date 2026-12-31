@@ -278,6 +278,7 @@ def test_repack_job_shows_its_attempts_and_returns_better_layouts():
     while not jobs.is_done(jid):
         shown += jobs.changed_attempts(jid, seen)
         time.sleep(0.02)
+    assert jobs.snapshot(jid)["trace"]["packing_layouts"] > 0
     assert shown and all(len(a["buildings"]) == len(city.buildings) for a in shown)
     assert all({(x, y): lvl for x, y, lvl in a["roads"]} == city.roads for a in shown)
     assert len(jobs.changed_attempts(jid, {})) == len(seen)     # a new viewer sees them all
@@ -366,3 +367,16 @@ def test_unimproved_cheaper_layout_counts_in_road_tradeoff():
     improved = Packed(city, (4, 4), 0, 16)
     assert worth_showing([improved], 11, {11: free_rank((4, 4), 0, 17)}) == []
     assert worth_showing([improved], 11, {11: free_rank((4, 4), 0, 15)}) == [improved]
+
+
+def test_packing_count_unites_worker_reports_across_rounds():
+    import queue
+    from foeopt.free_space import _Crew
+
+    counts = []
+    crew = _Crew(2, lambda: False, None, 100, counts.append)
+    crew.steps = queue.SimpleQueue()
+    for shape in [42, 42, 43, 42]:
+        crew.steps.put((0, shape))
+        crew._report()
+    assert counts == [1, 2]

@@ -125,6 +125,41 @@ describe("LoadStep orchestration", () => {
     expect(useWizardStore.getState().keepUnconnected).toEqual([]);
   });
 
+  it("opens only the three city summaries and keeps manual toggles when switching columns", async () => {
+    localStorage.removeItem("foeopt.load.columns");
+    const stats = (value: number | number[]) =>
+      Object.fromEntries(["all", "battleground", "guild_expedition", "guild_raids"].map(mode =>
+        [mode, Object.fromEntries(["Red Attack", "Red Defense", "Blue Attack", "Blue Defense"].map(k => [k, value]))]));
+    vi.spyOn(api, "apiProduction").mockResolvedValue({
+      resources: [], sources: {}, unknown: ["1"],
+      army: { bonuses: stats([1, 0]), totals: stats(1), multipliers: [] },
+    } as any);
+    vi.spyOn(api, "apiLoadResult").mockResolvedValue({
+      ok: true, resp: city("X", {
+        population: { total: 1, provided: 100, required: 45, free: 55, unknown: [] },
+        expansions: null,
+        great_buildings: { "1": { level: 10, effects: [] } },
+        buildings: [{ entity_id: 1, name: "Mill", ally_rooms: [{ role: "military" }] }],
+      }),
+    });
+    render(<LoadStep />);
+    pick("a.city");
+    await screen.findByText("Army bonuses", { selector: "summary" });
+    const grid = document.querySelector(".load-sections")!;
+    expect(grid.classList.contains("two-columns")).toBe(true);
+    const opened = () => [...grid.querySelectorAll("details[open] > summary")].map(s => s.textContent).sort();
+    expect(opened()).toEqual(["Army bonuses", "Daily production", "Population"]);
+    expect(grid.querySelectorAll("details:not([open])").length).toBeGreaterThanOrEqual(4);
+    fireEvent.click(screen.getByText("Daily production", { selector: "summary" }));
+    fireEvent.click(screen.getByText("1 column"));
+    expect(grid.classList.contains("two-columns")).toBe(false);
+    expect(opened()).toEqual(["Army bonuses", "Population"]);
+    fireEvent.click(screen.getByText("2 columns"));
+    expect(grid.classList.contains("two-columns")).toBe(true);
+    expect(opened()).toEqual(["Army bonuses", "Population"]);
+    localStorage.removeItem("foeopt.load.columns");
+  });
+
   it("unconnected buildings: Next waits for a choice", async () => {
     vi.spyOn(api, "apiLoadResult").mockResolvedValue({
       ok: true,
@@ -132,7 +167,9 @@ describe("LoadStep orchestration", () => {
     });
     render(<LoadStep />);
     pick("a.city");
-    await screen.findByText("No, connect them (recommended)");
+    const action = await screen.findByText("No, connect them (recommended)");
+    expect(action.closest("details")!.open).toBe(false);
+    fireEvent.click(action.closest("details")!.querySelector("summary")!);
     expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByText("Yes, leave them off the road"));
     expect((screen.getByText("Next") as HTMLButtonElement).disabled).toBe(false);

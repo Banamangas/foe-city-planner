@@ -16,6 +16,7 @@ import { useProduction } from "../useProduction";
 import { BuildingDetailsDialog, BuildingFacts } from "./BuildingDetails";
 import { GreatBuildingDialog, levelText } from "./GreatBuildings";
 import { BuildingPicture } from "./BuildingPicture";
+import { hammerCategory, hammerColors, hammerLand, hammerRoad } from "../forgeHammer";
 import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "../overview";
 
 /** Extra map words, by key; the wizard passes its translator, the advanced page uses English. */
@@ -35,7 +36,7 @@ export const MAP_TEXT_EN: Record<string, string> = {
   "cat.culture": "Culture and decorations", "cat.military": "Military", "cat.other": "Other",
 };
 
-type ColorMode = "road" | "type" | "score";
+type ColorMode = "hammer" | "road" | "type" | "score";
 
 const ROAD_KEPT = "#d6d0c2";
 const ROAD_ADDED = "#2e9b55";
@@ -64,7 +65,8 @@ const missingGB: GreatBuilding = {
 export const clickTogglesRemoval = (editable: boolean, showOpt: boolean): boolean =>
   editable && !showOpt;
 
-export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
+export function CityMap({ labels, editable = true, tr, analysis, freeArea, defaultColor = "road" }: {
+  defaultColor?: "hammer" | "road";
   freeArea?: CityStats;
   analysis?: AnalysisState;
   labels?: Partial<CityMapLabels>; editable?: boolean; tr?: (key: string, vars?: Record<string, string | number>) => string;
@@ -72,8 +74,8 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
   const L = mapLabels(labels);
   const T = (k: string, vars?: Record<string, string | number>) => tr ? tr(k, vars)
     : (MAP_TEXT_EN[k] ?? k).replace(/\{(\w+)\}/g, (m, name) => String(vars?.[name] ?? m));
-  const [choice, setColorMode] = useState<ColorMode>("road");
-  const [showChanges, setShowChanges] = useState(true);
+  const [choice, setColorMode] = useState<ColorMode>(defaultColor);
+  const [showChanges, setShowChanges] = useState(defaultColor !== "hammer");
   const [showMoved, setShowMoved] = useState(false);
   const city = useCityStore((s) => s.city);
   const optimized = useCityStore((s) => s.optimized);
@@ -98,7 +100,9 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
   const view = city?.map_view ?? null;
   const showOpt = viewMode === "optimized" && optimized !== null;
   const canScore = editable && !showOpt && !!analysis;
-  const colorMode = choice === "score" && !canScore ? "road" : choice;
+  const colorMode = choice === "score" && !canScore ? defaultColor : choice;
+  const hammer = colorMode === "hammer";
+  const roadColor = hammer ? hammerRoad : showOpt ? view?.palette.optimized_road : view?.palette.current_road;
   const scores = colorMode === "score" ? analysis?.result : undefined;
   const { repairs, lost } = useMemo(() => chainRepairs(edits, editReport), [edits, editReport]);
   // A shortened chain gets its new score and colour right away.
@@ -162,7 +166,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
     ctx.setTransform(t.scale, 0, 0, t.scale, t.offsetX, t.offsetY);
     const cell = view.cell;
 
-    ctx.fillStyle = p.region;
+    ctx.fillStyle = hammer ? hammerLand : p.region;
     for (const [x, y] of view.region) ctx.fillRect(x, y, cell, cell);
 
     const shownRoads = showOpt && optimized ? optimized.roads : view.current_roads;
@@ -174,7 +178,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
       for (const r of c.added) ctx.fillRect(r.x, r.y, cell, cell);
       // Removed roads sit under the buildings that took their place: drawn last, see below.
     } else {
-      ctx.fillStyle = showOpt && optimized ? p.optimized_road : p.current_road;
+      ctx.fillStyle = roadColor ?? p.current_road;
       for (const r of shownRoads) ctx.fillRect(r.x, r.y, cell, cell);
     }
     // two-lane tile cells (level 2) get an inner outline so they read as such
@@ -205,7 +209,9 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
       const score = scoreById?.get(String(b.id));
       const linked = headId !== undefined && score?.row.chain?.head === headId;
       ctx.globalAlpha = b.off ? 0.25 : focus && !linked ? dimmed : 1;
-      ctx.fillStyle = colorMode === "score"
+      const paint = hammer && hammerColors[hammerCategory(b, meta(b)?.type ?? b.type)];
+      ctx.strokeStyle = paint ? paint.stroke : p.border;
+      ctx.fillStyle = paint ? paint.fill : colorMode === "score"
         ? score?.color ?? heat(null)
         : colorMode === "type"
           ? CATEGORY_COLORS[categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)]
@@ -281,7 +287,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
       ctx.restore();
     }
     if (freeArea) outlineFreeArea(ctx, view, showOpt ? freeArea : city?.stats, t.scale);
-  }, [freeArea, city?.stats, view, t, size, optimized, showOpt, shown, scoreById, focus, headId, colorMode, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [freeArea, city?.stats, view, t, size, optimized, showOpt, shown, scoreById, focus, headId, colorMode, hammer, roadColor, showChanges, showMoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -380,6 +386,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
     const lvl = b.road_level ?? (meta(b) as BuildingView | undefined)?.road_level ?? 1;
     return lvl >= 2 ? T("map.twoLane") : L.needsRoad;
   };
+  const hammerLegend = new Set(hammer ? shown.map(b => hammerCategory(b, meta(b)?.type ?? b.type)) : []);
   const present = new Set(colorMode === "type" ? shown.map((b) =>
     categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)) : []);
 
@@ -418,6 +425,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
             if (e.target.value === "score") analysis?.load();
             setColorMode(e.target.value as ColorMode);
           }}>
+            <option value="hammer">Forge Hammer</option>
             <option value="road">{T("map.colorRoad")}</option>
             <option value="type">{T("map.colorType")}</option>
             {canScore && <option value="score">{T("ea.playstyle")}</option>}
@@ -501,7 +509,10 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
               <li>{T("ea.low")}<span className="map-gradient" style={{ background: heatGradient }} />{T("ea.high")}</li>
               <li><span className="swatch" style={{ background: heat(null) }} />{T("ea.unrated")}</li>
             </>
-          ) : colorMode === "type"
+          ) : hammer ? [...hammerLegend].map(c => (
+            <li key={c}><span className="swatch" style={{ background: hammerColors[c].fill, borderColor: hammerColors[c].stroke }} />
+              {T(c === "plain" ? "map.plain" : `cat.${c}`)}</li>
+          )) : colorMode === "type"
             ? CATEGORIES.filter((c) => present.has(c)).map((c) => (
                 <li key={c}><span className="swatch" style={{ background: CATEGORY_COLORS[c] }} />{T(`cat.${c}`)}</li>
               ))
@@ -519,7 +530,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea }: {
               <li><span className="swatch cross" style={{ color: ROAD_REMOVED }}>×</span>{T("map.roadRemoved")}</li>
             </>
           ) : (
-            <li><span className="swatch" style={{ background: showOpt ? view.palette.optimized_road : view.palette.current_road }} />{T("map.road")}</li>
+            <li><span className="swatch" style={{ background: roadColor }} />{T("map.road")}</li>
           )}
           {showOpt && showMoved && <li><span className="swatch outline" style={{ borderColor: MOVED_OUTLINE }} />{T("map.movedMark")}</li>}
         </ul>

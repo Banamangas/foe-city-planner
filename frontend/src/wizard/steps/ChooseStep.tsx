@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { CityMap } from "../../components/CityMap";
 import { useCityStore } from "../../stores/cityStore";
-import { StepNav } from "../StepNav";
+import { StepPage } from "../StepNav";
 import { RunSummary } from "../components/RunTraceView";
 import { LayoutThumb } from "../components/LayoutThumb";
 import { OverviewTable } from "../components/OverviewTable";
@@ -80,8 +80,13 @@ export function ChooseStep() {
   const view = city?.map_view ?? null;
 
   return (
-    <section className="step-body">
-      <h2>{t("step.choose")}</h2>
+    <StepPage
+      title={t("step.choose")}
+      canBack={true}
+      canNext={entry !== null && !live}
+      onBack={() => go(3)}
+      onNext={() => go(5)}
+    >
       <p>{t("choose.intro")}</p>
       {report && <RunSummary report={report} />}
       <div className="card-sort">
@@ -149,7 +154,7 @@ export function ChooseStep() {
       <RepackPanel view={view} />
       <div className="buildings-layout choose-layout"
         style={view?.width && view.height ? { "--city-shape": view.width / view.height } as CSSProperties : undefined}>
-        <div className="map-box"><CityMap labels={labels} editable={false} tr={t} freeArea={showFacts || live ? after : undefined} /></div>
+        <div className="map-box"><CityMap defaultColor="hammer" labels={labels} editable={false} tr={t} freeArea={showFacts || live ? after : undefined} /></div>
         <aside className={`changes-panel${showCompare ? "" : " folded"}`}>
           <button type="button" className="compare-toggle" aria-expanded={showCompare}
             onClick={() => setShowCompare(!showCompare)}>
@@ -178,7 +183,6 @@ export function ChooseStep() {
           </>}
         </aside>
       </div>
-      <StepNav canBack={true} canNext={entry !== null && !live} onBack={() => go(3)} onNext={() => go(5)} />
-    </section>
+    </StepPage>
   );
 }

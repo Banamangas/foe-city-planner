@@ -1,22 +1,25 @@
 import type { RunReport, RunTrace } from "../types";
-import { clock, levelCounts, sinceImprovement, summaryLines } from "../trace";
+import { clock, sinceImprovement, summaryLines } from "../trace";
 import { useT } from "../wizardStore";
 import { TraceChart } from "./TraceChart";
 
-/** Live: the chart, the road counts tried, the one being tested and the time since the last gain. */
+/** Live: the chart, distinct layouts tried and the time since the last gain. */
 export function LiveTrace({ trace, elapsed, timeBoxS, startRoads }: {
   trace: RunTrace | null | undefined; elapsed: number; timeBoxS: number; startRoads: number | null;
 }) {
   const t = useT();
   if (!trace) return null;
-  const c = levelCounts(trace);
   const since = sinceImprovement(trace, elapsed);
   return (
     <div className="trace-live">
       <TraceChart trace={trace} elapsed={elapsed} timeBoxS={timeBoxS} startRoads={startRoads} label={t("trace.chart")} />
       <ul className="trace-facts">
-        {c.tried > 0 && <li data-testid="trace-levels">{t("trace.levels", { ...c })}</li>}
-        {trace.last_level !== null && <li>{t("trace.testing", { k: trace.last_level })}</li>}
+        {trace.road_layouts != null && <li className="layout-count" data-testid="trace-roads">
+          {t("trace.roads", { n: trace.road_layouts })}
+        </li>}
+        {trace.packing_layouts != null && <li className="layout-count">
+          {t("trace.packings", { n: trace.packing_layouts })}
+        </li>}
         {since !== null && <li data-testid="trace-since">{t("trace.since", { time: clock(since) })}</li>}
       </ul>
     </div>

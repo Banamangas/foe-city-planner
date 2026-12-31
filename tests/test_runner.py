@@ -188,6 +188,7 @@ def test_run_result_keeps_every_legal_layout():
     imps = _drain(jobs, jid)
     layouts = snap["result"]["layouts"]
     assert imps and layouts
+    assert snap["trace"]["road_layouts"] >= len({tuple(map(tuple, e["roads"])) for e in layouts})
     assert snap["layouts_found"] >= len(layouts)
     for e in imps + layouts:
         assert isinstance(e["stats"]["roads"], int)

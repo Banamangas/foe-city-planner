@@ -1,3 +1,4 @@
+import { buildingCount } from "./buildingCount";
 import { useMemo } from "react";
 import type { EditReport, LoadResponse } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
@@ -74,7 +75,7 @@ export function PopulationSummary({ city, hasEdits = false, report }: Props) {
           <summary>{t("population.unknown", { n: format(missing.size) })}</summary>
           <p>{t("population.partial")}</p>
           <ul>{Array.from(names, ([name, count]) => (
-            <li key={name}>{name}{count > 1 && " × " + format(count)}</li>
+            <li key={name}>{buildingCount(name, count)}</li>
           ))}</ul>
         </details>
       )}
@@ -107,7 +108,7 @@ function PopulationOrder({ city, report }: { city: LoadResponse; report: EditRep
     <p>{t("population.orderNote")}</p>
     <ol>{steps.map(({ store, name, count, delta }, i) => <li key={i}>
       {t(store ? "population.store" : "population.place", {
-        name: count > 1 ? name + " × " + count : name,
+        name: buildingCount(name, count),
         delta: fmt.format(delta * count).replace("-", "−"),
       })}
     </li>)}</ol>

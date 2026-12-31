@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { MapView } from "../../types";
+import { hammerCategory, hammerColors, hammerLand, hammerRoad } from "../../forgeHammer";
 import { outlineFreeArea } from "../../components/freeArea";
 import type { CityStats, LayoutEntry } from "../types";
 
@@ -24,18 +25,23 @@ export function LayoutThumb({ entry, view, width = 132, area }: {
     const p = view.palette, cell = view.cell, [ox, oy] = view.origin;
     ctx.fillStyle = p.background;
     ctx.fillRect(0, 0, view.width, view.height);
-    ctx.fillStyle = p.region;
+    ctx.fillStyle = hammerLand;
     for (const [x, y] of view.region) ctx.fillRect(x, y, cell, cell);
-    ctx.fillStyle = entry ? p.optimized_road : p.current_road;
+    ctx.fillStyle = hammerRoad;
     if (entry) for (const [x, y] of entry.roads) ctx.fillRect((x - ox) * cell, (y - oy) * cell, cell, cell);
     else for (const r of view.current_roads) ctx.fillRect(r.x, r.y, cell, cell);
-    ctx.fillStyle = p.plain_building;
     if (entry) {
-      for (const [x, y, w, l] of Object.values(entry.buildings)) {
+      const byId = new Map(view.buildings.map(b => [String(b.id), b]));
+      for (const [id, [x, y, w, l]] of Object.entries(entry.buildings)) {
+        const b = byId.get(id);
+        ctx.fillStyle = hammerColors[b ? hammerCategory(b) : "other"].fill;
         ctx.fillRect((x - ox) * cell, (y - oy) * cell, w * cell, l * cell);
       }
     } else {
-      for (const b of view.buildings) ctx.fillRect(b.x, b.y, b.w, b.h);
+      for (const b of view.buildings) {
+        ctx.fillStyle = hammerColors[hammerCategory(b)].fill;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
     }
     outlineFreeArea(ctx, view, area, s);
   }, [entry, view, width, area]);

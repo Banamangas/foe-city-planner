@@ -57,6 +57,9 @@ export type RunTrace = {
   /** Road count -> FEASIBLE | INFEASIBLE | INCONCLUSIVE | UNDERSAMPLED. */
   levels: Record<string, string>;
   last_level: number | null;
+  /** Absent in older saved runs. A null packing count means packing hasn't started. */
+  road_layouts?: number;
+  packing_layouts?: number | null;
 };
 
 /** The end-of-run account kept for the Choose step (and the saved session). */

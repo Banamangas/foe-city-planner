@@ -1,3 +1,4 @@
+import { buildingCount } from "./buildingCount";
 import { useMemo } from "react";
 import type { LoadResponse } from "../types";
 import { BonusCoverage } from "./BonusCoverage";
@@ -91,13 +92,13 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
             <strong>{seconds % 86400 === 0
               ? t("prod.days", { days: seconds / 86400 })
               : t(seconds > 86400 ? "prod.long" : "prod.short", { hours: format(seconds / 3600) })}</strong>
-            {" · "}{count(ids).map(([name, n]) => n > 1 ? name + " × " + n : name).join(", ")}
+            {" · "}{count(ids).map(([name, n]) => buildingCount(name, n)).join(", ")}
           </li>)}</ul>
         </details>}
         {!!data.cycles_unknown?.length && <details>
           <summary className="prod-warning">{t("prod.cycleUnknown", { n: data.cycles_unknown.length })}</summary>
           <p>{t("prod.cycleFallback")}</p>
-          <ul>{count(data.cycles_unknown).map(([name, n]) => <li key={name}>{name}{n > 1 && ` × ${n}`}</li>)}</ul>
+          <ul>{count(data.cycles_unknown).map(([name, n]) => <li key={name}>{buildingCount(name, n)}</li>)}</ul>
         </details>}
         {data.resources.some((r) => r.percent === null) && <p className="prod-warning">{t("prod.noBoosts")}</p>}
         {Object.keys(data.sources).length > 0 && (
@@ -112,7 +113,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
               return <div key={kind}>
                 <StatLabel name={"boost." + kind} label={t(`prod.boost.${kind}`)} />
                 <ul>{[...byName].sort((a, b) => b[1][1] - a[1][1]).map(([name, [n, sum]]) => (
-                  <li key={name}>{name}{n > 1 && ` × ${n}`}: {percent.format(sum / 100)}</li>
+                  <li key={name}>{buildingCount(name, n)}: {percent.format(sum / 100)}</li>
                 ))}</ul>
               </div>;
             })}
@@ -122,7 +123,7 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
           <details>
             <summary className="prod-warning">{t("prod.unknown", { n: data.unknown.length })}</summary>
             <p>{t("prod.partial")}</p>
-            <ul>{count(data.unknown).map(([name, n]) => <li key={name}>{name}{n > 1 && ` × ${n}`}</li>)}</ul>
+            <ul>{count(data.unknown).map(([name, n]) => <li key={name}>{buildingCount(name, n)}</li>)}</ul>
           </details>
         )}
         <p>{t("prod.note")}</p>

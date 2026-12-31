@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { validateCustom, type CustomBuildings } from "../loadCity";
 import { useT } from "../wizardStore";
+import { buildingCount } from "../../components/buildingCount";
 
 type Item = { cityentity_id: string; count: number };
 type Row = { width: string; length: string; road: string };
@@ -45,7 +46,7 @@ export function UnknownBuildingsForm({
         return (
           <div className="unknown-row" key={id} data-testid="unknown-row">
             <span className="unknown-name">
-              {t("unknown.building")} {id} × {i.count}
+              {buildingCount(`${t("unknown.building")} ${id}`, i.count)}
             </span>
             <label>
               {t("unknown.width")}

@@ -4,6 +4,7 @@ import queue
 import threading
 import time
 import uuid
+from array import array
 
 from foeopt.free_space import (
     Packed, free_cells, free_rank, gather_free_space, largest_area, largest_rect, packing_workers, wasted_cells,
@@ -172,7 +173,8 @@ class JobManager:
                 before = free_space_facts(free_cells(source))
                 found = gather_free_space(source, seconds=seconds, threads=threads,
                                           targets=max(REPACK_ATTEMPTS, threads),
-                                          seed=seed, should_stop=stop, on_step=on_step)
+                                          seed=seed, should_stop=stop, on_step=on_step,
+                                          on_count=state["trace"].packings)
                 for p in found:
                     if collector.count >= REPACK_RESULTS:
                         break
@@ -306,8 +308,25 @@ class JobManager:
                 grouped[key] = self._tidy(lay, layout, military, off_road)
             return grouped[key]
 
+        # Keep exact keys only while the worker is running. Distinguish Town
+        # Hall anchors, but ignore generator settings, retries and road order.
+        networks = set()
+
+        def count_network(th, roads):
+            cells = array("i", (v for cell in sorted(roads) for v in cell)).tobytes()
+            with self._lock:
+                networks.add((th, cells))
+                trace.roads(len(networks))
+
+        def on_pattern(pattern):
+            count_network(pattern.th, pattern.roads)
+
         def on_layout(lay, k, achieved):
             nonlocal last_offer
+            # One fit can shrink the network or produce a different legal
+            # route before the worker returns its final probe result.
+            if lay.townhall is not None:
+                count_network(lay.townhall.footprint, lay.roads)
             # Every validated layout the search finds, not only improvements;
             # each kept one is streamed as a "layout" event.
             if collector.would_keep(lay):
@@ -384,7 +403,7 @@ class JobManager:
                     return info
                 found = gather_free_space([lay for lay, _ in sources], seconds=remaining,
                                           threads=threads, targets=targets,
-                                          should_stop=should_stop)
+                                          should_stop=should_stop, on_count=trace.packings)
                 reported = False
                 for p in worth_showing(found, fewest, originals):
                     n = len(p.layout.roads)
@@ -465,6 +484,7 @@ class JobManager:
                 )
                 res = search.run(on_improvement=on_improvement,
                                  on_status=on_status,
+                                 on_pattern=on_pattern,
                                  should_stop=should_stop,
                                  on_phase=on_phase,
                                  on_layout=on_layout)
