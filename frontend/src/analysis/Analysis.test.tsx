@@ -395,3 +395,47 @@ it("shows Ally rooms without statistics and records occupancy without editing th
   expect(useCityStore.getState().roomStatus).toEqual({ "0:0": "occupied" });
   expect(api.apiProduction).toHaveBeenCalledTimes(1);
 });
+
+it("explains the boosts received by the selected copy on the analysis map", async () => {
+  vi.mocked(api.apiProduction).mockResolvedValue({
+    metrics: [], era: "IronAge", unknown: [],
+    resources: [{ key: "forge_points", boost: "fp", percent: 5 }, { key: "coins", boost: "coins", percent: 50 }],
+    sources: { fp: [["1", 2], ["2", 3]], coins: [["3", 50]] },
+    buildings: { "0": { era: "IronAge", production: [["forge_points", 1, 1]], receives: ["fp"] } },
+  } as never);
+  const input = { ...city, buildings: city.buildings.map(b => ({ ...b, name: b.entity_id ? "Spire" : "Farm" })) };
+  const { canvas } = editor(input);
+  const draft = useCityStore.getState().edits;
+  await act(async () => {});
+  fireEvent.keyDown(canvas, { key: "ArrowRight" });
+  screen.getByText(/1 → 1 \(5%\)/);
+  fireEvent.click(screen.getByText("Analyze city"));
+  await screen.findByText("2 of 3 buildings scored");
+  fireEvent.click(screen.getByText("Farm", { selector: ".ea-list span" }));
+  fireEvent.click(screen.getByText("See details", { selector: ".ea-panel button" }));
+  const detail = within(screen.getByRole("dialog", { name: "Farm" }));
+  fireEvent.click(await detail.findByText("Forge Points", { selector: "summary" }));
+  detail.getByText("2x Spire: 5%");
+  expect(detail.queryByText(/50%/)).toBeNull();
+  fireEvent(screen.getByRole("dialog", { name: "Farm" }), new Event("cancel"));
+  expect(screen.queryByRole("dialog", { name: "Farm" })).toBeNull();
+  screen.getByText("2 of 3 buildings scored");
+  expect(useCityStore.getState().edits).toBe(draft);
+});
+
+it("shows the chain's own collection schedule without loading playstyle scores", async () => {
+  const input = { ...city, buildings: city.buildings.map(b => ({ ...b, name: b.entity_id ? "Head" : "Farm", chain_main: 1 })) };
+  vi.mocked(api.apiProduction).mockResolvedValue({
+    metrics: [], resources: [], sources: {}, unknown: [], era: "IronAge",
+    buildings: { "0": { era: "IronAge", production: [["medals", 7, 7]], boost_exempt: true },
+      "1": { era: "IronAge", cycle_seconds: 604800 } },
+  } as never);
+  const { canvas } = editor(input);
+  fireEvent.keyDown(canvas, { key: "ArrowRight" });
+  fireEvent.keyDown(canvas, { key: "Enter" });
+  const detail = within(screen.getByRole("dialog", { name: "Farm" }));
+  await detail.findByText("One collection every 7 days");
+  detail.getByText(/Main building · Head/);
+  detail.getByText(/Production boosts do not apply/);
+  expect(detail.queryByText("Boosts received")).toBeNull();
+});

@@ -9,12 +9,12 @@ import { changeLabel, heat, heatGradient, removalPreview, restorePreview, withRe
 import "./scoreMap.css";
 import { useCityStore } from "../stores/cityStore";
 import { fitTransform, screenToGrid, buildingAt, type Transform } from "../geometry";
-import type { BuildingView, GreatBuilding } from "../types";
-import { chainRepairs, editedView, isGreatBuilding, toggleRemove } from "../edits";
+import type { BuildingView } from "../types";
+import { chainRepairs, editedView, toggleRemove } from "../edits";
 import { PresetSummary } from "../analysis/PresetSummary";
 import { useProduction } from "../useProduction";
-import { BuildingDetailsDialog, BuildingFacts } from "./BuildingDetails";
-import { GreatBuildingDialog, levelText } from "./GreatBuildings";
+import { BuildingInspector, BuildingFacts, greatBuildingFor } from "./BuildingDetails";
+import { levelText } from "./GreatBuildings";
 import { BuildingPicture } from "./BuildingPicture";
 import { hammerCategory, hammerColors, hammerLand, hammerRoad } from "../forgeHammer";
 import { CATEGORIES, CATEGORY_COLORS, categoryOf, movedIds, roadChanges } from "../overview";
@@ -56,10 +56,6 @@ const DEFAULT_LABELS: CityMapLabels = {
 export function mapLabels(partial?: Partial<CityMapLabels>): CityMapLabels {
   return { ...DEFAULT_LABELS, ...partial };
 }
-
-const missingGB: GreatBuilding = {
-  source: "unknown", level: null, max_level: null, effects: [], partial: true,
-};
 
 /** A click on a building toggles its removal only in the editable current view. */
 export const clickTogglesRemoval = (editable: boolean, showOpt: boolean): boolean =>
@@ -117,13 +113,8 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea, defau
   const left = tip && tip.x > size.w / 2;
   const above = tip && tip.y > size.h / 2;
   const summaryById = useCityStore((s) => s.summaryById);
-  const greatBuilding = (b: BuildingView) => {
-    const id = String(b.id);
-    const summary = summaryById.get(id);
-    if (isGreatBuilding(b) || (summary && isGreatBuilding(summary))) {
-      return city?.great_buildings?.[id] ?? missingGB;
-    }
-  };
+  const greatBuilding = (b: BuildingView) =>
+    greatBuildingFor(city, b, summaryById.get(String(b.id)));
   const tipGB = tip && greatBuilding(tip.b);
   // The current-city entry of a building (type, road level), also for optimized views.
   const viewById = useMemo(() => new Map((view?.buildings ?? []).map(b => [String(b.id), b])), [view]);
@@ -391,17 +382,11 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea, defau
     categoryOf(b.cityentity_id ?? meta(b)?.cityentity_id, b.type ?? meta(b)?.type, b.townhall)) : []);
 
   const inspected = inspection === undefined ? undefined : viewById.get(inspection);
-  const inspectedGB = inspected && greatBuilding(inspected);
-  const inspectedHead = inspection && analysis?.result?.byId.get(inspection)?.row.chain?.head;
 
   return (
     <div className="citymap">
-      {inspectedGB && <GreatBuildingDialog
-        name={summaryById.get(inspection!)?.name ?? T("cat.great")} gb={inspectedGB}
+      {inspected && city && <BuildingInspector city={city} view={inspected} data={facts}
         close={() => inspect(undefined)} />}
-      {inspected && !inspectedGB && <BuildingDetailsDialog data={facts} id={inspection!} building={summaryById.get(inspection!)}
-        name={inspected.name} size={inspected.size} road={inspected.townhall ? L.townhall : roadNeed(inspected)}
-        chain={inspectedHead ? viewById.get(inspectedHead)?.name : undefined} close={() => inspect(undefined)} />}
       <div className="citymap-toolbar">
         {optimized && (
           <div className="switch">

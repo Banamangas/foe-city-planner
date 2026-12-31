@@ -40,3 +40,9 @@
 .ally-hosts small { color: #456157; }
 .ally-rooms label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: 6px 0; font-size: .9em; }
 .ally-rooms select { max-width: 100%; width: auto; padding: 7px; color: #173c32; background: white; border: 1px solid #99b5a7; border-radius: 6px; font: inherit; }
+.gb-dialog .received-boosts { background: #f3f8f5; border-radius: 10px; padding: 10px 14px; margin: 12px 0; }
+.gb-dialog h4 { margin: 0 0 4px; }
+.received-boosts summary { cursor: pointer; color: #195e45; padding: 5px 0; }
+.received-boosts summary strong { float: right; font-variant-numeric: tabular-nums; }
+.gb-dialog .received-boosts ul { margin: 0 0 6px; font-size: 13px; }
+.gb-dialog .received-boosts li { padding: 4px 0; }

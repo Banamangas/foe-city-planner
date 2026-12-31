@@ -7,6 +7,10 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Trace a building’s production boosts.** On the Buildings map or in
+  Analyze city, choose See details and expand a resource to see which
+  buildings boost it. Check the bonuses it gives and the collection
+  schedule it shares with its chain.
 - **Navigate long steps without scrolling.** Back and Next also appear
   beside the step title when the bottom buttons are out of view on entry.
   Each step opens at the top.
