@@ -16,6 +16,7 @@ from foeopt.combat_groups import display_groups
 from foeopt.efficiency import BOOSTS, ERAS, ORDER
 from foeopt.great_buildings import GREAT_BOOSTS, GREAT_OUTPUT, is_great_building
 from foeopt.playstyles import METRICS
+from foeopt.reward_breakdown import split_rewards
 
 # Resource -> the boost that applies to it.
 RESOURCES = {
@@ -219,15 +220,33 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
     metric index and value), [resource, base, boosted] and the boosts it gives.
     A chain is rounded as one collection, so its members' shares are not."""
     city = collect(buildings, projection, data, monuments, catalog=catalog)
-    if catalog:
-        for b in buildings:
-            entity = str(b["entity_id"])
-            item = city.details.get(entity)
-            if item and "stats" in item:
-                linked = projection["buildings"][entity].get("group", entity) != entity
-                groups = display_groups(catalog.get(b["cityentity_id"], {}), item["era"], item["stats"], linked)
-                if groups:
-                    item["combat_groups"] = groups
+    breakdown = {}
+    catalog = catalog or {}
+    for b in buildings:
+        entity = str(b["entity_id"])
+        item = city.details.get(entity)
+        if not item or "stats" not in item:
+            continue
+        main = projection["buildings"][entity].get("group", entity)
+        definition = catalog.get(b["cityentity_id"], {})
+        era, values = item["era"], item["stats"]
+        if groups := display_groups(definition, era, values, main != entity):
+            item["combat_groups"] = groups
+        rewards = split_rewards(definition, era, main != entity)
+        days = city.periods.get(main, 1)
+        for i, n in zip(values[::2], values[1::2]):
+            metric = METRICS[i]
+            key = goods_bucket(era, _GOODS[metric], projection["era"]) if metric in _GOODS else metric
+            if key not in RESOURCES:
+                continue
+            parts = rewards.get(i, {})
+            # Statistics and catalogue refresh independently. Match the exact
+            # metric before grouping reward ages, and never infer from fractions.
+            if not parts or not math.isclose(sum(parts.values()), n, rel_tol=0, abs_tol=1e-8):
+                parts = {"unknown": n}
+            row = breakdown.setdefault(key, {})
+            for kind, amount in parts.items():
+                row[kind] = row.get(kind, 0) + amount / days
     goods = []
     resources = []
     for key, kind in RESOURCES.items():
@@ -284,5 +303,6 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
                               total=None if rate is None else after + city.great[key]))
     goods.sort(key=lambda r: ORDER.get(r["era"], -1), reverse=True)
     return dict(era=projection["era"], resources=resources, unknown=city.unknown, buildings=city.details,
+                base_breakdown=breakdown,
                 goods_by_era=goods, cycles_unknown=city.cycles_unknown,
                 sources={k: v for k, v in city.sources.items() if v})

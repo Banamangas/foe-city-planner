@@ -7,6 +7,33 @@ not follow the edits you make in step 2 and never changes the layout search.
 The [playstyle scores](efficiency.md#production-in-a-score) in step 2 use the
 same collections to estimate the output at stake for each building.
 
+## Daily base breakdown
+
+Open **Daily base breakdown** below the Step 1 table to see how the
+**Buildings** column adds up before boosts. The estimate assumes full
+motivation. The export does not have to report current motivation for
+this estimate.
+
+- **No motivation needed** shows fixed amounts and the daily average
+  of chance rewards that a building can produce without motivation.
+- **Requires motivation** shows the extra amounts from motivated buildings.
+  A 25% chance of 20 Forge Points that requires motivation contributes 5 to
+  the random average in this group alone.
+- **Linked pieces** appears when connected pieces contribute to a collection.
+  Their rewards follow the main building's collection period.
+- **Unclassified** covers amounts where the catalogue is older or the
+  source amounts disagree with the statistics. They stay in the estimate.
+
+Receiving a random type of good in a fixed quantity counts as fixed.
+For example, 10 goods of a randomly chosen type still give 10 goods.
+A fixed reward from a multi-day cycle is shown as a daily average.
+The Great Buildings column and the boosts in the main table remain separate.
+Conditional powers such as Blue Galaxy's double collection remain excluded.
+
+The Building list refresh stores numeric reward data in `rewards_v1`.
+The planner checks each metric for the original building and era before
+combining goods by age. No extra API request is needed to open this view.
+
 ## How it is calculated
 
 - Assume one visit per day. Use the 24-hour option when there is a choice.

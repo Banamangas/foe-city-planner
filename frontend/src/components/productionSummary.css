@@ -50,3 +50,13 @@
 .combat-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; margin-top: 4px; }
 .combat-icons > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .citymap-tip .combat-icons { max-width: 16rem; }
+.base-breakdown[open] { margin: 8px 0 12px; }
+.base-breakdown .motivated { background: #eaf5ee; }
+.base-breakdown thead th[colspan] { text-align: center; font-weight: 650; color: #195e45; }
+.production-summary .base-breakdown thead tr + tr th { text-align: right; }
+.base-breakdown td { white-space: nowrap; }
+@container (max-width: 480px) {
+  .base-breakdown td { padding: 3px 4px; font-size: .88em; gap: 8px; }
+  .base-breakdown td:has(.no-reward) { display: none; }
+  .base-breakdown td::before { white-space: normal; text-align: left; }
+}

@@ -123,3 +123,29 @@ it("replaces a pending total on correction and ignores a late uncorrected respon
   screen.getByText("Great Building values you entered (1)");
   expect(screen.queryByText(/Missing Great Building/)).toBeNull();
 });
+
+it("explains the Buildings column once and separates random rewards requiring motivation", async () => {
+  vi.spyOn(api, "apiProduction").mockResolvedValue(overview({
+    base_breakdown: { forge_points: { fixed: 10, random: 2.5, motivated: 60, motivated_random: 7.5, linked: 20 } },
+  }));
+  render(<ProductionSummary city={city()} />);
+  const button = await screen.findByText("Daily base breakdown");
+  expect(button.closest("details")!.open).toBe(false);
+  fireEvent.click(button);
+  const table = screen.getByRole("table", { name: "Daily base breakdown" });
+  expect([...table.querySelectorAll("tbody td")].map(e => e.textContent)).toEqual(["10", "2.5", "60", "7.5", "20"]);
+  expect(table.textContent).toContain("Requires motivation");
+  expect(table.textContent).not.toContain("142");
+  expect(api.apiProduction).toHaveBeenCalledTimes(1);
+});
+
+it("flags unclassified values in French without inferring their source", async () => {
+  useWizardStore.getState().setLang("fr");
+  vi.spyOn(api, "apiProduction").mockResolvedValue(overview({
+    base_breakdown: { forge_points: { unknown: 100 } },
+  }));
+  render(<ProductionSummary city={city()} />);
+  fireEvent.click(await screen.findByText("Détail de la production de base"));
+  screen.getByText(/Non classé/);
+  expect(screen.queryByText("Motivation requise")).toBeNull();
+});

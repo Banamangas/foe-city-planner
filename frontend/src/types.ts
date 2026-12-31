@@ -91,6 +91,9 @@ export type ProductionOverview = {
   /** `percent`, `bonus` and `total` are null when the statistics do not cover the boost. */
   resources: { key: string; base: number; boost: string | null; percent: number | null;
                great: number; bonus: number | null; total: number | null }[];
+  /** Daily ordinary base before boosts. The categories are mutually exclusive. */
+  base_breakdown?: Record<string, Partial<Record<
+    "fixed" | "random" | "motivated" | "motivated_random" | "linked" | "unknown", number>>>;
   goods_by_era?: { key: string; era: string | null; base: number; great: number; total: number | null }[];
   cycles_unknown?: string[];
   /** Boost -> [instance id, percent] of every building that gives it. */
