@@ -88,7 +88,7 @@ export function LoadStep() {
 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<LoadProblem | null>(null);
-  const [twoColumns, setTwoColumns] = useSavedFlag("foeopt.load.columns", false);
+  const [twoColumns, setTwoColumns] = useSavedFlag("foeopt.load.columns", true);
   const production = useProduction(city);
   const [guide, setGuide] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -263,21 +263,25 @@ export function LoadStep() {
             </div>
           </div>
           <div className={`load-sections${twoColumns ? " two-columns" : ""}`}>
-            <details>
-              <summary>{t("prod.title")}</summary>
-              <ProductionSummary city={city} />
-            </details>
-            {production?.army && <details>
-              <summary>{t("army.title")}</summary>
-              <ArmySummary city={city} />
-            </details>}
-            {city.population && <details>
-              <summary>{t("population.title")}</summary>
-              <PopulationSummary city={city} />
-            </details>}
-            <GreatBuildings city={city} />
-            <AllySummary city={city} />
-            <ExpansionMap city={city} />
+            <div className="load-column">
+              <details open>
+                <summary>{t("prod.title")}</summary>
+                <ProductionSummary city={city} />
+              </details>
+              {city.population && <details open className="load-population">
+                <summary>{t("population.title")}</summary>
+                <PopulationSummary city={city} />
+              </details>}
+              <AllySummary city={city} />
+            </div>
+            <div className="load-column">
+              {production?.army && <details open>
+                <summary>{t("army.title")}</summary>
+                <ArmySummary city={city} />
+              </details>}
+              <GreatBuildings city={city} />
+              <ExpansionMap city={city} />
+            </div>
             {checks && (hasUnconnected || checks.loose_chain_pieces.length > 0) && (
               <details className="load-checks">
                 <summary>{t(hasUnconnected && chosen === null ? "checks.required" : "checks.title")}</summary>

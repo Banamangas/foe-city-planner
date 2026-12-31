@@ -7,9 +7,10 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
-- **Compare city summaries.** Step 1 starts with every section closed.
-  Choose one or two columns on larger screens. Repeated buildings show
-  the quantity first, as in **3x Eco Utopia**.
+- **Compare city summaries.** Step 1 opens Daily production, Army bonuses
+  and Population in two columns on desktop. Other sections start closed.
+  Switch to one column anytime. Narrow screens stack the summaries.
+  Repeated buildings show the quantity first, as in **3x Eco Utopia**.
 - **See more of your map.** Step 2 puts Changes below the map. The maps
   in steps 2 and 4 start with the Forge Hammer colours. The previous
   colour modes and road changes remain available.

@@ -1,7 +1,8 @@
 # Daily production
 
-After loading a city, open **Daily production** in step 1 to see what it
-produces before and after boosts. The card describes the loaded city. It does
+Step 1 opens **Daily production**, **Army bonuses** and **Population**
+when their data is available. The production table shows daily totals
+before and after boosts. The card describes the loaded city. It does
 not follow the edits you make in step 2 and never changes the layout search.
 The [playstyle scores](efficiency.md#production-in-a-score) in step 2 use the
 same collections to estimate the output at stake for each building.
