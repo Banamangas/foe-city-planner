@@ -7,6 +7,12 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Read combat bonuses as they appear in game.** On the Buildings map
+  and in Analyze city, tooltips and See details show a combined attack
+  and defense bonus once, with its army and mode. Separate bonuses keep
+  their own icons, even when their percentages match. City totals and
+  scores still use each stat individually.
+
 - **Trace a building’s production boosts.** On the Buildings map or in
   Analyze city, choose See details and expand a resource to see which
   buildings boost it. Check the bonuses it gives and the collection

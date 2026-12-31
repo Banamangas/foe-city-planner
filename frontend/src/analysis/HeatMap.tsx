@@ -1,10 +1,12 @@
 import { Fragment, memo, useMemo, useRef, useState } from "react";
 import { dimmed, headColor, linkColor, markerPath, outline } from "./chainMarker";
-import type { MapView } from "../types";
+import { CombatTip } from "../components/BuildingDetails";
+import type { MapView, LoadResponse, ProductionOverview } from "../types";
 import { useT } from "../wizard/wizardStore";
 import { heat, type Metric, type Row } from "./score";
 
 type Props = {
+  facts?: ProductionOverview | null; greatBuildings?: LoadResponse["great_buildings"];
   view: MapView; rows: Row[]; selected: Row | undefined; metric: Metric;
   onSelect: (row: Row) => void; fmt: (n: number) => string;
 };
@@ -29,7 +31,7 @@ const Tiles = memo(function Tiles({ rows, head }: { rows: Row[]; head?: string }
   </Fragment>)}</>;
 });
 
-export function HeatMap({ view, rows, selected, metric, onSelect, fmt }: Props) {
+export function HeatMap({ facts, greatBuildings, view, rows, selected, metric, onSelect, fmt }: Props) {
   const t = useT();
   const cell = view.cell;
   const svg = useRef<SVGSVGElement>(null);
@@ -95,6 +97,7 @@ export function HeatMap({ view, rows, selected, metric, onSelect, fmt }: Props) 
       </div>
       {tip && <div className="ea-tip">{tip.building.name} · {tip.chain && <>{t("ea.chain", { n: tip.chain.size })} · </>}
         {tip.stats ? fmt(tip[metric]) : t("ea." + tip.reason)}
+        <CombatTip data={facts} id={tip.id} gb={greatBuildings?.[tip.id]} />
         {tip.chain && <div>{t("ea.ownPoints", { points: fmt(tip.chain.ownTotal), area: fmt(tip.chain.ownArea) })}</div>}
       </div>}
     </div>

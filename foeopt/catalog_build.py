@@ -12,6 +12,7 @@ import json
 import logging
 
 from foeopt.catalog import AUTO_UPGRADE, Catalog, valid_population, valid_rooms
+from foeopt.combat_groups import combat_scopes, valid_groups
 from foeopt.great_buildings import is_great_building
 
 log = logging.getLogger(__name__)
@@ -174,6 +175,8 @@ def trim(defn: dict) -> dict:
         out["requirements"] = {"street_connection_level": lvl}
     comps = {}
     components = defn.get("components") or {}
+    if groups := combat_scopes(components):
+        out["combat_v1"] = groups
     if rooms := _ally_rooms(components):
         out["ally_rooms_v1"] = rooms
     if cycles := _cycles(components):
@@ -252,7 +255,7 @@ def build(lookup: list[dict], previous: dict, names: dict | None = None,
     # Keep retired geometry for opening old cities. Do not certify an effect
     # that the current lookup no longer reports.
     catalog = dict(previous)
-    derived = {"population_v1", "cycles_v1", "ally_rooms_v1"}
+    derived = {"population_v1", "cycles_v1", "ally_rooms_v1", "combat_v1"}
     for cid, entry in previous.items():
         if not derived.isdisjoint(entry):
             catalog[cid] = {k: v for k, v in entry.items() if k not in derived}
@@ -300,6 +303,11 @@ def cycle_count(catalog: dict) -> int:
                if isinstance(d.get("cycles_v1"), dict))
 
 
+def combat_count(catalog: dict) -> int:
+    return sum(len(rows) for d in catalog.values() if isinstance(d.get("combat_v1"), dict)
+               for rows in d["combat_v1"].values() if valid_groups(rows))
+
+
 def room_count(catalog: dict) -> int:
     return sum(len(rooms) for d in catalog.values() if isinstance(d.get("ally_rooms_v1"), dict)
                for rooms in d["ally_rooms_v1"].values() if valid_rooms(rooms))
@@ -341,10 +349,17 @@ def sanity(new: dict, previous: dict) -> list[str]:
         problems.append("unexpected loss of population data")
     if cycle_count(new) < cycle_count(previous) * .9:
         problems.append("unexpected loss of production cycles")
+    if combat_count(new) < combat_count(previous) * .9:
+        problems.append("unexpected loss of combat bonuses")
     if room_count(new) < room_count(previous) * .9:
         problems.append("unexpected loss of Ally rooms")
     cat = Catalog(new)
     for cid in sorted(new):
+        combat = new[cid].get("combat_v1", {})
+        if not isinstance(combat, dict) or any(
+                not isinstance(era, str) or not era or not valid_groups(rows)
+                for era, rows in combat.items()):
+            problems.append(f"invalid combat bonuses: {cid}")
         scopes = new[cid].get("ally_rooms_v1", {})
         if not isinstance(scopes, dict) or any(
                 not isinstance(era, str) or not era or not valid_rooms(rooms)
@@ -380,6 +395,7 @@ def manifest(catalog: dict, source_version: str | None) -> dict:
         # The daily job rebuilds a published list that lacks this field.
         "auto_upgrade": auto_upgrade_count(catalog),
         "cycles_v1": cycle_count(catalog),
+        "combat_v1": combat_count(catalog),
         "ally_rooms_v1": room_count(catalog),
         "population_version": POPULATION_VERSION,
         "population_entries": population_count(catalog),

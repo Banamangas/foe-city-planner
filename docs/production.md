@@ -115,6 +115,22 @@ without storing the building. With the keyboard, use the arrow keys and Enter.
 In **Analyze city**, select a tile or a ranked building and choose **See
 details**. Escape returns to the same selection.
 
+### Combat icons
+
+The tooltip and **See details** on either map show the bonuses granted
+by that building. A blue sword and shield with a green Guild Battlegrounds
+banner and **50%** gives the defending army 50% attack and 50% defense
+in that mode. Two independent 50% bonuses still get two icons. A bonus
+for both armies and an additional bonus for defenders each appear once.
+
+The scheduled **Building list** refresh saves the original groups in
+`combat_v1`. The planner checks their contributions against the building's
+individual stats for its era and active chain links. An older catalogue
+or a mismatch leaves the individual icons in place. The inspection data
+doesn't change the stats used for Step 1, scoring or comparisons.
+
+### Production boosts
+
 Expand a resource under **Boosts received** to see how much each source
 contributes. For example, a building producing 150 Forge Points with an
 88% boost gives 282. If five Eco Utopias account for 65 percentage points,

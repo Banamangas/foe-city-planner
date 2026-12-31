@@ -41,7 +41,7 @@ dialog.ea {
 .ea-zoom { position: absolute; top: 10px; left: 12px; display: flex; flex-direction: column; gap: 4px; }
 .ea-zoom button { color: #fff; background: #0b211fd9; border-color: #69847e; font-weight: 600; font-size: 12px; padding: 3px 8px; }
 .ea-zoom button:nth-child(-n+2) { font-size: 18px; }
-.ea-tip { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); background: #061c1bf2; color: white; padding: 8px 14px; border-radius: 8px; max-width: 95%; pointer-events: none; }
+.ea-tip { width: max-content; position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); background: #061c1bf2; color: white; padding: 8px 14px; border-radius: 8px; max-width: 95%; pointer-events: none; }
 .ea-legend { justify-content: center; padding: 10px 8px 14px; font-size: 12px; gap: 7px; }
 .ea-legend i { width: min(30%, 185px); height: 9px; border-radius: 5px; }
 .ea-legend .ea-dot { margin-left: 12px; }
