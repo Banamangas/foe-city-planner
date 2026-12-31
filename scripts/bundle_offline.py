@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 
 from foeopt import catalog_store, efficiency
-from foeopt.catalog_build import auto_upgrade_count, cycle_count, population_matches, room_count
+from foeopt.catalog_build import auto_upgrade_count, combat_count, cycle_count, population_matches, room_count
 from scripts.statistics_quality import verify_chains
 
 
@@ -31,6 +31,9 @@ def bundle(destination):
             rooms = meta.get("ally_rooms_v1")
             if type(rooms) is not int or rooms <= 0 or rooms != room_count(catalog):
                 raise ValueError("Run Building list on main before packaging Ally rooms")
+            combat = meta.get("combat_v1")
+            if type(combat) is not int or combat <= 0 or combat != combat_count(catalog):
+                raise ValueError("Run Building list on main before packaging combat bonuses")
             stats_meta = efficiency.fetch_manifest()
             if stats_meta.get("chain_version") != 1:
                 raise ValueError("Run Building list on main before packaging chain statistics")

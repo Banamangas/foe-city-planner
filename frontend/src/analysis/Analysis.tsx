@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { BuildingView } from "../types";
+import type { BuildingView, ProductionOverview } from "../types";
 import { BuildingInspector } from "../components/BuildingDetails";
 import { useProduction } from "../useProduction";
 import { useModalDialog } from "../components/useModalDialog";
@@ -68,7 +68,8 @@ function Details({ row, head, fmt }: { row: Row; head?: string; fmt: (n: number)
   </section>;
 }
 
-function Workspace({ scores, fmt, onInspect }: {
+function Workspace({ scores, fmt, onInspect, facts }: {
+  facts: ProductionOverview | null | undefined;
   scores: Scores; fmt: AnalysisState["fmt"]; onInspect: (building: BuildingView) => void;
 }) {
   const t = useT();
@@ -127,7 +128,8 @@ function Workspace({ scores, fmt, onInspect }: {
             if (list.current) list.current.scrollTop = 0;
           }}>{t(unrated ? "ea.showAll" : "ea.showUnrated")}</button>}
         </div>
-        <HeatMap view={city.map_view} rows={rows} selected={current} metric={metric} onSelect={inspect} fmt={fmt} />
+        <HeatMap facts={facts} greatBuildings={city.great_buildings} view={city.map_view} rows={rows}
+          selected={current} metric={metric} onSelect={inspect} fmt={fmt} />
         <div className="ea-legend">
           {t("ea.low")}<i style={{ background: heatGradient }} />{t("ea.high")}<span className="ea-dot" style={{ background: heat(null) }} />{t("ea.unrated")}
         </div>
@@ -194,7 +196,7 @@ export default function Analysis({ analysis, close }: { analysis: AnalysisState;
         <div><h2 id="ea-title">{t("ea.title")}</h2><span>{t("ea.intro")}</span></div>
         <button onClick={close}>{t("ea.close")} ×</button>
       </header>
-      {analysis.result ? <Workspace scores={analysis.result} fmt={analysis.fmt} onInspect={inspect} />
+      {analysis.result ? <Workspace facts={facts} scores={analysis.result} fmt={analysis.fmt} onInspect={inspect} />
         : <div className="ea-empty"><ScoreStatus analysis={analysis} /></div>}
     </dialog>
     {inspected && analysis.city && <BuildingInspector city={analysis.city} view={inspected}

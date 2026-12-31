@@ -439,3 +439,32 @@ it("shows the chain's own collection schedule without loading playstyle scores",
   detail.getByText(/Production boosts do not apply/);
   expect(detail.queryByText("Boosts received")).toBeNull();
 });
+
+it("shows only the explicit combined boost on both maps and their building inspectors", async () => {
+  vi.mocked(api.apiProduction).mockResolvedValue({
+    metrics: ["Blue GBG Attack", "Blue GBG Defense", "Red Attack", "Red Defense"], resources: [],
+    buildings: { "0": { era: "IronAge", stats: [0, 50, 1, 50, 2, 20, 3, 20],
+      combat_groups: [["fierce_resistance", "battleground", 50, [0, 1]]] } },
+  } as never);
+  const { canvas } = editor({ ...city });
+  const check = (selector: string) => {
+    const node = document.querySelector(selector)!;
+    const label = within(node as HTMLElement).getByRole("img", { name: "Attack and defense · Defending army · Guild Battlegrounds" });
+    expect(label.querySelector(".combat-badge")).toBeTruthy();
+    expect(node.textContent?.match(/50%/g)).toHaveLength(1);
+    expect(node.textContent?.match(/20%/g)).toHaveLength(2);
+  };
+  await act(async () => {});
+  fireEvent.keyDown(canvas, { key: "ArrowRight" });
+  check(".citymap-tip");
+  fireEvent.keyDown(canvas, { key: "Enter" });
+  check(".gb-dialog");
+  fireEvent.click(screen.getByText("Close", { selector: ".gb-dialog button" }));
+  fireEvent.click(screen.getByText("Analyze city"));
+  await screen.findByText("2 of 3 buildings scored");
+  fireEvent.pointerMove(tile(0));
+  check(".ea-tip");
+  fireEvent.click(screen.getByText("Farm", { selector: ".ea-list span" }));
+  fireEvent.click(screen.getByText("See details", { selector: ".ea-panel button" }));
+  check(".gb-dialog");
+});

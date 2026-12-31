@@ -132,16 +132,28 @@ export function StatNamesToggle() {
   return <button type="button" className="stat-names" aria-pressed={show} onClick={toggle}>{t("stat.showNames")}</button>;
 }
 
+// Only some combinations ship as one PNG. For the others layer the mode
+// emblem from the bottom right of a local icon over the unmodified army.
+const badges: Record<string, string> = {
+  gbg: "att_def_boost_attacker_defender_gbg",
+  gex: "att_def_boost_attacker_gex_multiplier",
+  gr: "blue_qi_attack",
+};
+
 /** Labels stay available on focus and to screen readers, including in icon-only mode. */
-export function StatLabel({ name, label }: { name: string; label: string }) {
+export function StatLabel({ name, label, compact }: { name: string; label: string; compact?: boolean }) {
   const show = useStatNames(s => s.show);
   const [failed, setFailed] = useState<string>();
-  const src = imageFor(name);
-  if (!src || failed === src) return <span><FallbackIcon name={name} /> {label}</span>;
+  const exact = imageFor(name);
+  const parts = !exact && /^(att_def_boost_(?:attacker_defender|attacker|defender))_(gbg|gex|gr)$/.exec(name);
+  const src = parts ? imageFor(parts[1]) : exact;
+  const badge = parts && imageFor(badges[parts[2]]);
+  if (!src || failed === name || (parts && !badge)) return <span><FallbackIcon name={name} /> {label}</span>;
   return <span className="stat-label" title={label} role="img" aria-label={label}
-    tabIndex={show ? undefined : 0}>
-    <img alt="" src={src} onError={() => setFailed(src)} />
-    {show && label}
+    tabIndex={show || compact ? undefined : 0}>
+    <img alt="" src={src} onError={() => setFailed(name)} />
+    {parts && badge && <img className={"combat-badge " + parts[2]} alt="" src={badge} onError={() => setFailed(name)} />}
+    {!compact && show && label}
   </span>;
 }
 

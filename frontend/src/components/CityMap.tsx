@@ -13,7 +13,7 @@ import type { BuildingView } from "../types";
 import { chainRepairs, editedView, toggleRemove } from "../edits";
 import { PresetSummary } from "../analysis/PresetSummary";
 import { useProduction } from "../useProduction";
-import { BuildingInspector, BuildingFacts, greatBuildingFor } from "./BuildingDetails";
+import { BuildingInspector, BuildingFacts, CombatTip, greatBuildingFor } from "./BuildingDetails";
 import { levelText } from "./GreatBuildings";
 import { BuildingPicture } from "./BuildingPicture";
 import { hammerCategory, hammerColors, hammerLand, hammerRoad } from "../forgeHammer";
@@ -460,6 +460,7 @@ export function CityMap({ labels, editable = true, tr, analysis, freeArea, defau
             {tip.b.townhall ? "" : ` · ${roadNeed(tip.b)}`}
             {tipGB && <div>{levelText(tipGB, T)}
               {clickTogglesRemoval(editable, showOpt) && !isRemoved(tip.b.id) && <> · {T("gb.inspect")}</>}</div>}
+            {tipGB && <CombatTip gb={tipGB} id={String(tip.b.id)} />}
             <AllyRooms building={summaryById.get(String(tip.b.id))} compact />
             {facts && !tipGB && tip.b.id !== undefined && <BuildingFacts data={facts} id={String(tip.b.id)} />}
             {scores && analysis && <div className="map-score">

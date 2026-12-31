@@ -5,7 +5,7 @@ import { AllyRooms } from "./AllyRooms";
 import { useMemo } from "react";
 import type { BuildingSummary, BuildingView, GreatBuilding, LoadResponse, ProductionOverview } from "../types";
 import { useT, useWizardStore } from "../wizard/wizardStore";
-import { StatLabel } from "./StatIcon";
+import { effectIcon, StatLabel } from "./StatIcon";
 import { useModalDialog } from "./useModalDialog";
 import "./greatBuildings.css";
 import "./productionSummary.css";
@@ -23,19 +23,58 @@ function useNumber() {
   }, [lang]);
 }
 
-function read(data: ProductionOverview, id: string) {
-  const item = data.buildings?.[id], stats: [string, number][] = [];
-  for (let i = 0; i < (item?.stats?.length ?? 0); i += 2) {
-    const name = data.metrics[item!.stats![i]];
-    if (!PRODUCED.has(name)) stats.push([name, item!.stats![i + 1]]);
+type Bonus = { icon: string; label: string; value: number };
+
+function read(data: ProductionOverview, id: string, t: ReturnType<typeof useT>) {
+  const item = data.buildings?.[id], values = item?.stats ?? [];
+  const stats: [string, number][] = [], combat: Bonus[] = [];
+  const covered = new Set<number>();
+  const single = (index: number, value: number) => {
+    const icon = data.metrics[index];
+    combat.push({ icon, label: t("ea.metric." + icon), value });
+  };
+  for (const [effect, mode, value, indices] of item?.combat_groups ?? []) {
+    indices.forEach(i => covered.add(i));
+    if (indices.length === 1) single(indices[0], value);
+    else combat.push({ icon: effectIcon(effect, mode, false), value,
+      label: t("gb.effect." + effect) + " · " + t("gb.target." + mode) });
   }
-  return { era: item?.era, production: item?.production ?? [], gives: item?.gives ?? [], stats };
+  for (let i = 0; i < values.length; i += 2) {
+    const index = values[i], name = data.metrics[index];
+    if (covered.has(index) || PRODUCED.has(name)) continue;
+    if (/ (Attack|Defense)$/.test(name)) single(index, values[i + 1]);
+    else stats.push([name, values[i + 1]]);
+  }
+  return { era: item?.era, production: item?.production ?? [], gives: item?.gives ?? [], stats, combat };
+}
+
+function CombatIcons({ bonuses }: { bonuses: Bonus[] }) {
+  const fmt = useNumber();
+  if (!bonuses.length) return null;
+  return <div className="combat-icons">
+    {bonuses.map(({ icon, label, value }, i) => <span key={i}>
+      <StatLabel name={icon} label={label} compact /> {fmt(value, true)}
+    </span>)}
+  </div>;
+}
+
+export function CombatTip({ data, id, gb }: { data?: ProductionOverview | null; id: string; gb?: GreatBuilding }) {
+  const t = useT();
+  if (!gb) return data && <CombatIcons bonuses={read(data, id, t).combat} />;
+  const bonuses: Bonus[] = [];
+  for (const { type, target, unit, value, multiplier } of gb.effects) {
+    const icon = effectIcon(type, target, multiplier);
+    if (unit !== "percent" || value === null || !/^(att|def)_/.test(icon)) continue;
+    const label = t("gb.effect." + type) + " · " + t("gb.target." + target);
+    bonuses.push({ icon, value, label: multiplier ? label + " · " + t("gb.multiplier") : label });
+  }
+  return <CombatIcons bonuses={bonuses} />;
 }
 
 /** Short lines for the map tooltip. Great Buildings keep their own. */
 export function BuildingFacts({ data, id }: { data: ProductionOverview; id: string }) {
   const t = useT(), fmt = useNumber();
-  const { era, production, gives, stats } = read(data, id);
+  const { era, production, gives, stats, combat } = read(data, id, t);
   if (!era) return null;
   const more = stats.length + Math.max(0, production.length - 4);
   return <div className="building-facts">
@@ -50,6 +89,7 @@ export function BuildingFacts({ data, id }: { data: ProductionOverview; id: stri
       </div>;
     })}
     {gives.map(([kind, n]) => <div key={kind}><StatLabel name={"boost." + kind} label={t("details.boostGiven", { what: t("prod.boost." + kind) })} /> {fmt(n, true)}</div>)}
+    <CombatIcons bonuses={combat} />
     {more > 0 && <div>{t("details.more", { n: more })}</div>}
   </div>;
 }
@@ -87,7 +127,7 @@ function BuildingDetailsDialog({ city, view, data, building, close }: {
   const chain = building?.chain_main != null ? names.get(main) : undefined;
   const item = data?.buildings?.[id];
   const seconds = data?.buildings?.[main]?.cycle_seconds;
-  const { production, gives, stats } = data ? read(data, id) : { production: [], gives: [], stats: [] };
+  const { production, gives, stats, combat } = data ? read(data, id, t) : { production: [], gives: [], stats: [], combat: [] };
   const era = item?.era ?? building?.era;
   const unboosted = production.some(([, , total]) => total === null);
   return (
@@ -138,9 +178,11 @@ function BuildingDetailsDialog({ city, view, data, building, close }: {
         {gives.map(([kind, n]) => <li key={kind}><div className="gb-value">
           <StatLabel name={"boost." + kind} label={t("details.boostGiven", { what: t("prod.boost." + kind) })} /><strong>{fmt(n, true)}</strong></div></li>)}
       </ul>}
-      {stats.length > 0 && <ul className="details-stats">
+      {(stats.length > 0 || combat.length > 0) && <ul className="details-stats">
+        {combat.map(({ icon, label, value }, i) => <li key={i}><div className="gb-value">
+          <StatLabel name={icon} label={label} /><strong>{fmt(value, true)}</strong></div></li>)}
         {stats.map(([stat, n]) => <li key={stat}><div className="gb-value">
-          <StatLabel name={stat} label={t("ea.metric." + stat)} /><strong>{fmt(n, / (Attack|Defense)$/.test(stat))}</strong></div></li>)}
+          <StatLabel name={stat} label={t("ea.metric." + stat)} /><strong>{fmt(n)}</strong></div></li>)}
       </ul>}
       <p className="gb-meta">{t("details.note")}</p>
     </dialog>

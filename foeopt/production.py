@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from foeopt.combat_groups import display_groups
 from foeopt.efficiency import BOOSTS, ERAS, ORDER
 from foeopt.great_buildings import GREAT_BOOSTS, GREAT_OUTPUT, is_great_building
 from foeopt.playstyles import METRICS
@@ -218,6 +219,15 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
     metric index and value), [resource, base, boosted] and the boosts it gives.
     A chain is rounded as one collection, so its members' shares are not."""
     city = collect(buildings, projection, data, monuments, catalog=catalog)
+    if catalog:
+        for b in buildings:
+            entity = str(b["entity_id"])
+            item = city.details.get(entity)
+            if item and "stats" in item:
+                linked = projection["buildings"][entity].get("group", entity) != entity
+                groups = display_groups(catalog.get(b["cityentity_id"], {}), item["era"], item["stats"], linked)
+                if groups:
+                    item["combat_groups"] = groups
     goods = []
     resources = []
     for key, kind in RESOURCES.items():
