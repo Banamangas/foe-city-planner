@@ -82,7 +82,7 @@ export function useAnalysis(city: LoadResponse | null) {
   }, [preset, custom]);
 
   return {
-    result, fmt, error: failure?.city === city ? failure?.key : undefined,
+    city, result, fmt, error: failure?.city === city ? failure?.key : undefined,
     load: () => setAttempt(n => n || 1), retry: () => setAttempt(n => n + 1),
   };
 }

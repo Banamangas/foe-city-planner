@@ -1,3 +1,4 @@
+import { BoostSources } from "./BoostSources";
 import { buildingCount } from "./buildingCount";
 import { useMemo } from "react";
 import type { LoadResponse } from "../types";
@@ -104,19 +105,12 @@ export function ProductionSummary({ city }: { city: LoadResponse }) {
         {Object.keys(data.sources).length > 0 && (
           <details>
             <summary>{t("prod.sources")}</summary>
-            {Object.entries(data.sources).map(([kind, list]) => {
-              const byName = new Map<string, [number, number]>();
-              for (const [id, value] of list) {
-                const name = byId.get(id) ?? id, [n, sum] = byName.get(name) ?? [0, 0];
-                byName.set(name, [n + 1, sum + value]);
-              }
-              return <div key={kind}>
+            {Object.entries(data.sources).map(([kind, list]) => (
+              <div key={kind}>
                 <StatLabel name={"boost." + kind} label={t(`prod.boost.${kind}`)} />
-                <ul>{[...byName].sort((a, b) => b[1][1] - a[1][1]).map(([name, [n, sum]]) => (
-                  <li key={name}>{buildingCount(name, n)}: {percent.format(sum / 100)}</li>
-                ))}</ul>
-              </div>;
-            })}
+                <BoostSources sources={list} names={byId} />
+              </div>
+            ))}
           </details>
         )}
         {data.unknown.length > 0 && (

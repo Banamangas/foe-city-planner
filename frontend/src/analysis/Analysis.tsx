@@ -1,4 +1,7 @@
 import { useRef, useState } from "react";
+import type { BuildingView } from "../types";
+import { BuildingInspector } from "../components/BuildingDetails";
+import { useProduction } from "../useProduction";
 import { useModalDialog } from "../components/useModalDialog";
 import { createPortal } from "react-dom";
 import { useT } from "../wizard/wizardStore";
@@ -65,7 +68,9 @@ function Details({ row, head, fmt }: { row: Row; head?: string; fmt: (n: number)
   </section>;
 }
 
-function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] }) {
+function Workspace({ scores, fmt, onInspect }: {
+  scores: Scores; fmt: AnalysisState["fmt"]; onInspect: (building: BuildingView) => void;
+}) {
   const t = useT();
   const { city, data, preset, custom, weights, scope, metric, rows, count, population, change } = scores;
   const [selected, setSelected] = useState<string>();
@@ -148,6 +153,8 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
       </form> : <aside className="ea-panel">
         {current && <Details key={current.id} row={current} fmt={fmt}
           head={current.chain && scores.byId.get(current.chain.head)?.row.building.name} />}
+        {current && <button type="button" aria-haspopup="dialog"
+          onClick={() => onInspect(current.building)}>{t("map.clickDetails")}</button>}
         <div className="ea-list-controls">
           <h3>{t("ea.ranking")}</h3>
           <button onClick={() => { setDescending(!descending); setSelected(undefined); if (list.current) list.current.scrollTop = 0; }}>
@@ -178,12 +185,19 @@ function Workspace({ scores, fmt }: { scores: Scores; fmt: AnalysisState["fmt"] 
 export default function Analysis({ analysis, close }: { analysis: AnalysisState; close: () => void }) {
   const t = useT();
   const dialog = useModalDialog();
-  return createPortal(<dialog className="ea" ref={dialog} onCancel={close} aria-labelledby="ea-title">
-    <header>
-      <div><h2 id="ea-title">{t("ea.title")}</h2><span>{t("ea.intro")}</span></div>
-      <button onClick={close}>{t("ea.close")} ×</button>
-    </header>
-    {analysis.result ? <Workspace scores={analysis.result} fmt={analysis.fmt} />
-      : <div className="ea-empty"><ScoreStatus analysis={analysis} /></div>}
-  </dialog>, document.body);
+  // Keep the two dialogs as siblings so Escape closes only the top one.
+  const [inspected, inspect] = useState<BuildingView>();
+  const facts = useProduction(analysis.city);
+  return createPortal(<>
+    <dialog className="ea" ref={dialog} onCancel={close} aria-labelledby="ea-title">
+      <header>
+        <div><h2 id="ea-title">{t("ea.title")}</h2><span>{t("ea.intro")}</span></div>
+        <button onClick={close}>{t("ea.close")} ×</button>
+      </header>
+      {analysis.result ? <Workspace scores={analysis.result} fmt={analysis.fmt} onInspect={inspect} />
+        : <div className="ea-empty"><ScoreStatus analysis={analysis} /></div>}
+    </dialog>
+    {inspected && analysis.city && <BuildingInspector city={analysis.city} view={inspected}
+      data={facts} close={() => inspect(undefined)} />}
+  </>, document.body);
 }

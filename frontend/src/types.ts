@@ -100,7 +100,7 @@ export type ProductionOverview = {
   metrics: string[];
   /** The same numbers per building: [metric index, value, ...], [resource, base, boosted], [boost, percent]. */
   buildings: Record<string, { era?: string; cycle_seconds?: number; stats?: number[]; production?: [string, number, number | null][];
-                              gives?: [string, number][] }>;
+                              gives?: [string, number][]; receives?: string[]; boost_exempt?: boolean }>;
   army: {
     /** [ordinary buildings, Great Buildings], additive percentages only. */
     bonuses: Record<ArmyMode, Record<string, [number, number]>>;

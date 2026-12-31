@@ -259,7 +259,16 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
                 entry = [key, daily, daily * (100 + (0 if main in city.exempt else rate or 0)) / 100]
             if rate is None:
                 entry[2] = None
-            city.details[entity].setdefault("production", []).append(entry)
+            detail = city.details[entity]
+            detail.setdefault("production", []).append(entry)
+            # A small boost can round away. Record which rates applied, sharing
+            # the citywide source lists across copies and goods of different ages.
+            if main in city.exempt:
+                detail["boost_exempt"] = True
+            elif rate and kind:
+                received = detail.setdefault("receives", [])
+                if kind not in received:
+                    received.append(kind)
         resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=city.great[key],
                               bonus=None if rate is None else after - base,
                               total=None if rate is None else after + city.great[key]))

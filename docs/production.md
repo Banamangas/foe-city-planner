@@ -112,6 +112,20 @@ On the step 2 map, hover over a building to see its age, its daily
 production before and after boosts, and the boosts it gives. Choose
 **See details** above the map to open the full list with a click or tap
 without storing the building. With the keyboard, use the arrow keys and Enter.
+In **Analyze city**, select a tile or a ranked building and choose **See
+details**. Escape returns to the same selection.
+
+Expand a resource under **Boosts received** to see how much each source
+contributes. For example, a building producing 150 Forge Points with an
+88% boost gives 282. If five Eco Utopias account for 65 percentage points,
+their line shows **5x Eco Utopia** and **65%**. The other sources account for
+the remaining 23 points. A small boost can still appear when rounding leaves
+the displayed amount unchanged. Goods from different ages share one list.
+
+**Boosts provided** shows the building's own production bonuses. A source
+can also receive a boost on eligible output. Linked pieces follow the main
+building's collection schedule. Values describe the loaded city, including
+any bonus corrections for this upload. They do not predict the edited layout.
 
 ## Ally rooms
 
@@ -184,4 +198,9 @@ The planner reads the local catalogue without additional API requests.
 
 `GET /api/cities/<id>/production` includes `goods_by_era`, `cycles_unknown`
 and `cycle_seconds` on buildings with a known non-daily schedule.
+The optional `buildings[id].receives` lists the nonzero boost kinds applied
+to this building's collection. Each kind refers to the citywide `sources`
+list and the corresponding resource percentage. A collection excluded from
+production boosts carries `boost_exempt: true`. Missing boost coverage
+still gives a null total.
 The calculation is in [production.py](../foeopt/production.py).

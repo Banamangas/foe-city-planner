@@ -233,3 +233,26 @@ def test_conditional_references_do_not_change_production_or_army_totals():
     after, _ = run({"1": stats(forge_points=100)}, {"g": mixed}, great=great)
     assert before["resources"] == after["resources"]
     assert army(great, {}, {"g": base}) == army(great, {}, {"g": mixed})
+
+
+def test_inspection_uses_collection_eligibility_even_when_rounding_hides_the_gain():
+    rows = {
+        "1": stats(forge_points=1, goods=4, prev_age_goods=5, forgepoint_package=3),
+        "2": stats(group="3", forge_points=1),
+        "3": stats(group="3", forge_points=1),
+        "4": stats(forgepoint_package=1, coins=15),
+        "5": stats(Supplies_pct=20),
+    }
+    buildings = [b(i, "L_AllAge_EasterBonus1" if i == "3" else "W_" + i) for i in rows]
+    projection = {"era": PLAYER, "buildings": rows}
+    data = {"boosts": {"W_1": {PLAYER: [5, 15, 0, 0]}}}
+    out = overview(buildings, projection, data, {})
+    details = out["buildings"]
+    assert ["forge_points", 1, 1] in details["1"]["production"]
+    assert details["1"]["receives"] == ["fp", "goods"]
+    for i in ("2", "3", "4", "5"):
+        assert "receives" not in details[i]
+    assert details["2"]["boost_exempt"] and details["3"]["boost_exempt"]
+    assert "boost_exempt" not in details["4"]
+    old = overview(buildings, projection, {}, {})
+    assert "receives" not in old["buildings"]["1"]
