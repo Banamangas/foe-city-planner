@@ -13,7 +13,7 @@ import type { LayoutChoice, StartFrom } from "../../types";
 import { Guide } from "../Guide";
 import { classifyLoadProblem, type CustomBuildings, type LoadProblem } from "../loadCity";
 import { restoreSession } from "../session";
-import { StepNav } from "../StepNav";
+import { StepPage } from "../StepNav";
 import { useT, useWizardStore } from "../wizardStore";
 import { ChecksPanel } from "./ChecksPanel";
 import { LayoutChoicePanel } from "./LayoutChoicePanel";
@@ -203,8 +203,13 @@ export function LoadStep() {
   const canNext = !!city && !busy && (!hasUnconnected || keepUnconnected !== null);
 
   return (
-    <section className="step-body">
-      <h2>{t("load.title")}</h2>
+    <StepPage
+      title={t("load.title")}
+      canBack={false}
+      canNext={canNext}
+      onBack={() => {}}
+      onNext={() => go(2)}
+    >
       {resume && !city && !busy ? (
         <div className="resume-card">
           <h3>{t("resume.title")}</h3>
@@ -296,7 +301,6 @@ export function LoadStep() {
         </>
       )}
       {guide && <Guide kind="export" onClose={() => setGuide(false)} />}
-      <StepNav canBack={false} canNext={canNext} onBack={() => {}} onNext={() => go(2)} />
-    </section>
+    </StepPage>
   );
 }

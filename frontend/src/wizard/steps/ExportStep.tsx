@@ -2,7 +2,7 @@ import { useState } from "react";
 import { apiExportV3, RefusedError } from "../../api";
 import { useCityStore } from "../../stores/cityStore";
 import { Guide } from "../Guide";
-import { StepNav } from "../StepNav";
+import { StepPage } from "../StepNav";
 import { saveFile } from "../desktop";
 import { forgetSession } from "../session";
 import { layoutForExport } from "../stats";
@@ -58,8 +58,13 @@ export function ExportStep() {
   };
 
   return (
-    <section className="step-body">
-      <h2>{t("step.export")}</h2>
+    <StepPage
+      title={t("step.export")}
+      canBack={true}
+      canNext={false}
+      onBack={() => go(4)}
+      onNext={() => go(5)}
+    >
       <p>{t("export.intro")}</p>
       <button type="button" className="btn primary" disabled={!cityId || !entry || busy} onClick={save}>
         {t("export.save")}
@@ -80,7 +85,6 @@ export function ExportStep() {
         <button type="button" className="btn" onClick={() => { forgetSession(); reset(); }}>{t("export.again")}</button>
       </p>
       {guide && <Guide kind="import" onClose={() => setGuide(false)} />}
-      <StepNav canBack={true} canNext={false} onBack={() => go(4)} onNext={() => go(5)} />
-    </section>
+    </StepPage>
   );
 }

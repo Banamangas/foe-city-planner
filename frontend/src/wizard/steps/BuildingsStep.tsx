@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { PreviewStatus, useEditPreview } from "../../components/EditPreview";
 import { CityMap } from "../../components/CityMap";
 import { useCityStore } from "../../stores/cityStore";
-import { StepNav } from "../StepNav";
+import { StepPage } from "../StepNav";
 import { SpaceSummary } from "../../components/SpaceSummary";
 import { addCopies, catalogAdd, copiesLeft, isEmptyEdits } from "../../edits";
 import { useT, useWizardStore } from "../wizardStore";
@@ -39,8 +39,13 @@ export function BuildingsStep() {
   const tooBig = editReport !== null && !editReport.space.fits_without_roads;
 
   return (
-    <section className="step-body">
-      <h2>{t("step.buildings")}</h2>
+    <StepPage
+      title={t("step.buildings")}
+      canBack={true}
+      canNext={ready}
+      onBack={() => go(1)}
+      onNext={() => go(3)}
+    >
       <p>{t("buildings.intro")}</p>
       <div className="buildings-layout edit-layout">
         <div className="map-box"><CityMap defaultColor="hammer" analysis={analysis} labels={labels} editable tr={t} /></div>
@@ -77,7 +82,6 @@ export function BuildingsStep() {
           onClose={() => setAdding(false)}
         />
       )}
-      <StepNav canBack={true} canNext={ready} onBack={() => go(1)} onNext={() => go(3)} />
-    </section>
+    </StepPage>
   );
 }

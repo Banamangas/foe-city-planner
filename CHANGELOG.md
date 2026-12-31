@@ -7,6 +7,9 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **Navigate long steps without scrolling.** Back and Next also appear
+  beside the step title when the bottom buttons are out of view on entry.
+  Each step opens at the top.
 - **Compare city summaries.** Step 1 opens Daily production, Army bonuses
   and Population in two columns on desktop. Other sections start closed.
   Switch to one column anytime. Narrow screens stack the summaries.
