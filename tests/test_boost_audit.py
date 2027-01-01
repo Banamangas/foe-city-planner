@@ -129,6 +129,17 @@ def test_confirmed_motivated_collections_at_117_fp_and_80_goods_percent():
     assert city["buildings"]["y"]["production"] == [["forge_points", 6, 13], ["goods_current", 12, 22]]
 
 
+def test_confirmed_half_point_rounds_up_on_each_hit_before_averaging():
+    # Bar à ramen level 2 paid 326 FP at +117%. Model the same payout
+    # in a synthetic 25% slot to check the order of rounding and averaging.
+    fixed, fixed_scores = views(catalog(production(reward(150))), stats(forge_points=150))
+    random, random_scores = views(catalog(production(roll(150, .25))), stats(forge_points=37.5))
+    for city, scores, expected in ((fixed, fixed_scores, 326), (random, random_scores, 81.5)):
+        assert city["resources"][0]["total"] == expected
+        assert values(scores["buildings"]["x"])["forge_points"] == expected
+        assert values({"stats": scores["reference"][0]})["forge_points"] == expected
+
+
 def test_unreported_guild_option_leaves_the_other_probabilities_intact():
     choice = dict(type="random", products=[
         dict(dropChance=.30, product=reward(10, "random_good_of_age")),

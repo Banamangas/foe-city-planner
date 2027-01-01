@@ -70,22 +70,25 @@ combining goods by age. No extra API request is needed to open this view.
 
 ## Boosted payouts
 
-Two motivated collections were checked in game at 117% extra Forge Points
+Three collections were checked in game at 117% extra Forge Points
 and 80% extra goods. The amounts below are also [regression cases](../tests/test_boost_audit.py).
 
 | Building | Base FP | Collected FP | Base goods | Collected goods |
 | --- | ---: | ---: | ---: | ---: |
 | Provisions blindées, level 2 | 15 | 33 | 27 | 49 |
 | Didukh divin | 6 | 13 | 12 | 22 |
+| Bar à ramen, level 2 | 150 | 326 | — | — |
 
-These examples support rounding to the nearest unit for fixed rewards.
-They leave exact half units, chain rounding and chance rewards to verify.
+The Bar à ramen payout confirms that a half point rounds up. Its
+150 FP × 2.17 gives 325.5 FP, collected as 326 FP.
 
-For example, a 25% chance of 600 Forge Points at 117% extra gives
-1,302 on a hit and zero otherwise. The model averages those payouts
-to 325.5 per collection. A guaranteed amount of the same resource and
-age is included in every outcome before rounding. Dividing by the
-collection period comes last.
+The player also confirmed that random rewards receive the same boost
+as fixed rewards when they drop. For example, a 25% chance of 600 FP
+at 117% extra gives 1,302 FP on a hit and zero otherwise. The daily
+average stays at 325.5 FP for one collection per day.
+
+A guaranteed amount of the same resource and age is included in every
+outcome before rounding. Dividing by the collection period comes last.
 
 The production response includes `eligible_base`, the daily ordinary
 output that can receive the resource's boost. It excludes packs, exempt
