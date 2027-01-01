@@ -4,7 +4,8 @@ from functools import lru_cache
 
 from foeopt.playstyles import METRICS
 from foeopt.production import (RESOURCES, SNAPSHOT_KINDS, boosted, collect, cycle_days,
-                               cycle_seconds, exempt_from_boosts, outputs, rates)
+                               cycle_seconds, exempt_from_boosts, expected, outputs, payouts,
+                               random_rewards, rates)
 
 _GOODS = {"goods_current": "goods", "goods_next": "next_age_goods", "goods_lower": "prev_age_goods"}
 _INDEX = {key: METRICS.index(_GOODS.get(key, key)) for key in RESOURCES
@@ -52,6 +53,13 @@ def score_production(buildings, projection, data, monuments, *, catalog=None):
     if missing:
         for kind in SNAPSHOT_KINDS:
             percent[kind] = 0
+    groups = defaultdict(list)
+    for kind, sources in city.sources.items():
+        for entity, amount in sources:
+            row = rows.get(entity, {})
+            if "stats" in row:
+                groups[row.get("group", entity), kind].append((entity, amount))
+
     eligible, by_main = {}, defaultdict(list)
     own, indirect = defaultdict(Counter), defaultdict(Counter)
     peaks = Counter()
@@ -59,17 +67,23 @@ def score_production(buildings, projection, data, monuments, *, catalog=None):
         kind = RESOURCES[key]
         rate = percent[kind]
         eligible[key] = Counter()
+        rounded = {}
         for (main, age), base in city.amounts[key].items():
+            days = city.periods.get(main, 1)
+            value = base
             if main not in city.exempt:
-                eligible[key][base] += 1 / city.periods.get(main, 1)
-                by_main[main, key].append(base)
+                outcomes = payouts(base, city.rolls.get((main, key, age)))
+                for n, chance in outcomes:
+                    eligible[key][n] += chance / days
+                # Keep individual outcomes only for producers that boost their
+                # own resource. Every other payout needs just the histogram.
+                if (main, kind) in groups:
+                    by_main[main, key].extend(outcomes)
+                if rate:
+                    value = expected(outcomes, rate)
+            rounded[main, age] = value / days
         for (entity, main), parts in city.shares[key].items():
-            for age, n in parts.items():
-                base = city.amounts[key][main, age]
-                if base:
-                    # Split a rounded chain collection in proportion to each piece.
-                    total = boosted(base, 0 if main in city.exempt else rate) / city.periods.get(main, 1)
-                    own[entity][index] += total if n == base else total * n / base
+            own[entity][index] += city.share(key, main, parts, rounded)
 
     @lru_cache(maxsize=None)
     def change(key, delta):
@@ -78,13 +92,6 @@ def score_production(buildings, projection, data, monuments, *, catalog=None):
         rate = percent[RESOURCES[key]]
         return sum(count * (boosted(n, rate + delta) - boosted(n, rate))
                    for n, count in eligible[key].items())
-
-    groups = defaultdict(list)
-    for kind, sources in city.sources.items():
-        for entity, amount in sources:
-            row = rows.get(entity, {})
-            if "stats" in row:
-                groups[row.get("group", entity), kind].append((entity, amount))
 
     for (main, kind), sources in groups.items():
         removed = sum(n for _, n in sources)
@@ -95,8 +102,8 @@ def score_production(buildings, projection, data, monuments, *, catalog=None):
             if RESOURCES[key] != kind:
                 continue
             # The entire group's boosted collection is already in its own credit.
-            own_change = sum(boosted(n, rate) - boosted(n, rate - removed)
-                             for n in by_main.get((main, key), ()))
+            own_change = sum(chance * (boosted(n, rate) - boosted(n, rate - removed))
+                             for n, chance in by_main.get((main, key), ()))
             extra = -change(key, -removed) - own_change / city.periods.get(main, 1)
             if extra:
                 peaks[index] = max(peaks[index], abs(extra))
@@ -130,11 +137,16 @@ def _catalog_credit(row, player, data, percent, change, peaks, catalog):
         return stats
     direct, extra = {}, {}
     exempt = exempt_from_boosts(cid)
-    for (key, _), n in amounts.items():
+    definition = catalog.get(cid, {})
+    rolls = random_rewards(definition, era, stats[4], player)
+    for (key, age), n in amounts.items():
         kind = RESOURCES[key]
         rate = percent[kind] + added.get(kind, 0)
         index = _INDEX[key]
-        direct[index] = direct.get(index, 0) + boosted(n, 0 if exempt else rate) / days
+        if rate and not exempt:
+            options = rolls.get((key, age))
+            n = expected(payouts(n, options), rate) if options else boosted(n, rate)
+        direct[index] = direct.get(index, 0) + n / days
     if added:
         for key, index in _INDEX.items():
             delta = added.get(RESOURCES[key])

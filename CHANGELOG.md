@@ -7,6 +7,11 @@ text, and refuses to make a release without one: add a section
 
 ## v1.2.0
 
+- **More accurate daily production and building scores.** When the
+  Building list includes the possible rewards, the planner rounds each
+  boosted payout before averaging. Connected pieces now show their share
+  of the same rounded chain total in both steps.
+
 - **See what depends on motivation.** Open Daily base breakdown in Step 1
   to see fixed rewards and average random rewards with and without a
   motivation requirement. Connected chain pieces have their own column.

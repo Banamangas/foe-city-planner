@@ -5,7 +5,8 @@ from pathlib import Path
 import tempfile
 
 from foeopt import catalog_store, efficiency
-from foeopt.catalog_build import auto_upgrade_count, combat_count, cycle_count, population_matches, reward_count, room_count
+from foeopt.catalog_build import (auto_upgrade_count, combat_count, cycle_count, population_matches,
+                                 reward_count, roll_count, room_count)
 from scripts.statistics_quality import verify_chains
 
 
@@ -37,6 +38,9 @@ def bundle(destination):
             rewards = meta.get("rewards_v1")
             if type(rewards) is not int or rewards <= 0 or rewards != reward_count(catalog):
                 raise ValueError("Run Building list on main before packaging production rewards")
+            rolls = meta.get("rolls_v1")
+            if type(rolls) is not int or rolls <= 0 or rolls != roll_count(catalog):
+                raise ValueError("Run Building list on main before packaging random rewards")
             stats_meta = efficiency.fetch_manifest()
             if stats_meta.get("chain_version") != 1:
                 raise ValueError("Run Building list on main before packaging chain statistics")

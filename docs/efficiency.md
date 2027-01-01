@@ -43,6 +43,10 @@ weights. Focusing an icon with the keyboard also shows the weights.
 The planner uses the [daily production rules](production.md) for both maps.
 For longer cycles it averages each rounded collection over its duration,
 including when calculating a booster's contribution to other buildings.
+For [chance rewards](production.md#boosted-payouts), both placed buildings and
+catalogue copies use each possible payout. Removing a boost changes the
+rounded payout on each hit, weighted by its probability. A producer that
+also grants a boost receives its own boosted output only once.
 Population and passive bonuses retain their full value.
 A building gets credit for its own boosted collection and the extra daily
 output it gives other buildings. The breakdown separates those amounts.

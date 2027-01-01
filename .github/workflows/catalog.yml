@@ -95,10 +95,12 @@ jobs:
           prev_rooms=0
           prev_combat=0
           prev_rewards=0
+          prev_rolls=0
           if [ -f prev/catalog-manifest.json ]; then
             prev_src=$(jq -r '.source_version // empty' prev/catalog-manifest.json)
             # Rebuild an older list once even when the game data did not change.
             prev_cycles=$(jq -r '.cycles_v1 // 0' prev/catalog-manifest.json)
+            prev_rolls=$(jq -r '.rolls_v1 // 0' prev/catalog-manifest.json)
             prev_rewards=$(jq -r '.rewards_v1 // 0' prev/catalog-manifest.json)
             prev_combat=$(jq -r '.combat_v1 // 0' prev/catalog-manifest.json)
             prev_rooms=$(jq -r '.ally_rooms_v1 // 0' prev/catalog-manifest.json)
@@ -106,7 +108,10 @@ jobs:
             prev_flags=$(jq -r '.auto_upgrade // empty' prev/catalog-manifest.json)
           fi
           skip=false
-          if [ "${FORCE:-false}" != "true" ] && [ -n "$src" ] && [ "$prev_src" = "$src" ] && [ -n "$prev_flags" ] && [ "$prev_population" = "1" ] && [ "$prev_cycles" -gt 0 ] && [ "$prev_rooms" -gt 0 ] && [ "$prev_combat" -gt 0 ] && [ "$prev_rewards" -gt 0 ]; then
+          if [ "${FORCE:-false}" != "true" ] && [ -n "$src" ] && [ "$prev_src" = "$src" ] && \
+             [ -n "$prev_flags" ] && [ "$prev_population" = "1" ] && [ "$prev_cycles" -gt 0 ] && \
+             [ "$prev_rooms" -gt 0 ] && [ "$prev_combat" -gt 0 ] && \
+             [ "$prev_rewards" -gt 0 ] && [ "$prev_rolls" -gt 0 ]; then
             echo "no change"
             skip=true
           fi
@@ -124,7 +129,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -e '.population_version == 1 and .population_entries > 0 and .cycles_v1 > 0 and .ally_rooms_v1 > 0 and .combat_v1 > 0 and .rewards_v1 > 0' dist/catalog-manifest.json
+          jq -e '.population_version == 1 and .population_entries > 0 and .cycles_v1 > 0 and .ally_rooms_v1 > 0 and .combat_v1 > 0 and .rewards_v1 > 0 and .rolls_v1 > 0' dist/catalog-manifest.json
           gh release view catalog >/dev/null 2>&1 || gh release create catalog \
             --title "Building list" \
             --notes "Updated daily from the game data. Used by the app; not a download for players." \

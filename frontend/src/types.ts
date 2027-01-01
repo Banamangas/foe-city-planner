@@ -89,7 +89,7 @@ export type PopulationBalance = {
 export type ProductionOverview = {
   era: string | null;
   /** `percent`, `bonus` and `total` are null when the statistics do not cover the boost. */
-  resources: { key: string; base: number; boost: string | null; percent: number | null;
+  resources: { key: string; base: number; eligible_base?: number; boost: string | null; percent: number | null;
                great: number; bonus: number | null; total: number | null }[];
   /** Daily ordinary base before boosts. The categories are mutually exclusive. */
   base_breakdown?: Record<string, Partial<Record<
