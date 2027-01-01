@@ -47,11 +47,12 @@ combining goods by age. No extra API request is needed to open this view.
   times are listed separately and assume one collection a day.
 - Boosts of the same resource add up, whether they come from ordinary
   buildings, connected chain pieces or Great Buildings. The sum applies once
-  to each building's production, rounded to a whole amount per building.
-  Averages keep their fraction. A main building and its connected pieces
-  count as one collection. For example, 1 Forge Point from each of two
-  linked pieces gives 3 in total with a 50% boost, assuming the main
-  produces no Forge Points of its own.
+  to each possible collection, rounded to the nearest whole unit with
+  halves rounded up. A main building and its connected pieces count as
+  one collection. The planner divides the rounded amount among members
+  in proportion to their base output for that reward age. For example,
+  1 Forge Point from each of two linked pieces gives 3 in total with a
+  50% boost, assuming the main produces no Forge Points of its own.
 - Great Buildings give boosts but their own production is never boosted.
   The Wishing Wells and the Castle System are not boosted either.
 - Forge Point packs are listed apart from Forge Points and are not boosted.
@@ -67,8 +68,41 @@ combining goods by age. No extra API request is needed to open this view.
 | Supplies | `Supplies %` | `supplies_boost` |
 | Medals | `Medal Boost` | none known |
 
-The rules match what the FoE Helper browser extension applies. The totals
-have not been compared with a real collection in the game yet.
+## Boosted payouts
+
+Three collections were checked in game at 117% extra Forge Points
+and 80% extra goods. The amounts below are also [regression cases](../tests/test_boost_audit.py).
+
+| Building | Base FP | Collected FP | Base goods | Collected goods |
+| --- | ---: | ---: | ---: | ---: |
+| Provisions blindées, level 2 | 15 | 33 | 27 | 49 |
+| Didukh divin | 6 | 13 | 12 | 22 |
+| Bar à ramen, level 2 | 150 | 326 | — | — |
+
+The Bar à ramen payout confirms that a half point rounds up. Its
+150 FP × 2.17 gives 325.5 FP, collected as 326 FP.
+
+The player also confirmed that random rewards receive the same boost
+as fixed rewards when they drop. For example, a 25% chance of 600 FP
+at 117% extra gives 1,302 FP on a hit and zero otherwise. The daily
+average stays at 325.5 FP for one collection per day.
+
+A guaranteed amount of the same resource and age is included in every
+outcome before rounding. Dividing by the collection period comes last.
+
+The production response includes `eligible_base`, the daily ordinary
+output that can receive the resource's boost. It excludes packs, exempt
+producers and all Great Building output. Boosts can round away even on
+eligible production. The source list still shows which rates applied.
+
+The Building list stores each outcome in `rolls_v1` with its probability
+and unboosted quantities. The app checks the weighted rewards against
+`rewards_v1` and the selected statistics row. An omitted alternative
+contributes no amount for that resource and keeps its probability.
+Missing or conflicting data and multiple independent random slots use
+the previous estimate from the snapshot. It scales fractional averages
+directly and rounds whole amounts once. The existing preset keys and
+statistics format stay unchanged.
 
 ## Goods and ages
 
@@ -234,9 +268,11 @@ An empty table on disk is treated as missing. The desktop build refuses
 statistics without boosts. With older statistics the app shows the base
 amounts and says that the boosts are missing. It never shows them as zero.
 
-The Building list job keeps only cycle lengths in seconds in each definition's
-`cycles_v1` map. The manifest counts resolved component times. The desktop
-build checks that count. An older catalogue still loads with unverified times.
+The Building list job stores cycle lengths in seconds in `cycles_v1`.
+The manifest counts resolved times, reward components and possible payouts.
+The first refresh after upgrading rebuilds the list if `rolls_v1` is missing.
+The desktop build checks the counts against the published catalogue.
+Older catalogues still load with the data they provide.
 The planner reads the local catalogue without additional API requests.
 
 `GET /api/cities/<id>/production` includes `goods_by_era`, `cycles_unknown`

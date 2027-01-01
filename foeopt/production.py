@@ -16,7 +16,7 @@ from foeopt.combat_groups import display_groups
 from foeopt.efficiency import BOOSTS, ERAS, ORDER
 from foeopt.great_buildings import GREAT_BOOSTS, GREAT_OUTPUT, is_great_building
 from foeopt.playstyles import METRICS
-from foeopt.reward_breakdown import split_rewards
+from foeopt.reward_breakdown import split_rewards, verified_roll
 
 # Resource -> the boost that applies to it.
 RESOURCES = {
@@ -90,10 +90,20 @@ class Collections:
     amounts: dict
     exempt: set
     details: dict
-    members: dict
+    rolls: dict
     shares: dict
     periods: dict
     cycles_unknown: list
+
+    def share(self, key, main, parts, rounded):
+        """Allocate each rounded daily collection once, in proportion to base output."""
+        total = 0
+        for age, n in parts.items():
+            base = self.amounts[key][main, age]
+            if base:
+                value = rounded[main, age]
+                total += value if n == base else value * n / base
+        return total
 
 
 def outputs(values, era, player):
@@ -105,6 +115,42 @@ def outputs(values, era, player):
             yield _bucket(age, player), age, n
         elif key in RESOURCES:
             yield key, None, n
+
+
+def random_rewards(definition, era, values, player, linked=False):
+    """Keep mutually exclusive quantities separate, even when goods ages coincide."""
+    if not definition.get("rolls_v1"):
+        return {}
+    result = {}
+    for chance, items in verified_roll(definition, era, values, linked) or ():
+        option = {}
+        for key, age, n in outputs(items, era, player):
+            option[key, age] = option.get((key, age), 0) + n
+        for pair, n in option.items():
+            result.setdefault(pair, []).append((n, chance))
+    return result
+
+
+def payouts(base, choices):
+    """Possible whole collections and their probabilities, or the snapshot estimate."""
+    if not choices:
+        return ((base, 1),)
+    fixed = base - sum(n * chance for n, chance in choices)
+    if fixed < -1e-8 or not math.isclose(fixed, round(fixed), rel_tol=0, abs_tol=1e-8):
+        return ((base, 1),)
+    fixed = round(fixed)
+    outcomes = [(fixed + n, chance) for n, chance in choices]
+    # Other rewards in the same slot leave only the fixed amount of this resource.
+    remainder = 1 - sum(chance for _, chance in choices)
+    if remainder > 1e-10:
+        outcomes.append((fixed, remainder))
+    return outcomes
+
+
+def expected(outcomes, rate):
+    if len(outcomes) == 1 and outcomes[0][1] == 1:
+        return boosted(outcomes[0][0], rate)
+    return sum(boosted(n, rate) * chance for n, chance in outcomes)
 
 
 def rates(values, data, cid, era, linked=False):
@@ -140,7 +186,7 @@ def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict
     collections = {k: {} for k in RESOURCES}
     exempt = set()
     details: dict[str, dict] = {}
-    members: dict[str, int] = {}   # buildings per collection
+    rolls: dict[str, int] = {}   # buildings per collection
     shares = {k: {} for k in RESOURCES}
 
     def give(kind, entity, value):
@@ -187,7 +233,13 @@ def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict
                 periods[main] = cycle_days(seconds)
         if exempt_from_boosts(cid):
             exempt.add(entity)
-        members[main] = members.get(main, 0) + 1
+        definition = catalog.get(cid, {})
+        if "rolls_v1" in definition:
+            choices = random_rewards(definition, era, values, player, main != entity)
+            for (key, age), options in choices.items():
+                # Multiple independent slots in one collection need a joint distribution.
+                group = (main, key, age)
+                rolls[group] = options if group not in rolls else None
         for kind, n in rates(values, data, cid, era, main != entity):
             give(kind, entity, n)
         for key, age, n in outputs(values, era, player):
@@ -200,7 +252,7 @@ def collect(buildings: list[dict], projection: dict, data: dict, monuments: dict
 
     # A linked piece is collected on its head's schedule, even if it appeared first.
     cycles_unknown = [entity for entity in cycles_unknown if entity in producers]
-    return Collections(percent, sources, unknown, great, collections, exempt, details, members, shares,
+    return Collections(percent, sources, unknown, great, collections, exempt, details, rolls, shares,
                        periods, cycles_unknown)
 
 
@@ -218,7 +270,7 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
     era, the exact variant and the chain bonuses match the playstyle scores.
     `buildings` holds the same numbers per building: raw statistics (pairs of
     metric index and value), [resource, base, boosted] and the boosts it gives.
-    A chain is rounded as one collection, so its members' shares are not."""
+    Chain members share the rounded collection in proportion to their base amounts."""
     city = collect(buildings, projection, data, monuments, catalog=catalog)
     breakdown = {}
     catalog = catalog or {}
@@ -256,7 +308,7 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
         rate = 0 if kind is None else city.percent[kind]
         if "boosts" not in data and kind in SNAPSHOT_KINDS:
             rate = None   # statistics older than boost support
-        base = after = 0
+        base = after = eligible_base = 0
         by_age = {}
         # Reuse each rounded collection for the totals and the building detail.
         # Only chains need to split a collection between several contributors.
@@ -264,30 +316,25 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
         for (main, age), n in amounts.items():
             days = city.periods.get(main, 1)
             daily = n / days
-            value = 0 if rate is None else boosted(n, 0 if main in city.exempt else rate) / days
+            value = daily
+            if kind and main not in city.exempt:
+                eligible_base += daily
+                if rate:
+                    options = city.rolls.get((main, key, age))
+                    value = (expected(payouts(n, options), rate) if options else boosted(n, rate)) / days
+            rounded[main, age] = value
             base += daily
             after += value
             if kind == "goods":
                 row = by_age.setdefault(age, [0, 0, 0])
                 row[0] += daily
                 row[1] += value
-            if city.members[main] == 1:
-                if main in rounded:
-                    rounded[main][1] += daily
-                    rounded[main][2] += value
-                else:
-                    rounded[main] = [key, daily, value]
         if kind == "goods":
             goods.extend(_goods_detail(key, by_age, projection["era"], city.great[key], rate))
         for (entity, main), parts in city.shares[key].items():
-            if main in rounded:
-                entry = rounded[main]
-            else:
-                # Chain members show their unrounded share of the collection.
-                daily = sum(parts.values()) / city.periods.get(main, 1)
-                entry = [key, daily, daily * (100 + (0 if main in city.exempt else rate or 0)) / 100]
-            if rate is None:
-                entry[2] = None
+            daily = sum(parts.values()) / city.periods.get(main, 1)
+            value = None if rate is None else city.share(key, main, parts, rounded)
+            entry = [key, daily, value]
             detail = city.details[entity]
             detail.setdefault("production", []).append(entry)
             # A small boost can round away. Record which rates applied, sharing
@@ -298,7 +345,8 @@ def overview(buildings: list[dict], projection: dict, data: dict, monuments: dic
                 received = detail.setdefault("receives", [])
                 if kind not in received:
                     received.append(kind)
-        resources.append(dict(key=key, base=base, boost=kind, percent=rate, great=city.great[key],
+        resources.append(dict(key=key, base=base, eligible_base=eligible_base,
+                              boost=kind, percent=rate, great=city.great[key],
                               bonus=None if rate is None else after - base,
                               total=None if rate is None else after + city.great[key]))
     goods.sort(key=lambda r: ORDER.get(r["era"], -1), reverse=True)
